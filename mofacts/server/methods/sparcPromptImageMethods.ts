@@ -1,3 +1,4 @@
+import { SparcContentAlreadyUsedError } from '../lib/sparcContentUse';
 import { requireSparcLessonAccess } from '../lib/sparcLessonAccess';
 import { Meteor } from 'meteor/meteor';
 import { createHash, randomBytes } from 'crypto';
@@ -180,7 +181,11 @@ export function createSparcPromptImageMethods(deps: Deps) {
       return generate(this, params, false);
     },
     async resolveSparcVisualSupport(this: Context, params: ImageRequest & { situation: SparcInstructionalNeed }) {
-      return generate(this, params, true);
+      try { return await generate(this, params, true); }
+      catch (error) {
+        if (error instanceof SparcContentAlreadyUsedError) throw new Meteor.Error('sparc-candidate-unusable', error.message);
+        throw error;
+      }
     },
     async getSparcPromptImage(this: Context, assetIdValue: string, tdfId?: string) {
       const userId = await requireSparcLessonAccess(deps.getMethodAuthorizationDeps(), this.userId, tdfId);

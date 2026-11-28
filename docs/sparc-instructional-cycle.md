@@ -145,10 +145,12 @@ substituted. Navigation prose and metadata are excluded from learner-evidence
 scoring. The optional mode setting adds no new advancement criterion. Local source
 changes, automated verification, and production deployment are separate states.
 
-## Library reuse across turns, November 23, 2026
+## Library reuse within a lesson run
 
-A learner can receive the same saved explanation, support, image, question, or feedback
-in a new turn. Prior presentations remain in history and do not narrow the search.
+Each new turn skips content already accepted or shown in the learner’s current lesson run.
+The browser tries matching candidates in similarity order, including visual candidates.
+A different question does not make a previously shown explanation or embedded figure eligible.
+Save and resume continues the same history session. Restarting from the beginning opens a fresh run.
 The browser receives catalog IDs and compatible vectors after lesson authorization.
 Transactions record each new decision and presentation under its own event. A retry
 restores the accepted decision and preserves the identity and content of saved output.

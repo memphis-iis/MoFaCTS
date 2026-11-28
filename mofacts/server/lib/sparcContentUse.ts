@@ -15,6 +15,9 @@ type Session = { withTransaction(work: () => Promise<void>, options: { readConce
 type Scope = { tdfId: string; sessionId: string; eventId: string };
 type Initialization = { version: 1; phase: 'requests' | 'figures' | 'history' | 'complete'; cursor: string | null; requestCount: number; figureCount: number; historyCount: number };
 const PAGE_SIZE = 100;
+export class SparcContentAlreadyUsedError extends Error {
+  constructor() { super('Content was already used in this lesson run'); }
+}
 export class SparcPresentationConflictError extends Error {}
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 export const sparcContentUseKeys = (content: SparcPrimitiveContent, entryId?: string) => sparcPrimitiveContentUseKeys(content, hash, entryId);
@@ -34,6 +37,8 @@ function scope(value: Row): Scope {
   return { tdfId: result.tdfId, sessionId: result.sessionId, eventId: result.eventId };
 }
 function sameScope(a: Scope, b: Scope): boolean { return a.tdfId === b.tdfId && a.sessionId === b.sessionId && a.eventId === b.eventId; }
+function visualIdentity(userId: string, value: Scope): string { return hash(JSON.stringify([userId, value.tdfId, value.sessionId, value.eventId])); }
+function mediaKey(value: string): boolean { return value.startsWith('image:') || value.startsWith('video:'); }
 function initialization(value: unknown): Initialization {
   if (value === undefined) return { version: 1, phase: 'requests', cursor: null, requestCount: 0, figureCount: 0, historyCount: 0 };
   const record = value as Initialization;
@@ -184,6 +189,36 @@ export function createSparcContentUseStorage(deps: {
     }
   }
 
+  async function assertUnused(userId: string, candidate: string[], run: Pick<Scope, 'tdfId' | 'sessionId'> & { eventId?: string },
+    requestId: string, session: Session, presentedEntryId?: string): Promise<void> {
+    const ownVisual = run.eventId === undefined ? requestId : visualIdentity(userId, { ...run, eventId: run.eventId });
+    let cursor: string | null = null;
+    while (true) {
+      const rows = await deps.requests.find({ userId, contentUseKeys: { $in: candidate }, $or: [
+        { 'query.tdfId': run.tdfId, 'query.sessionId': run.sessionId },
+        { kind: 'presentation-use', 'scope.tdfId': run.tdfId, 'scope.sessionId': run.sessionId },
+      ], ...(cursor === null ? {} : { _id: { $gt: cursor } }) },
+        { projection: { _id: 1, kind: 1, scope: 1, 'query.tdfId': 1, 'query.sessionId': 1, 'query.eventId': 1, entryId: 1, contentUseKeys: 1 }, sort: { _id: 1 }, limit: PAGE_SIZE, session }).toArray();
+      for (const row of rows) {
+        if (row._id === requestId) continue;
+        const previousScope = scope(row);
+        const sameEvent = run.eventId === undefined ? visualIdentity(userId, previousScope) === requestId : previousScope.eventId === run.eventId;
+        const previousKeys = keys(row.contentUseKeys);
+        const overlap = previousKeys.filter(key => candidate.includes(key));
+        // Canonical history owns restoration if its original request is missing.
+        // A same-event receipt never authorizes replacing it with a fresh selection.
+        if (overlap.some(key => !(sameEvent && (mediaKey(key) || (presentedEntryId && row.kind === 'presentation-use'
+          && row.entryId === presentedEntryId && key === `entry:${presentedEntryId}`))))) throw new SparcContentAlreadyUsedError();
+      }
+      if (!rows.length) break;
+      cursor = rows.at(-1)!._id; requireIdentity(cursor);
+    }
+    if (!candidate.some(mediaKey)) return;
+    if (await deps.figures.findOne({ kind: 'decision', userId, tdfId: run.tdfId, sessionId: run.sessionId, contentUseKeys: { $in: candidate.filter(mediaKey) }, _id: { $ne: ownVisual } }, { projection: { _id: 1 }, session })) {
+      throw new SparcContentAlreadyUsedError();
+    }
+  }
+
   async function saveRequest<T extends Row>(value: T): Promise<T> {
     await ensureUser(value.userId);
     return await transaction(value.userId, async session => {
@@ -201,6 +236,7 @@ export function createSparcContentUseStorage(deps: {
           'scope.tdfId': event.tdfId, 'scope.sessionId': event.sessionId, 'scope.eventId': event.eventId }, { session })) {
           throw new SparcPresentationConflictError('This event already has a saved presentation for this entry');
         }
+        await assertUnused(value.userId, expected, event, value._id, session);
       }
       if (!previous) await deps.requests.updateOne({ _id: value._id }, { $setOnInsert: value }, { upsert: true, session });
       else if (value.entryId) await deps.requests.updateOne({ _id: value._id, userId: value.userId, entryId: { $exists: false } },
@@ -220,6 +256,7 @@ export function createSparcContentUseStorage(deps: {
         return;
       }
       const contentUseKeys = [value.video ? `video:${value.video.segmentId}` : `image:${value.assetId}`];
+      await assertUnused(value.userId, contentUseKeys, { tdfId: value.tdfId, sessionId: value.sessionId }, value._id, session);
       await deps.figures.updateOne({ _id: value._id }, { $setOnInsert: { ...value, contentUseKeys } }, { upsert: true, session });
     });
   }
@@ -234,15 +271,31 @@ export function createSparcContentUseStorage(deps: {
   async function acceptPresentations(userId: string, rows: readonly Record<string, unknown>[], session: Session): Promise<void> {
     if (rows.some(row => row.userId !== userId)) throw new Error('SPARC presentation commits require one authenticated user');
     const receipts = rows.flatMap(presentationReceipts);
+    const pending: Row[] = [];
     for (const receipt of receipts) {
-      if (!receipt.entryId) continue;
       const event = scope(receipt);
-      const accepted = await deps.requests.findOne({ userId, entryId: receipt.entryId, 'query.tdfId': event.tdfId,
+      const candidate = keys(receipt.contentUseKeys);
+      const accepted = receipt.entryId && await deps.requests.findOne({ userId, entryId: receipt.entryId, 'query.tdfId': event.tdfId,
         'query.sessionId': event.sessionId, 'query.eventId': event.eventId }, { projection: { contentUseKeys: 1 }, session });
       if (accepted) {
         const acceptedKeys = keys(accepted.contentUseKeys);
-        if (!keys(receipt.contentUseKeys).every(key => acceptedKeys.includes(key))) throw new SparcPresentationConflictError('Presented content differs from the accepted component');
+        if (!candidate.every(key => acceptedKeys.includes(key))) throw new SparcPresentationConflictError('Presented content differs from the accepted component');
+        // A decision accepted before the reuse rule can still finish committing its output.
+        continue;
       }
+      // Existing receipts still pass the immutable-content check in writeReceipts.
+      // Their original run may already contain repeats accepted before this rule.
+      if (await deps.requests.findOne({ _id: receipt._id, userId, kind: 'presentation-use' }, { projection: { _id: 1 }, session })) continue;
+      await assertUnused(userId, candidate, event, receipt._id, session, receipt.entryId);
+      for (const prior of pending) {
+        if (prior.scope.tdfId !== receipt.scope.tdfId || prior.scope.sessionId !== receipt.scope.sessionId) continue;
+        const sameEvent = sameScope(scope(prior), scope(receipt));
+        const repeated = keys(prior.contentUseKeys).filter(key => candidate.includes(key));
+        if (repeated.some(key => !(sameEvent && (mediaKey(key) || (receipt.entryId && prior.entryId === receipt.entryId && key === `entry:${receipt.entryId}`))))) {
+          throw new SparcContentAlreadyUsedError();
+        }
+      }
+      pending.push(receipt);
     }
     await writeReceipts(receipts, session);
   }

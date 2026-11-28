@@ -6,7 +6,7 @@ import { SPARC_FIGURE_LIBRARY_SETTINGS } from '../../common/lib/sparcFigureLibra
 import { createMoveLibraryService, SparcCandidateUnusableError, SparcAcceptedContentChangedError, type MoveStore } from '../lib/sparcMoveLibraryService';
 import type { SparcPrimitiveQuery, SparcPrimitiveContent, SparcPrimitiveTicket } from '../../../learning-components/units/sparcsession/sparcMoveLibrary';
 import type { SparcRetrievalSelection } from '../../common/lib/sparcRetrieval';
-import { SparcPresentationConflictError } from '../lib/sparcContentUse';
+import { SparcContentAlreadyUsedError, SparcPresentationConflictError } from '../lib/sparcContentUse';
 
 type Context = { userId?: string | null; unblock?: () => void };
 export function createSparcMoveLibraryMethods(deps: { store: MoveStore;
@@ -20,6 +20,7 @@ export function createSparcMoveLibraryMethods(deps: { store: MoveStore;
   const checked = async <T>(work: Promise<T>): Promise<T> => {
     try { return await work; }
     catch (error) {
+      if (error instanceof SparcContentAlreadyUsedError) throw new Meteor.Error('sparc-candidate-unusable', error.message);
       if (error instanceof SparcPresentationConflictError) throw new Meteor.Error('sparc-presentation-conflict',
         'This turn conflicts with its saved instructional content.');
       if (error instanceof SparcAcceptedContentChangedError) throw new Meteor.Error('sparc-accepted-content-changed',

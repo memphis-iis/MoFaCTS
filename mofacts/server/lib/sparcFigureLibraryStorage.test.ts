@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { createSparcFigureLibraryStore, SparcFigureLibrary, SparcFigureRequests } from './sparcFigureLibraryStorage';
 import { createSparcMoveStore, SparcMoveLibrary, SparcMoveRequests } from './sparcMoveLibraryStorage';
 import { createMoveLibraryService, moveDigest } from './sparcMoveLibraryService';
+import { SparcContentAlreadyUsedError } from './sparcContentUse';
 import { HistoryCommitState, historyCommitStorage } from './historyCommitMongo';
 import { Histories } from '../../common/Collections';
 import { sparcHistoryWriteId } from './sparcHistoryWrite';
@@ -92,7 +93,7 @@ describe('SPARC figure library Mongo contracts', function() {
   const syntheticInstruction = (text: string, assetId: string) => ({ text,
     support: { text: `${text} worked example.`, figure: { assetId, description: 'Synthetic teaching figure' } } });
 
-  it('accepts same-event media composition and resume and later reuse without changing dashboard checkpoints', async function() {
+  it('resumes accepted media, skips it later in the run and allows it after restart', async function() {
     const userId = 'test-library-user-continuation';
     const otherUserId = 'test-library-user-other';
     const assetId = 'testLibraryImage';
@@ -107,10 +108,12 @@ describe('SPARC figure library Mongo contracts', function() {
     assert.equal(restored.status, 'hit');
     if (restored.status === 'hit') assert.deepEqual(restored.content, accepted.content);
     const next = instructionQuery('test-library-later-event');
-    next.tdfId = 'test-library-another-lesson';
-    next.sessionId = 'test-library-another-session';
+    const selection = { entryId: accepted.reference.entryId, similarity: 1 };
+    await assert.rejects(service.lookup(userId, next, selection, [1, 0]), SparcContentAlreadyUsedError);
+    await assert.rejects(store.saveDecision(visualDecision(userId, next, assetId)), SparcContentAlreadyUsedError);
+    next.sessionId = 'test-library-restarted-session';
     next.context.orientationOwned = true;
-    const reused = await service.lookup(userId, next, { entryId: accepted.reference.entryId, similarity: 1 }, [1, 0]);
+    const reused = await service.lookup(userId, next, selection, [1, 0]);
     assert.equal(reused.status, 'hit');
     if (reused.status === 'hit') assert.deepEqual(reused.content, content);
     const afterReuse = await HistoryCommitState.findOneAsync(userId);
@@ -123,7 +126,7 @@ describe('SPARC figure library Mongo contracts', function() {
     assert.deepEqual(other.content, content, 'A different learner remains eligible for this catalog content');
   });
 
-  it('commits both concurrent cross-store claims for the same learner and media', async function() {
+  it('accepts one of two concurrent cross-store claims for the same media in a run', async function() {
     const userId = 'test-library-user-race';
     const assetId = 'testLibraryRace';
     const visualQuery = instructionQuery('test-library-visual-event');
@@ -134,16 +137,18 @@ describe('SPARC figure library Mongo contracts', function() {
       store.saveDecision(visualDecision(userId, visualQuery, assetId)),
       service.publish(userId, { query: instruction, embedding: [1, 0] }, syntheticInstruction('Synthetic racing explanation.', assetId)),
     ]);
-    assert.equal(results.filter(result => result.status === 'fulfilled').length, 2);
+    assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+    const rejected = results.find(result => result.status === 'rejected');
+    assert.ok(rejected?.reason instanceof SparcContentAlreadyUsedError);
     const moves = await SparcMoveRequests.find({ userId, entryId: { $exists: true } }).countAsync();
     const visuals = await SparcFigureRequests.find({ userId, kind: 'decision' }).countAsync();
-    assert.equal(moves + visuals, 2);
+    assert.equal(moves + visuals, 1);
     const checkpoint = await HistoryCommitState.findOneAsync(userId);
     assert.equal(checkpoint?.sequence, 0);
     assert.equal(checkpoint?.repairRevision, 0);
   });
 
-  it('commits uncached tutor presentation use with its history row and records a later exact repetition', async function() {
+  it('commits uncached tutor presentation use with its history row and rolls back a later exact repetition', async function() {
     const userId = 'test-library-user-presentation';
     const pageKey = 'test-library-page';
     function presentedSummary(eventId: string) {
@@ -173,11 +178,11 @@ describe('SPARC figure library Mongo contracts', function() {
     const baseline = await HistoryCommitState.findOneAsync(userId);
     assert.equal(baseline?.sequence, 1);
     const repeated = presentedSummary('test-library-next-summary');
-    await historyCommitStorage.insert(userId, [repeated]);
-    assert.ok(await Histories.findOneAsync(repeated._id));
+    await assert.rejects(historyCommitStorage.insert(userId, [repeated]), SparcContentAlreadyUsedError);
+    assert.equal(await Histories.findOneAsync(repeated._id), undefined);
     const afterRepeat = await HistoryCommitState.findOneAsync(userId);
-    assert.equal(afterRepeat?.sequence, 2);
-    assert.equal(await SparcMoveRequests.find({ userId, kind: 'presentation-use' }).countAsync(), 2);
+    assert.deepEqual(afterRepeat, baseline);
+    assert.equal(await SparcMoveRequests.find({ userId, kind: 'presentation-use' }).countAsync(), 1);
     assert.deepEqual(await historyCommitStorage.insert(userId, [first]), [], 'A saved-row retry must remain idempotent');
     assert.deepEqual(await HistoryCommitState.findOneAsync(userId), afterRepeat);
   });

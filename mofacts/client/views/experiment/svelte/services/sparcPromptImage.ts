@@ -34,9 +34,17 @@ export const callSparcVisualSupport: CallSparcVisualSupport = async params => {
   let embeddingUsage: OpenRouterUsageSummary | undefined;
   const [embedding] = await embedSparcTexts(params.tdfId, [sparcInstructionalNeedText(params.situation)], usage => { embeddingUsage = usage; });
   const index = await prepareSparcLocalRetrieval({ kind: 'visual', language });
-  const selection = index.maximum(embedding!, SPARC_VISUAL_MINIMUM_SIMILARITY);
-  const result = await call('resolveSparcVisualSupport', { ...params, embedding, selection, language }) as Awaited<ReturnType<CallSparcVisualSupport>>;
-  return { ...result, ...(embeddingUsage ? { embeddingUsage } : {}) };
+  const resolve = async (selection: { entryId: string; similarity: number } | null) => {
+    const result = await call('resolveSparcVisualSupport', { ...params, embedding, selection, language }) as Awaited<ReturnType<CallSparcVisualSupport>>;
+    return { ...result, ...(embeddingUsage ? { embeddingUsage } : {}) };
+  };
+  for (const selection of index.ranked(embedding!, SPARC_VISUAL_MINIMUM_SIMILARITY)) {
+    try { return await resolve(selection); }
+    catch (error) {
+      if ((error as { error?: string } | null)?.error !== 'sparc-candidate-unusable') throw error;
+    }
+  }
+  return resolve(null);
 };
 export const readSparcPromptImage: ReadSparcPromptImage = async assetId => {
   const result = await call('getSparcPromptImage', assetId) as { dataUrl?: unknown; administrativeRemoval?: unknown };
