@@ -2,7 +2,7 @@ import type { SparcProductionRule, SparcProductionRuleCondition, SparcProduction
 import { SPARC_CATEGORIZED_MOVE_DEFINITIONS } from './sparcMoveDefinitions';
 import { SPARC_TARGET_CATEGORIES, SPARC_QUESTION_RESPONSE_LABELS } from '../../runtime/sparcTargetCategories';
 import { SPARC_INSTRUCTIONAL_COMPETITION_MODULE } from './sparcCompetitiveSelection';
-import { createSparcProgressiveScaffoldingRules, decisionEffects, instructionalTargetConditions, startedCycle } from './sparcProgressiveScaffoldingRules';
+import { createSparcProgressiveScaffoldingRules, decisionEffects, instructionalTargetConditions } from './sparcProgressiveScaffoldingRules';
 import { SPARC_MENU_ACTION, SPARC_NEXT_TARGET_ACTION, SPARC_STOP_ACTION } from './sparcInstructionalCycleRules';
 
 export const SPARC_FEEDBACK_ACTION = 'instruction.feedback';
@@ -77,7 +77,6 @@ export function createSparcDynamicInstructionRules(version: 'student' | 'agent')
         { factType: 'instructional.candidate', slots: { snapshotId: bound('snapshotId'), targetKind: literal(kind), targetId: bound('targetId'), nextTargetId: bind('nextTargetId') } }, turn,
         { type: 'not', pattern: { factType: 'instructional.menu', slots: { snapshotId: bound('snapshotId') } } }],
       then: [
-        ...(transition === 'continue' ? [] : [{ type: 'assert-fact' as const, persist: true, identitySlots: [], fact: startedCycle(kind, 'DYNAMIC') }]),
         { type: 'invoke-action', actionId: SPARC_MENU_ACTION, args: { options: literal(options), targetKind: literal(kind), targetId: variable('targetId'), nextTargetId: variable('nextTargetId') } },
       ],
     })));

@@ -229,11 +229,21 @@ export async function commitSparcInstructionalCycle(params: SparcAutoTutorRuleTu
         : fact.factType === 'instructional.candidate' ? { snapshotId: fact.slots?.snapshotId, targetKey: fact.slots?.targetKey }
           : fact.factType === 'dialogue.utterance' ? { utteranceId: fact.slots?.utteranceId } : {},
   }));
-  const menuFrom = (args: Readonly<Record<string, unknown>>): SparcWorkingMemoryFact => {
-    if (!student || !Array.isArray(args.options) || !args.targetId || !args.nextTargetId) throw new Error('Menu requires student options and bound targets');
-    const options = args.options.map((option: Omit<MenuOption, 'targetId' | 'targetKind'>) => ({ ...option,
-      targetId: String(option.id === 'next-target' ? args.nextTargetId : args.targetId),
-      targetKind: option.id === 'next-target' ? 'expectation' : args.targetKind,
+  const menuFrom = (args: Readonly<Record<string, unknown>>, current: readonly SparcWorkingMemoryFact[]): SparcWorkingMemoryFact => {
+    if (!student || !Array.isArray(args.options) || !args.targetId || typeof args.nextTargetId !== 'string') throw new Error('Menu requires student options and bound targets');
+    // Offering a menu does not advance the learner's active target. Bind Same
+    // to the last chosen target and Next to the target automatic progression
+    // would select; the student's accepted choice starts the next cycle.
+    const active = current.find(fact => fact.factType === 'instructional.activeCycle' && fact.slots?.status === 'active');
+    const sameId = active?.slots?.targetId ?? args.targetId;
+    const sameKind = active?.slots?.targetKind ?? args.targetKind;
+    const advances = sameId !== args.targetId || sameKind !== args.targetKind;
+    const nextId = advances ? args.targetId : args.nextTargetId;
+    const nextKind = advances ? args.targetKind : 'expectation';
+    const options = args.options.filter((option: Omit<MenuOption, 'targetId' | 'targetKind'>) => option.id !== 'next-target' || Boolean(nextId))
+      .map((option: Omit<MenuOption, 'targetId' | 'targetKind'>) => ({ ...option,
+      targetId: String(option.id === 'next-target' ? nextId : sameId),
+      targetKind: option.id === 'next-target' ? nextKind : sameKind,
     }));
     return { factType: 'instructional.menu', slots: { snapshotId: event.eventId, menuId: `${params.document.id}:menu:${event.time}`, status: 'pending', options } };
   };
@@ -269,6 +279,13 @@ export async function commitSparcInstructionalCycle(params: SparcAutoTutorRuleTu
     ] });
   };
   const generate: SparcProductionActionHandler = async ({ facts: current, ruleId, actionId }) => {
+    // Selection has now started the student-chosen cycle. Project diagnostics
+    // from that same state on first execution and accepted-decision replay.
+    if (student) {
+      const projected = projection(current).facts;
+      const types = new Set(projected.map(fact => fact.factType));
+      current = [...current.filter(fact => !types.has(fact.factType)), ...projected];
+    }
     const request = { ...createSparcUtteranceRequestFromFacts(current), ...(orientationOwned ? { orientationOwned: true } : {}), historySessionId: params.core.sessionID, learnerText: String(event.payload?.input ||
       current.filter((fact) => fact.factType === 'dialogue.utterance' && fact.slots?.speaker === 'learner').at(-1)?.slots?.text || '') };
     if ((!request.learnerText && !isSparcCategorizedPolicy(params.document.instructionalController?.policyId))
@@ -458,17 +475,17 @@ export async function commitSparcInstructionalCycle(params: SparcAutoTutorRuleTu
     },
     [SPARC_AUTOTUTOR_GENERATE_ACTION]: generate,
     ...Object.fromEntries(SPARC_CATEGORIZED_MOVE_DEFINITIONS.map((definition) => [definition.moveId, generate])),
-    [SPARC_MENU_ACTION]: async ({ args }) => {
+    [SPARC_MENU_ACTION]: async ({ args, facts: current }) => {
       menuOffered = true;
-      return { assertions: assertions([menuFrom(args)], true), writes: inputControls(event, false) };
+      return { assertions: assertions([menuFrom(args, current)], true), writes: inputControls(event, false) };
     },
     [SPARC_NEXT_TARGET_ACTION]: async ({ facts: current }) => {
       await saveDecision(current);
       const decision = current.find((fact) => fact.factType === 'instructional.decision' && fact.slots?.snapshotId === event.eventId);
-      const candidate = projection(current).facts.find((fact) => fact.factType === 'instructional.candidate' && fact.slots?.targetId === decision?.slots?.targetId && fact.slots?.targetKind === 'expectation');
+      const candidate = projection(current).facts.find((fact) => fact.factType === 'instructional.candidate' && fact.slots?.targetId === decision?.slots?.targetId && fact.slots?.targetKind === decision?.slots?.targetKind);
       const menu = current.find((fact) => fact.factType === 'instructional.menu');
       menuOffered = true;
-      return { assertions: assertions([menuFrom({ options: menu?.slots?.options, targetKind: 'expectation', targetId: decision?.slots?.targetId, nextTargetId: candidate?.slots?.nextTargetId })], true), writes: inputControls(event, false) };
+      return { assertions: assertions([menuFrom({ options: menu?.slots?.options, targetKind: decision?.slots?.targetKind, targetId: decision?.slots?.targetId, nextTargetId: candidate?.slots?.nextTargetId }, current)], true), writes: inputControls(event, false) };
     },
     [SPARC_STOP_ACTION]: async ({ facts: current }) => {
       await orient(current);

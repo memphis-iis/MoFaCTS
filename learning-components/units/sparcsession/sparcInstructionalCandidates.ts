@@ -361,6 +361,11 @@ export function projectSparcInstructionalCandidates(params: {
   }));
   const maximumExpectation = expectations.find((candidate) => candidate.isMaximumWithinKind);
   const maximumMisconception = misconceptions.find((candidate) => candidate.isMaximumWithinKind);
+  // Student advancement uses the same eligible-target ranking as automatic
+  // progression. It never cycles through completed authored expectations.
+  const studentNext = (currentId?: string) => expectations
+    .filter(candidate => candidate.eligible && candidate.targetId !== currentId)
+    .sort((left, right) => left.rankWithinKind - right.rankWithinKind)[0]?.targetId ?? '';
   const facts: SparcWorkingMemoryFact[] = [{
     factType: 'instructional.assessmentSnapshot',
     slots: { snapshotId },
@@ -371,12 +376,13 @@ export function projectSparcInstructionalCandidates(params: {
   ...expectations.map((candidate, index) => {
     const fact = candidateFact(snapshotId, candidate);
     return isSparcStudentPolicy(params.policyId) || options.includeCompletedExpectations ? { ...fact, slots: { ...fact.slots,
-      nextTargetId: expectations[(index + 1) % expectations.length]!.targetId } } : fact;
+      nextTargetId: isSparcStudentPolicy(params.policyId) ? studentNext(candidate.targetId)
+        : expectations[(index + 1) % expectations.length]!.targetId } } : fact;
   }),
   ...misconceptions.map((candidate) => {
     const fact = candidateFact(snapshotId, candidate);
     return (isSparcStudentPolicy(params.policyId) || options.includeCompletedExpectations) && expectations.length ? { ...fact, slots: { ...fact.slots,
-      nextTargetId: expectations[0]!.targetId } } : fact;
+      nextTargetId: isSparcStudentPolicy(params.policyId) ? studentNext() : expectations[0]!.targetId } } : fact;
   })];
   return {
     snapshotId,

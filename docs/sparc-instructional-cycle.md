@@ -640,7 +640,8 @@ criterion (normally 0.8). Incidental credit skips already covered KCs. An active
 unfinished cycle stays active; misconception repair retains its priority. The
 centrality/frontier/coherence formula does not rank targets in these units. Move
 and assistance competition, assessment, and stopping criteria are unchanged.
-Student next-KC navigation follows chain order. Resume restores coverage from
+Student Next KC uses the same first-uncovered target selection as the agent;
+offering a menu does not advance the active target. Resume restores coverage from
 existing history and scans the same saved chain; accepted decisions are replayed
 unchanged, with no additional progression counter or history rewrite.
 
@@ -744,6 +745,15 @@ the move immediately, using the KC choice already made. A combined Next KC choic
 binds the selected move directly to the offered next target in one event; it does
 not open another menu or assess a learner answer. Existing offered-option identities,
 target validation, accepted decisions, and generation recovery remain in use.
+Same KC retains the last student-selected target, including when the learner
+deliberately chooses further practice after meeting its goal. Next KC selects the
+unfinished target the agent would select on advancement, with the same chain or
+ranking and misconception priority. It does not apply a second advance after
+automatic selection or cycle through completed targets. When the current target
+is still unfinished, Next KC requests advancement using that same ranking with
+the current expectation excluded. If no other eligible target exists, Next KC
+is unavailable. The accepted student choice, not presentation of the menu,
+changes the active target.
 The presentation uses connected full-width buttons, one selection per column,
 subdued but clickable alternatives, and no radio controls or visible headers.
 It measures the intrinsic unwrapped menu and uniformly scales its width and height
@@ -858,9 +868,11 @@ Question-only generation reuses the substantive focused-prompt instructions.
 
 The agent uses the existing distance utility and Boltzmann temperature 0.2, with fixed
 `logit(0.8)` and a 0.2 initial expectancy/floor. It does not advance OET or add forgetting.
-The student chooses the same moves and can navigate to the next KC. Automatic target
-selection excludes covered expectations and advances once the current goal is met;
-explicit next-KC navigation retains the authored cycle. Final-answer feedback precedes
+The student chooses the same moves and initiates target advancement. Both conditions
+use the same target sequence and exclude covered expectations when advancing.
+The agent advances automatically once the current goal is met; the student menu
+retains the current target until the learner chooses Next KC. There is no separate
+authored-list navigation cycle. Final-answer feedback precedes
 terminal handling in both conditions. Completion uses the existing admin cycle's
 policy-specific eligibility calculation, not the general AutoTutor maximum-turn cutoff.
 

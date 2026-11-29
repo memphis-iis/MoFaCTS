@@ -232,11 +232,11 @@ describe('Dynamic instruction production cycles', () => {
       await f.submit(); if (version === 'student') await f.choice('question.text');
       assert.equal(orientations(f)[0]!.request.current!.id, 'a');
       f.mode('off'); f.firstTarget(.9);
-      await f.answer(); if (version === 'student') await f.choice('question.text');
+      await f.answer(); if (version === 'student') await f.choice('question.text', 100, true);
       assert.equal(instructionRequests(f).at(-1)!.targetId, 'b');
       assert.equal(orientations(f).length, 1);
       f.mode('full'); f.targetScore('b', .9);
-      await f.answer(); if (version === 'student') await f.choice('question.text');
+      await f.answer(); if (version === 'student') await f.choice('question.text', 200, true);
       const resumed = orientations(f).at(-1)!;
       assert.equal(resumed.request.previous!.id, 'b', 'Orientation must describe the most recently presented instructional target');
       assert.equal(resumed.request.current!.id, 'c');
@@ -370,7 +370,7 @@ describe('Dynamic instruction production cycles', () => {
     for (const version of ['agent', 'student'] as const) {
       const f = freshOrientationFixture(version, 2);
       await f.submit(); if (version === 'student') await f.choice('question.text');
-      f.firstTarget(.9); await f.answer(); if (version === 'student') await f.choice('question.text');
+      f.firstTarget(.9); await f.answer(); if (version === 'student') await f.choice('question.text', 100, true);
       const advanced = orientations(f).at(-1)!;
       assert.equal(advanced.request.reason, 'advance');
       assert.equal(advanced.request.current!.id, 'b');
@@ -796,7 +796,8 @@ describe('Dynamic instruction production cycles', () => {
       f.scores(.9); f.firstTarget(.2); // g/c/e are incidentally covered; a is not.
       if (f.requests.at(-1)?.moveDefinition.responseFormat === 'multiple-choice') await f.mcAnswer('a');
       else await f.answer();
-      assert.equal(target(), 'a');
+      if (version === 'student') await f.choice('question.text', 100, true);
+      assert.equal(f.requests.at(-1)!.targetId, 'a');
       assert.equal(f.calls(), 1);
     }
   });
@@ -1083,11 +1084,50 @@ describe('Dynamic instruction production cycles', () => {
     if (request.moveDefinition.responseFormat === 'multiple-choice') await f.mcAnswer('a'); else await f.answer();
     assert.equal(f.requests.at(-1)!.competition!.oetLogit, request.competition!.oetLogit);
   });
-  it('automatically advances from a covered expectation to an unfinished expectation', async () => {
+  it('offers the automatic successor without advancing until the student selects Next KC', async () => {
     const f = fixture('student'); await f.answer(); await f.choice('question.text');
     f.firstTarget(.9); await f.answer();
-    assert.equal((f.menu()!.slots!.options as { targetId: string }[])[0]!.targetId, 'b');
-    await f.choice('question.text'); assert.equal(f.requests.at(-1)!.targetId, 'b');
+    const offered = f.menu()!.slots!.options as { id: string; targetId: string }[];
+    assert.equal(offered[0]!.targetId, 'a');
+    assert.equal(offered.find(option => option.id === 'next-target')!.targetId, 'b');
+    assert.equal(f.facts().find(fact => fact.factType === 'instructional.activeCycle')!.slots!.targetId, 'a');
+    await f.choice('question.text', 100, true); assert.equal(f.requests.at(-1)!.targetId, 'b');
+  });
+  it('uses the agent KC sequence with student-initiated advances, including incidental coverage and wraparound', async () => {
+    for (const version of ['agent', 'student'] as const) {
+      const f = fixture(version);
+      const order = ['a', 'c', 'e', 'g', 'b', 'd', 'f'];
+      f.source.workingMemoryFacts = [...f.source.workingMemoryFacts!,
+        { factType: 'controller.targetSelectionPolicy', slots: { startingKC: 'a' } },
+        { factType: 'kcGraph.chain', slots: { startingKC: 'a', order } }];
+      f.scores(0);
+      await f.submit();
+      if (version === 'student') await f.choice('question.text');
+      assert.equal(f.requests.at(-1)!.targetId, 'a');
+      for (const [completed, expected, time] of [['a', 'c', 100], ['c', 'g', 200], ['g', 'b', 300]] as const) {
+        f.targetScore(completed, 1);
+        f.targetScore('e', 1); // Incidentally covered goals must be skipped in both conditions.
+        await f.answer();
+        if (version === 'student') {
+          const offered = f.menu()!.slots!.options as { id: string; targetId: string }[];
+          assert.equal(offered[0]!.targetId, completed, 'Same KC retains the learner-visible target');
+          assert.equal(offered.find(option => option.id === 'next-target')!.targetId, expected);
+          const beforeReload = JSON.stringify(f.rows);
+          await f.submit();
+          assert.equal(JSON.stringify(f.rows), beforeReload, 'Reload must preserve the pending choice');
+          await f.choice('question.text', time, true);
+        }
+        assert.equal(f.requests.at(-1)!.targetId, expected);
+      }
+    }
+  });
+  it('does not offer Next KC when only the current expectation remains unfinished', async () => {
+    const f = fixture('student'); await f.submit(); await f.choice('question.text');
+    f.scores(1); f.firstTarget(.2); await f.answer();
+    const offered = f.menu()!.slots!.options as { id: string; targetId: string }[];
+    assert.equal(offered[0]!.targetId, 'a');
+    assert.equal(offered.some(option => option.id === 'next-target'), false);
+    await f.choice('question.text'); assert.equal(f.requests.at(-1)!.targetId, 'a');
   });
   it('excludes covered expectations when selecting the first expectation after feedback', async () => {
     const f = fixture('student'); f.firstTarget(1); await f.answer();
@@ -1144,14 +1184,14 @@ describe('Dynamic instruction production cycles', () => {
       const f = fixture(version); await f.answer();
       if (version === 'student') await f.choice('question.text');
       f.scores(.2, .8); await f.answer();
-      if (version === 'student') await f.choice('explanation-question.text');
+      if (version === 'student') await f.choice('explanation-question.text', 100, true);
       assert.equal(f.requests.at(-1)!.targetType, 'misconception');
       assert.equal(f.requests.at(-1)!.targetId, 'm1');
       assert.ok(f.requests.at(-1)!.action.startsWith('instruction.dynamic.'));
       assert.equal(orientations(f).at(-1)!.request.reason, 'repair');
       assert.deepEqual(orientations(f).at(-1)!.request.progress, { total: 7, met: 0, remaining: 7 });
       f.scores(.2, 0); await f.answer();
-      if (version === 'student') await f.choice('question.text');
+      if (version === 'student') await f.choice('question.text', 200, true);
       const returned = orientations(f).at(-1)!;
       assert.equal(returned.request.reason, 'return');
       assert.equal(returned.request.previous!.id, 'm1');
