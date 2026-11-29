@@ -37,13 +37,14 @@ Browser runs must still enter the saved credential through normal Chrome-tab log
 controls; do not inject the probe's token into the browser or substitute protocol
 calls for the prompt's UI tests.
 
-## Pending quota activation
+## Quota activation and verification
 
 The source implements `uploads.dailyLessonPackageLimits` in private settings,
 keyed by canonical account ID. The setup fragment specifies 20 for the dedicated
 student. Preserve other settings and overrides when applying it through the
 supported release/configuration process; do not replace an entire settings file
-with the fragment. The existing running image does not implement this setting.
+with the fragment. Candidate `f2bac26d` was deployed through staging2 to regular
+staging on 2026-11-29; the post-deployment probe verified this setting is active.
 
 The policy keeps the normal three-package default for other ordinary accounts,
 existing teacher/admin exemptions, 10 MiB size limit and UTC reset. It preserves
@@ -59,6 +60,8 @@ Routine staging releases do not require the complete 70-control audit; reserve
 that audit for explicit audit runs and production security qualification.
 Do not patch the running server or grant an elevated role to bypass these gates.
 
-After activation, both the ordinary student's upload UI and this probe must show
-20. The actual four-package functional run remains a separate browser test with
-screenshots, downloaded history and a repair list.
+The post-deployment probe reported an exact identity match, ordinary account,
+20/day, 0 used, 20 remaining and the unchanged 10 MB file limit. Its receipt is
+in `release-f2bac26d-2026-11-29` beneath the evidence root. Confirm the upload UI
+at the start of the actual four-package functional run; that separate browser
+test retains screenshots, downloaded history and a repair list.

@@ -5,7 +5,32 @@ the [audit status](../../docs-developer/security-audit-durable-redesign-status.m
 The image and receipt coordinates in the first section are current. The later
 V2 sections preserve the November 11 activation and rollback history.
 
-## Current Meteor 3.6.1 maintenance qualification (2026-11-28)
+## Current routine staging release (2026-11-29)
+
+Staging2 and regular staging run application candidate
+`f2bac26d0a5102c8d9dae06f30cb80ac28cb0ec2`. The image was built once after
+1,173 server and 1,258 browser Meteor passes (zero failures; 15/seven pending)
+and all four operator Security jobs passed. Registry root:
+`sha256:9da1e1dfa9ea0b79e1bf7ca041c1b113a619b5cea286df135556854a28f64ca7`;
+Linux/amd64 manifest:
+`sha256:a6336960bf65bf26efce60256e250e563f1be85f6f08e2f8026d631ac947d5e3`;
+configuration:
+`sha256:e2f45216343bf8b75bc408648efcfa3f0528a0e0e31797bd757f775c94d06e1c`.
+
+Staging2 passed technical readiness, saved-account login, deployed registry and
+source-proof matching, image identity, HTTPS and protected receipt readback.
+The same registry graph was promoted to regular staging without rebuilding.
+Regular staging passed HTTPS/CSP and the dedicated student's normal password
+login/identity/own-quota check: 20/day, 0 used, 20 remaining, ordinary role and
+unchanged 10 MB limit. The full learner suite is still a separate regular-staging
+run. Under the staging policy approved on this date, no 70-control audit or
+duplicate staging2 learner practice was run. Production is unchanged.
+
+Rollback units are `/etc/mofacts/rollback-release-f2bac26d-20261129T175309Z-functional-tests`
+on staging2 and `/var/www/mofacts-staging/rollback-staging-20261129181810Z-f2bac26d0a51`
+on regular staging; the latter also retains the previous private settings.
+
+## Prior Meteor 3.6.1 maintenance qualification (2026-11-28)
 
 Staging2 runs exact source
 `567bde11f65784d5acbca7c40370145a23ca1796` under tag
