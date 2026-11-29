@@ -18,8 +18,9 @@ Only administrators can manage roles. For an administrative handoff, grant the s
 Beginner content smoke path:
 
 - Use the world countries system as the public sample content path:
-  `mofacts_config/World Maps (Top 200 by population)`.
-- The package files are `Wiki World Maps_TDF.json`, `Wiki_World_Maps_top200_2025.json`, and `Wiki World Maps URL Map.csv`.
+  `mofacts_config/Wiki World Maps`, uploaded as `mofacts_config/Wiki World Maps.zip`.
+- The package contains `Wiki World Maps_TDF.json`, `Wiki_World_Maps_top200_2025.json`, `Wiki World Maps URL Map.csv`, and all 200 attributed WebP maps. Its sequence is Instructions → Practice, without gaze tracking.
+- This is also the student public-demo lesson. Preserve its existing TDF identity and `public-demo-student-maps` experiment target; upload it as an administrator through the normal update workflow, not **Import as copy**. There is no separate student-maps source or demo ZIP.
 - The content owner has confirmed this sample is redistributable and includes attribution/provenance metadata.
 - Use a standard card lesson for the beginner smoke test.
 - After content is available, launch one learner flow and complete one trial.
