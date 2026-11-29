@@ -1,3 +1,4 @@
+import { buildSparcAssessmentReport } from './sparcAssessmentReport';
 import type { SparcInstructionCheckpoint } from '../../runtime/sparcMoveLibraryContract';
 import { resolveSparcOrientationMode, type SparcOrientationMode } from '../../runtime/sparcOrientationMode';
 import { createSparcOrientation, sparcOrientationNeedsBridge, type SparcSavedOrientation } from './sparcTurnOrientation';
@@ -175,10 +176,11 @@ export async function commitSparcInstructionalCycle(params: SparcAutoTutorRuleTu
     if (!result.ok) throw result.error;
     return result.transition;
   };
-  const historyRecord = (transition: SparcStateTransition, changes?: readonly ExpectationLogitChange[]) =>
+  const historyRecord = (transition: SparcStateTransition, changes?: readonly ExpectationLogitChange[], assessment?: import('../../runtime/sparcReporting').SparcAssessmentReport) =>
     createSparcStateTransitionHistoryRecord({ core: params.core, transition, action: `sparc-${transition.transitionId.split(':').at(-1)}`,
       responseValue: event.type === 'response-submitted' ? event.payload?.input ?? '' : '',
       ...(changes ? { expectationLogitChanges: changes } : {}),
+      ...(assessment ? { assessment } : {}),
     });
   const save = async (transition: SparcStateTransition, changes?: readonly ExpectationLogitChange[]) => {
     const record = historyRecord(transition, changes);
@@ -422,7 +424,7 @@ export async function commitSparcInstructionalCycle(params: SparcAutoTutorRuleTu
             event, writes: factWrites([fact], event) }, changes?.filter(change => change.clusterKC === id));
         }));
         records.push(historyRecord({ transitionId: `${event.eventId}:assessment`, event,
-          writes: factWrites(acceptedFacts.filter(fact => !['learningTarget.score', 'diagnostic.misconceptionScore', 'instructional.evidence'].includes(fact.factType)), event) }));
+          writes: factWrites(acceptedFacts.filter(fact => !['learningTarget.score', 'diagnostic.misconceptionScore', 'instructional.evidence'].includes(fact.factType)), event) }, undefined, buildSparcAssessmentReport(current, scoreFacts, `${event.eventId}:learner`)));
         if (!params.runtime.history.writeCanonicalHistoryBatch) throw new Error('SPARC assessments require an atomic history batch writer');
         await params.runtime.history.writeCanonicalHistoryBatch(records);
       }

@@ -19,6 +19,13 @@ export type ContentRuntimeMachineRuntimeController = {
   prepareToLeave: () => Promise<void>;
 };
 
+const activeLearningFlushes = new Set<() => Promise<void>>();
+
+export function registerActiveLearningFlush(flush: () => Promise<void>): () => void {
+  activeLearningFlushes.add(flush);
+  return () => { activeLearningFlushes.delete(flush); };
+}
+
 let activeRuntime: ContentRuntimeMachineRuntimeController | null = null;
 
 export function registerActiveContentRuntimeForNavigation(runtime: ContentRuntimeMachineRuntimeController): () => void {
@@ -31,7 +38,13 @@ export function registerActiveContentRuntimeForNavigation(runtime: ContentRuntim
 
 /** Other surfaces have their own runtime; only the mounted shared machine registers here. */
 export async function prepareActiveContentRuntimeForNavigation(): Promise<void> {
-  await activeRuntime?.prepareToLeave();
+  const timingFlushes = [...activeLearningFlushes];
+  // Capture the runtime's save acknowledgement before any await lets teardown
+  // unregister it. Navigation requires both the trial and timing saves.
+  await Promise.all([
+    activeRuntime?.prepareToLeave(),
+    ...timingFlushes.map(flush => flush()),
+  ]);
 }
 
 export function getInitialContentRuntimeMachineSnapshot(): ContentRuntimeMachineSnapshot {

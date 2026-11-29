@@ -3,3 +3,4 @@
 *.jq text eol=lf
 Dockerfile text eol=lf
 mofacts/packages/**/npm-shrinkwrap.json text eol=lf
+mofacts/.meteor/versions text eol=lf

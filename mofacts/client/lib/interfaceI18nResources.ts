@@ -16,6 +16,9 @@ export const PLATFORM_STRING_KEYS = [
   'sparc.moveMenu.kcGroup',
   'sparc.moveMenu.moveGroup',
   'sparc.moveMenu.formatGroup',
+  'sparc.timingSaveFailed',
+  'sparc.coverageCredit',
+  'sparc.misconceptionStrength',
   'sparc.activity.assessment',
   'sparc.activity.feedback',
   'sparc.activity.instruction',
@@ -1941,6 +1944,9 @@ export type LocaleResource = Partial<Record<PlatformStringKey, string>>;
 
 export const PLATFORM_LOCALE_RESOURCES: Record<TargetUiLocale, LocaleResource> = {
   en: {
+    'sparc.timingSaveFailed': 'Learning time could not be saved. Keep this lesson open and try again.',
+    'sparc.coverageCredit': 'Coverage credit: {score}',
+    'sparc.misconceptionStrength': 'Misconception strength: {score}',
     "simulation.start": "Start simulation",
     "simulation.ready": "Start a new simulation attempt. Completed tasks remain saved.",
     "simulation.stopped": "Monitoring stopped. Start a new attempt to continue. Completed tasks remain saved.",
@@ -3788,6 +3794,9 @@ export const PLATFORM_LOCALE_RESOURCES: Record<TargetUiLocale, LocaleResource> =
     'help.onlineHelpGuide': 'online help guide',
   },
   'zh-Hans': {
+    'sparc.timingSaveFailed': '学习时长未能保存。请保持本课程打开并重试。',
+    'sparc.coverageCredit': '覆盖得分：{score}',
+    'sparc.misconceptionStrength': '错误概念强度：{score}',
     "simulation.start": "开始模拟",
     "simulation.ready": "开始一次新的模拟。已完成的任务仍会保留。",
     "simulation.stopped": "监测已停止。请开始新的尝试以继续。已完成的任务仍会保留。",
@@ -5635,6 +5644,9 @@ export const PLATFORM_LOCALE_RESOURCES: Record<TargetUiLocale, LocaleResource> =
     'help.onlineHelpGuide': '在线帮助指南',
   },
   hi: {
+    'sparc.timingSaveFailed': 'सीखने का समय सहेजा नहीं जा सका। यह पाठ खुला रखें और फिर से कोशिश करें।',
+    'sparc.coverageCredit': 'कवरेज स्कोर: {score}',
+    'sparc.misconceptionStrength': 'गलत धारणा की तीव्रता: {score}',
     "simulation.start": "सिमुलेशन शुरू करें",
     "simulation.ready": "सिमुलेशन का नया प्रयास शुरू करें। पूरे किए गए कार्य सुरक्षित रहेंगे।",
     "simulation.stopped": "निगरानी रुक गई है। जारी रखने के लिए नया प्रयास शुरू करें। पूरे किए गए कार्य सुरक्षित रहेंगे।",
@@ -7482,6 +7494,9 @@ export const PLATFORM_LOCALE_RESOURCES: Record<TargetUiLocale, LocaleResource> =
     'help.onlineHelpGuide': 'ऑनलाइन सहायता मार्गदर्शिका',
   },
   es: {
+    'sparc.timingSaveFailed': 'No se pudo guardar el tiempo de aprendizaje. Mantén esta lección abierta e inténtalo de nuevo.',
+    'sparc.coverageCredit': 'Puntuación de cobertura: {score}',
+    'sparc.misconceptionStrength': 'Intensidad de la concepción errónea: {score}',
     "simulation.start": "Iniciar simulación",
     "simulation.ready": "Inicia un nuevo intento de simulación. Las tareas completadas permanecen guardadas.",
     "simulation.stopped": "Se detuvo la supervisión. Inicia un nuevo intento para continuar. Las tareas completadas permanecen guardadas.",
@@ -9329,6 +9344,9 @@ export const PLATFORM_LOCALE_RESOURCES: Record<TargetUiLocale, LocaleResource> =
     'help.onlineHelpGuide': 'guía de ayuda en línea',
   },
   ar: {
+    'sparc.timingSaveFailed': 'تعذّر حفظ وقت التعلم. أبقِ هذا الدرس مفتوحًا وحاول مرة أخرى.',
+    'sparc.coverageCredit': 'درجة التغطية: {score}',
+    'sparc.misconceptionStrength': 'قوة التصور الخاطئ: {score}',
     "simulation.start": "بدء المحاكاة",
     "simulation.ready": "ابدأ محاولة محاكاة جديدة. تبقى المهام المكتملة محفوظة.",
     "simulation.stopped": "توقفت المراقبة. ابدأ محاولة جديدة للمتابعة. تبقى المهام المكتملة محفوظة.",
@@ -11176,6 +11194,9 @@ export const PLATFORM_LOCALE_RESOURCES: Record<TargetUiLocale, LocaleResource> =
     'help.onlineHelpGuide': 'دليل المساعدة عبر الإنترنت',
   },
   fr: {
+    'sparc.timingSaveFailed': 'Le temps d’apprentissage n’a pas pu être enregistré. Gardez cette leçon ouverte et réessayez.',
+    'sparc.coverageCredit': 'Score de couverture : {score}',
+    'sparc.misconceptionStrength': 'Intensité de la conception erronée : {score}',
     "simulation.start": "Démarrer la simulation",
     "simulation.ready": "Démarrez une nouvelle tentative de simulation. Les tâches terminées restent enregistrées.",
     "simulation.stopped": "Le suivi est interrompu. Démarrez une nouvelle tentative pour continuer. Les tâches terminées restent enregistrées.",
@@ -13023,6 +13044,9 @@ export const PLATFORM_LOCALE_RESOURCES: Record<TargetUiLocale, LocaleResource> =
     'help.onlineHelpGuide': 'guide d’aide en ligne',
   },
   bn: {
+    'sparc.timingSaveFailed': 'শেখার সময় সংরক্ষণ করা যায়নি। এই পাঠটি খোলা রাখুন এবং আবার চেষ্টা করুন।',
+    'sparc.coverageCredit': 'কভারেজ স্কোর: {score}',
+    'sparc.misconceptionStrength': 'ভুল ধারণার তীব্রতা: {score}',
     "simulation.start": "সিমুলেশন শুরু করুন",
     "simulation.ready": "সিমুলেশনের নতুন প্রচেষ্টা শুরু করুন। সম্পন্ন কাজগুলো সংরক্ষিত থাকবে।",
     "simulation.stopped": "পর্যবেক্ষণ বন্ধ হয়েছে। চালিয়ে যেতে নতুন প্রচেষ্টা শুরু করুন। সম্পন্ন কাজগুলো সংরক্ষিত থাকবে।",
@@ -14870,6 +14894,9 @@ export const PLATFORM_LOCALE_RESOURCES: Record<TargetUiLocale, LocaleResource> =
     'help.onlineHelpGuide': 'অনলাইন সহায়তা নির্দেশিকা',
   },
   pt: {
+    'sparc.timingSaveFailed': 'Não foi possível salvar o tempo de aprendizagem. Mantenha esta lição aberta e tente novamente.',
+    'sparc.coverageCredit': 'Pontuação de cobertura: {score}',
+    'sparc.misconceptionStrength': 'Intensidade da concepção equivocada: {score}',
     "simulation.start": "Iniciar simulação",
     "simulation.ready": "Inicie uma nova tentativa de simulação. As tarefas concluídas permanecem salvas.",
     "simulation.stopped": "O monitoramento parou. Inicie uma nova tentativa para continuar. As tarefas concluídas permanecem salvas.",
@@ -16717,6 +16744,9 @@ export const PLATFORM_LOCALE_RESOURCES: Record<TargetUiLocale, LocaleResource> =
     'help.onlineHelpGuide': 'guia de ajuda online',
   },
   id: {
+    'sparc.timingSaveFailed': 'Waktu belajar tidak dapat disimpan. Biarkan pelajaran ini tetap terbuka dan coba lagi.',
+    'sparc.coverageCredit': 'Skor cakupan: {score}',
+    'sparc.misconceptionStrength': 'Kekuatan miskonsepsi: {score}',
     "simulation.start": "Mulai simulasi",
     "simulation.ready": "Mulai percobaan simulasi baru. Tugas yang telah selesai tetap tersimpan.",
     "simulation.stopped": "Pemantauan berhenti. Mulai percobaan baru untuk melanjutkan. Tugas yang telah selesai tetap tersimpan.",
@@ -18564,6 +18594,9 @@ export const PLATFORM_LOCALE_RESOURCES: Record<TargetUiLocale, LocaleResource> =
     'help.onlineHelpGuide': 'panduan bantuan online',
   },
   ur: {
+    'sparc.timingSaveFailed': 'سیکھنے کا وقت محفوظ نہیں ہو سکا۔ اس سبق کو کھلا رکھیں اور دوبارہ کوشش کریں۔',
+    'sparc.coverageCredit': 'احاطے کا اسکور: {score}',
+    'sparc.misconceptionStrength': 'غلط تصور کی شدت: {score}',
     "simulation.start": "نقل کاری شروع کریں",
     "simulation.ready": "نقل کاری کی نئی کوشش شروع کریں۔ مکمل شدہ کام محفوظ رہیں گے۔",
     "simulation.stopped": "نگرانی رک گئی ہے۔ جاری رکھنے کے لیے نئی کوشش شروع کریں۔ مکمل شدہ کام محفوظ رہیں گے۔",

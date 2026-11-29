@@ -13,6 +13,8 @@ export interface DashboardHistoryRecord {
   itemId?: string | number | null;
   stimuliSetId?: string | number | null;
   stimulusKC?: string | number | null;
+  KCId?: string | number | null;
+  KCDefault?: string | number | null;
   clusterKC?: string | number | null;
   CFStimFileIndex?: string | number | null;
   problemName?: string | number | null;
@@ -25,7 +27,7 @@ export interface DashboardHistoryRecord {
   levelUnit?: number | string | null;
   sessionID?: string | null;
   CFNote?: string | null;
-  sparc?: { worksheet?: { kind?: string }; stateTransition?: { transitionId?: string; event?: { eventId?: string; type?: string } } };
+  sparc?: unknown;
 }
 
 export interface DashboardTdfStats {
@@ -34,6 +36,8 @@ export interface DashboardTdfStats {
   correctTrials: number;
   incorrectTrials: number;
   totalTimeMs: number;
+  timeRecorded?: boolean;
+  itemsRecorded?: boolean;
   totalTimeMinutes: number;
   itemsPracticedCount: number;
   itemsPracticedApplies?: boolean;
@@ -89,6 +93,7 @@ export interface EnsureDashboardCacheCurrentResult {
 }
 
 export interface PracticeDashboardProgressStats {
+  timeRecorded?: boolean;
   attempts: number;
   accuracy: number | null;
   accuracyApplies: boolean;

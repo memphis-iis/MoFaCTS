@@ -65,7 +65,7 @@
   $: activitySummary = viewModel ? interpolateLearningAnalyticsString(strings.activitySummary, {
     days: formatInterfaceNumber(uiLocale, viewModel.activityTotals.activeDays),
     attempts: formatInterfaceNumber(uiLocale, viewModel.activityTotals.attempts),
-    minutes: formatInterfaceNumber(uiLocale, viewModel.activityTotals.activeMinutes),
+    minutes: viewModel.activityTotals.timeRecorded === false ? '-' : formatInterfaceNumber(uiLocale, viewModel.activityTotals.activeMinutes),
   }) : '';
   $: detailRows = viewModel ? buildDetailRows() : [];
 
@@ -148,13 +148,13 @@
       {
         id: 'uniqueItems',
         label: strings.uniqueItems,
-        value: formatInterfaceNumber(uiLocale, viewModel.metrics.uniqueItems),
+        value: viewModel.metrics.itemsRecorded === false ? '-' : formatInterfaceNumber(uiLocale, viewModel.metrics.uniqueItems),
         definition: strings.uniqueItemsDefinition,
       },
       {
         id: 'activeMinutes',
         label: strings.activeMinutes,
-        value: formatInterfaceNumber(uiLocale, viewModel.metrics.activeMinutes),
+        value: viewModel.metrics.timeRecorded === false ? '-' : formatInterfaceNumber(uiLocale, viewModel.metrics.activeMinutes),
         definition: strings.activeMinutesDefinition,
       },
       {
@@ -286,9 +286,9 @@
       {#if factor === 'accuracy' && viewModel.accuracyRate !== undefined}
         <MetricCard label={strings.accuracy} value={formatInterfacePercent(uiLocale, viewModel.accuracyRate)} />
       {:else if factor === 'uniqueItems'}
-        <MetricCard label={strings.uniqueItems} value={formatInterfaceNumber(uiLocale, viewModel.metrics.uniqueItems)} />
+        <MetricCard label={strings.uniqueItems} value={viewModel.metrics.itemsRecorded === false ? '-' : formatInterfaceNumber(uiLocale, viewModel.metrics.uniqueItems)} />
       {:else if factor === 'activeMinutes'}
-        <MetricCard label={strings.activeMinutes} value={formatInterfaceNumber(uiLocale, viewModel.metrics.activeMinutes)} />
+        <MetricCard label={strings.activeMinutes} value={viewModel.metrics.timeRecorded === false ? '-' : formatInterfaceNumber(uiLocale, viewModel.metrics.activeMinutes)} />
       {:else if factor === 'practiceDays'}
         <MetricCard label={strings.practiceDays} value={formatInterfaceNumber(uiLocale, viewModel.metrics.practiceDays)} />
       {/if}

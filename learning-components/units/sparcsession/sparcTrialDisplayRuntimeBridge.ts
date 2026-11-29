@@ -811,6 +811,7 @@ export async function commitSparcTrialDisplayAutoTutorRules(params: {
   });
   const replayState = params.replayState ?? replaySparcDocumentHistory(document, params.priorHistoryRecords);
   const origin = params.priorHistoryRecords.find((record) => record.eventType === 'sparc'
+    && !(record.sparc as { activeLearning?: unknown })?.activeLearning
     && (record.sparc as { pageKey?: string })?.pageKey === params.pageKey
     && record.userId === params.core.userId && record.TDFId === params.core.TDFId
     && record.levelUnit === params.core.levelUnit);
@@ -922,18 +923,22 @@ export async function commitSparcTrialDisplayAutoTutorRules(params: {
     });
     return { document, event, learnerText, dialogueTurn };
   }
-  const { event, learnerText: submittedLearnerText } = createSparcDialogueEventFromTrialResult({
+  const response = createSparcDialogueEventFromTrialResult({
     pageKey: params.pageKey,
     display: params.display,
     result: params.result,
   });
+  const pending = replayState.transitions.filter(t => t.transitionId === `${t.event.eventId}:submission`
+    && !replayState.transitions.some(done => done.transitionId === `${t.event.eventId}:dialogue-turn`)).at(-1);
+  if (pending && pending.event.payload?.input !== response.learnerText) throw new Error('Finish the accepted SPARC response before submitting a different answer');
+  const event = pending?.event ?? response.event;
   const learnerText = requireSparcDialogueText(
-    submittedLearnerText,
+    response.learnerText,
     'SPARC learner dialogue text',
   );
   const problemStatement = requireSparcDialogueProblemStatement(params.display);
   const dialogueTurn = await commitSparcAutoTutorRules({
-    core: params.core,
+    core,
     document,
     replayState,
     event,

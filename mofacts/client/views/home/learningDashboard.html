@@ -29,7 +29,7 @@
               <div class="metric-label">{{t 'dashboard.daysWithSessions'}}</div>
             </div>
             <div class="metric">
-              <div class="metric-value">{{this.totalTimeMinutes}}</div>
+              <div class="metric-value">{{timeMinutesValue}}</div>
               <div class="metric-label">{{t 'dashboard.timeMinutes'}}</div>
             </div>
           </div>
@@ -342,7 +342,7 @@
                   <span class="learning-dashboard-cell__value">{{#if this.isUsed}}{{this.totalSessions}}{{else}}-{{/if}}</span>
                 </td>
                 <td class="learning-dashboard-cell learning-dashboard-cell--stat num learning-dashboard-statistics-cell" data-label="{{t 'dashboard.timeMinutes'}}">
-                  <span class="learning-dashboard-cell__value">{{#if this.isUsed}}{{this.totalTimeMinutes}}{{else}}-{{/if}}</span>
+                  <span class="learning-dashboard-cell__value">{{#if this.isUsed}}{{timeMinutesValue}}{{else}}-{{/if}}</span>
                 </td>
                 <td class="learning-dashboard-cell learning-dashboard-cell--last-practice learning-dashboard-statistics-cell" data-label="{{t 'courses.lastPractice'}}">
                   <span class="learning-dashboard-cell__value">{{#if this.isUsed}}{{this.lastPracticeDate}}{{else}}-{{/if}}</span>

@@ -13,6 +13,11 @@ import { applyCourseAssignmentLaunchContext } from './courseAssignmentLaunchCont
 
 async function insertCompressedHistory(historyRecord: HistoryWireRecord): Promise<void> {
   const versionedHistoryRecord = withCanonicalHistorySchemaVersion(applyCourseAssignmentLaunchContext(historyRecord));
+  await insertPreparedHistory(versionedHistoryRecord);
+}
+
+/** Durable journals capture launch context before navigation; never rebind it on retry. */
+export async function insertPreparedHistory(versionedHistoryRecord: HistoryWireRecord): Promise<void> {
   assertCanonicalHistoryEnvelope(versionedHistoryRecord);
   const compressedRecord = compressHistoryRecord(versionedHistoryRecord);
   validateHistoryWirePayload(compressedRecord);

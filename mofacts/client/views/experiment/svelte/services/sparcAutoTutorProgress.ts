@@ -27,6 +27,8 @@ export type SparcAutoTutorProgressSnapshot = {
   readonly completionReason: string;
   readonly coverageThreshold: number;
   readonly coveredExpectations: number;
+  readonly coverageCredit: number;
+  readonly activeMisconceptions: number;
   readonly requiredExpectations: number;
   readonly neededExpectations: number;
   readonly misconceptionScore: number;
@@ -126,7 +128,7 @@ function progressPolicy(facts: readonly SparcFact[], targetCount: number): {
   const thresholds = factsByType(facts, 'dialogue.thresholds').at(-1);
   const graduation = factsByType(facts, 'dialogue.graduation').at(-1);
   const policy = factsByType(facts, 'controller.targetSelectionPolicy').at(-1);
-  const coverageThreshold = numberSlot(thresholds ?? policy ?? {}, 'coverageThreshold', DEFAULT_COVERAGE_THRESHOLD);
+  const coverageThreshold = numberSlot(thresholds ?? {}, 'coverageThreshold', numberSlot(policy ?? {}, 'coverageThreshold', DEFAULT_COVERAGE_THRESHOLD));
   const boundedCoverageThreshold = Math.max(0, Math.min(1, coverageThreshold));
   const requiredTargetCount = Math.max(0, Math.min(
     targetCount,
@@ -137,18 +139,10 @@ function progressPolicy(facts: readonly SparcFact[], targetCount: number): {
   ));
   return {
     coverageThreshold: boundedCoverageThreshold,
-    misconceptionThreshold: Math.max(0, Math.min(1, 1 - boundedCoverageThreshold)),
+    misconceptionThreshold: Math.max(0, Math.min(1, numberSlot(thresholds ?? {}, 'misconceptionThreshold', numberSlot(policy ?? {}, 'misconceptionThreshold', 0.2)))),
     requiredTargetCount,
     maxActiveMisconceptions,
   };
-}
-
-function expectationCredit(coverage: number, coverageThreshold: number): number {
-  return coverage >= coverageThreshold ? 1 : coverage;
-}
-
-function misconceptionCredit(supportStrength: number, misconceptionThreshold: number): number {
-  return supportStrength >= misconceptionThreshold ? supportStrength : 0;
 }
 
 export function buildSparcAutoTutorProgressSnapshot(params: {
@@ -199,14 +193,13 @@ export function buildSparcAutoTutorProgressSnapshot(params: {
     completed: completionState?.slots?.completed === true,
     completionReason: stringSlot(completionState ?? {}, 'reason'),
     coverageThreshold: policy.coverageThreshold,
-    coveredExpectations: targets.reduce(
-      (sum, target) => sum + expectationCredit(target.coverage, policy.coverageThreshold),
-      0,
-    ),
+    coveredExpectations: targets.filter(target => target.covered).length,
+    coverageCredit: targets.reduce((sum, target) => sum + target.coverage, 0),
+    activeMisconceptions: misconceptions.filter(target => target.active).length,
     requiredExpectations: targets.length,
     neededExpectations: policy.requiredTargetCount,
     misconceptionScore: misconceptions.reduce(
-      (sum, misconception) => sum + misconceptionCredit(misconception.supportStrength, policy.misconceptionThreshold),
+      (sum, misconception) => sum + misconception.supportStrength,
       0,
     ),
     totalMisconceptions: misconceptions.length,

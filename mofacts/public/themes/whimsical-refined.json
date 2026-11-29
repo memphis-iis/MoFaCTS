@@ -30,7 +30,7 @@
     "practice_menu_accuracy_bar_fill_color": "#566733",
     "practice_menu_accuracy_bar_track_color": "color-mix(in srgb, var(--app-text-color) 12%, transparent)",
     "practice_menu_underlay_image_url": "",
-    "practice_menu_welcome_html": "<h1>Welcome back!</h1><p>Access your teaching tools, resources, and system functions.</p>",
+    "practice_menu_welcome_html": "<h1>Welcome back!</h1><p>Continue your practice and review your learning progress.</p>",
     "practice_menu_first_practice_welcome_html": "<h1>Welcome!</h1><p>Choose a lesson below to begin your first practice session.</p>",
     "brand_display_label": "",
     "brand_logo_url": "/images/themes/tree-logo.png",

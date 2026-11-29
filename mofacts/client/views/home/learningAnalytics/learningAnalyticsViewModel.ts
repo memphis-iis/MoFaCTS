@@ -30,6 +30,7 @@ export type ActivityWeekSummary = {
   activeDays: number;
   attempts: number;
   activeMinutes: number;
+  timeRecorded?: boolean;
 };
 
 export function buildActivitySummary(activity: readonly ActivityDay[]) {
@@ -55,7 +56,8 @@ export function buildActivitySummary(activity: readonly ActivityDay[]) {
       activeMinutes: days.reduce((sum, day) => sum + day.activeMinutes, 0),
     };
   });
-  return { totals, weeks };
+  return { totals: { ...totals, timeRecorded: activity.every(day => day.timeRecorded !== false) },
+    weeks: weeks.map((week, index) => ({ ...week, timeRecorded: activity.slice(index * 7, index * 7 + 7).every(day => day.timeRecorded !== false) })) };
 }
 
 export function buildLearningAnalyticsViewModel(

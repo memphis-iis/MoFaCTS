@@ -56,7 +56,7 @@ function expectationRuntimeValues(scores: readonly number[]): Record<string, unk
 }
 
 describe('sparcAutoTutorProgress', function() {
-  it('sums misconception support strengths at or above the threshold', function() {
+  it('separates raw misconception strength from the integer threshold count', function() {
     const snapshot = buildSparcAutoTutorProgressSnapshot({
       display: displayWithMisconceptions(),
       runtimeNodeValues: {
@@ -87,10 +87,11 @@ describe('sparcAutoTutorProgress', function() {
       },
     });
 
-    expect(snapshot.misconceptionScore).to.be.closeTo(1.6, 0.000001);
+    expect(snapshot.misconceptionScore).to.be.closeTo(1.7, 0.000001);
+    expect(snapshot.activeMisconceptions).to.equal(2);
   });
 
-  it('reports zero when all misconception values are below the threshold', function() {
+  it('reports zero active misconceptions while retaining below-threshold strength', function() {
     const snapshot = buildSparcAutoTutorProgressSnapshot({
       display: displayWithMisconceptions(),
       runtimeNodeValues: {
@@ -121,7 +122,8 @@ describe('sparcAutoTutorProgress', function() {
       },
     });
 
-    expect(snapshot.misconceptionScore).to.equal(0);
+    expect(snapshot.activeMisconceptions).to.equal(0);
+    expect(snapshot.misconceptionScore).to.be.closeTo(.29, 1e-10);
   });
 
   it('projects terminal completion state for the dialogue continuation control', function() {
@@ -161,9 +163,10 @@ describe('sparcAutoTutorProgress', function() {
       submissionPending: true,
     });
 
-    expect(beforeAssertion.coveredExpectations).to.equal(2.75);
+    expect(beforeAssertion.coveredExpectations).to.equal(2);
+    expect(beforeAssertion.coverageCredit).to.be.closeTo(2.55, 1e-10);
     expect(incompleteIntermediateProjection.coveredExpectations).to.equal(0);
-    expect(duringAssertion.coveredExpectations).to.equal(2.75);
+    expect(duringAssertion.coveredExpectations).to.equal(2);
 
     const afterAssertionUptake = buildSparcAutoTutorProgressSnapshot({
       display,

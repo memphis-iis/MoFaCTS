@@ -5,8 +5,8 @@ import type {
   DashboardUsageSummary,
 } from './dashboardCacheMethods.contracts';
 
-export const DASHBOARD_LEVEL_UNIT_TYPES = ['model', 'schedule', 'autotutor', 'sparc'];
-export const DASHBOARD_CACHE_VERSION = 10;
+export const DASHBOARD_LEVEL_UNIT_TYPES = ['model', 'schedule', 'autotutor', 'sparc', 'video'];
+export const DASHBOARD_CACHE_VERSION = 12;
 export const PRACTICE_DASHBOARD_SNAPSHOT_VERSION = 4;
 
 export function normalizeOptionalString(value: unknown): string | null {
@@ -36,7 +36,7 @@ export function resolveDashboardTdfFileName(tdf: any) {
 }
 
 export function buildDashboardStatsProjection(stats: DashboardTdfStats | undefined, totalPracticeItems: number | null) {
-  if (!stats || Number(stats.totalTrials || 0) <= 0) {
+  if (!stats || (Number(stats.totalTrials || 0) <= 0 && stats.totalTimeMs <= 0)) {
     return {
       isUsed: false,
       hasBeenAttempted: Boolean(stats),
@@ -56,7 +56,7 @@ export function buildDashboardStatsProjection(stats: DashboardTdfStats | undefin
   }
 
   const lastPracticeTimestamp = Number(stats.lastPracticeTimestamp) || timestampValue(stats.lastPracticeDate);
-  const itemsPracticedApplies = stats.itemsPracticedApplies !== false;
+  const itemsPracticedApplies = stats.itemsPracticedApplies !== false && stats.itemsRecorded !== false;
   const itemsPracticed = itemsPracticedApplies ? Number(stats.itemsPracticedCount || 0) : null;
   const accuracyApplies = stats.accuracyApplies !== false && stats.overallAccuracy !== null && stats.overallAccuracy !== undefined;
   return {
@@ -67,6 +67,7 @@ export function buildDashboardStatsProjection(stats: DashboardTdfStats | undefin
       accuracy: accuracyApplies ? stats.overallAccuracy : null,
       accuracyApplies,
       totalTimeMinutes: stats.totalTimeMinutes,
+      timeRecorded: stats.timeRecorded !== false,
       itemsPracticed,
       itemsPracticedApplies,
       totalPracticeItems,

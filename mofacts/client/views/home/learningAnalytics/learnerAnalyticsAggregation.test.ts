@@ -2,6 +2,23 @@ import { expect } from 'chai';
 import { buildLearnerAnalyticsAggregates } from './learnerAnalyticsAggregation';
 
 describe('learnerAnalyticsAggregation', function() {
+  it('counts submitted answers instead of instructions, video actions, or SPARC cycle records', function() {
+    const time = Date.parse('2026-11-29T12:00:00Z');
+    const event = { eventId: 'turn', type: 'response-submitted' };
+    const rows = [
+      { levelUnitType: 'Instruction', outcome: 'unknown' },
+      { levelUnitType: 'video', outcome: 'unknown' },
+      { levelUnitType: 'video', outcome: 'incorrect' },
+      { levelUnitType: 'video', outcome: 'correct' },
+      ...['submission', 'assessment', 'assessment:score:kc', 'feedback', 'cycle'].map(stage => ({
+        levelUnitType: 'sparc', sparc: { stateTransition: { transitionId: `turn:${stage}`, event } },
+      })),
+    ].map((row, index) => ({ ...row, _id: String(index), time }));
+    const result = buildLearnerAnalyticsAggregates({ rows, nowMs: time, timeZone: 'UTC' });
+    expect(result.periods.all.attempts).to.equal(3);
+    expect(result.periods.all.accuracy).to.deep.equal({ correct: 1, total: 2 });
+    expect(result.latest28Days.at(-1)?.attempts).to.equal(3);
+  });
   it('builds period metrics and 28 calendar days without inventing AutoTutor accuracy', function() {
     const result = buildLearnerAnalyticsAggregates({
       nowMs: Date.parse('2026-08-08T12:00:00.000Z'),

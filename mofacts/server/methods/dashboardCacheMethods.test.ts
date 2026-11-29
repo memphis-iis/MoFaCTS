@@ -39,6 +39,20 @@ function createDashboardMethodsFixture(overrides: Partial<Parameters<typeof crea
 }
 
 describe('dashboardCacheMethods', function() {
+  it('includes video answers in full and incremental progress without counting playback events', function() {
+    const rows = ['unknown', 'incorrect', 'unknown', 'correct', 'unknown'].map((outcome, index) => ({
+      _id: String(index), levelUnitType: 'video', outcome, time: 1000 + index,
+      CFEndLatency: outcome === 'unknown' ? 0 : 5000,
+    }));
+    const timing = (end: number | null | undefined) => end ?? 0;
+    const full = computeCacheStats(rows, 'Video', timing);
+    const delta = rows.reduce((stats, row) => applyDashboardHistoryRecordToStats(stats, row, 'Video', timing),
+      undefined as ReturnType<typeof computeCacheStats> | undefined);
+    expect(delta).to.deep.equal(full);
+    expect(full.totalTrials).to.equal(2);
+    expect(full.overallAccuracy).to.equal(50);
+    expect(full.totalTimeMs).to.equal(10000);
+  });
   it('counts worksheet answers and omissions but excludes lifecycle events', function() {
     const rows = ['start', 'answer', 'answer', 'review', 'exposure', 'complete'].map((kind, index) => ({
       _id: String(index), levelUnitType: kind === 'answer' ? 'model' : 'sparc', time: 1000,
@@ -649,16 +663,19 @@ describe('dashboardCacheMethods', function() {
     const history = [
       {
         _id: 'h1',
+        levelUnitType: 'model',
         outcome: 'correct',
         recordedServerTime: new Date('2026-02-11T10:00:00.000Z')
       },
       {
         _id: 'h2',
+        levelUnitType: 'model',
         outcome: 'correct',
         recordedServerTime: new Date('2026-02-10T10:00:00.000Z')
       },
       {
         _id: 'h3',
+        levelUnitType: 'model',
         outcome: 'correct',
         time: new Date('2026-02-12T10:00:00.000Z').getTime()
       }

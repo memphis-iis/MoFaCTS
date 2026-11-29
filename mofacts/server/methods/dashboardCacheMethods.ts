@@ -3,7 +3,7 @@ import type {
   DashboardHistoryRecord,
   DashboardTdfStats,
 } from './dashboardCacheMethods.contracts';
-import { createStimulusKey, isBlankIdentityValue, isOperationalHistoryRecord, isModelPracticeHistoryRecord } from '../../common/historyEnvelope';
+import { practiceHistoryMetrics } from '../../common/practiceHistory';
 import { curSemester } from '../../common/Definitions';
 import type { DashboardHistoryRefreshResult } from '../lib/dashboardHistoryRefresh';
 import { createDashboardLearnerConfigMethods } from './dashboardLearnerConfigMethods';
@@ -43,7 +43,7 @@ type DashboardCacheDeps = {
 };
 
 function historyRecordTimestamp(record: DashboardHistoryRecord): number {
-  const rawTimestamp = record.recordedServerTime ?? record.time;
+  const rawTimestamp = record.levelUnitType === 'sparc' ? record.time ?? record.recordedServerTime : record.recordedServerTime ?? record.time;
   if (!rawTimestamp) {
     return 0;
   }
@@ -56,52 +56,16 @@ function historyRecordSessionDateKey(record: DashboardHistoryRecord): string | n
   return timestamp > 0 ? new Date(timestamp).toDateString() : null;
 }
 
-function isAutoTutorRecord(record: DashboardHistoryRecord): boolean {
-  return record.levelUnitType === 'autotutor';
-}
-
-function shouldCountDashboardHistoryRecord(record: DashboardHistoryRecord): boolean {
-  if (!isOperationalHistoryRecord(record)) return false;
-  if (record.sparc?.worksheet) return record.sparc.worksheet.kind === 'answer';
-  const transition = record.sparc?.stateTransition;
-  // Non-dialogue SPARC trial records retain their existing trial semantics.
-  if (record.levelUnitType !== 'sparc' || !transition) return true;
-  const event = transition.event;
-  return event?.type === 'response-submitted' && typeof event.eventId === 'string'
-    && (transition.transitionId === `${event.eventId}:assessment`
-      || transition.transitionId === `${event.eventId}:dialogue-turn`);
-
-}
-
-function resolveDashboardModelStimulusKey(record: DashboardHistoryRecord): string | null {
-  if (!isModelPracticeHistoryRecord(record)) {
-    return null;
-  }
-  if (isBlankIdentityValue(record.stimuliSetId) || isBlankIdentityValue(record.stimulusKC)) {
-    return null;
-  }
-  return createStimulusKey({
-    stimuliSetId: record.stimuliSetId as string | number,
-    stimulusKC: record.stimulusKC as string | number,
-  });
-}
-
-function getHistoryPracticeTimeMs(
-  record: DashboardHistoryRecord,
-  computePracticeTimeMs: ComputePracticeTimeMs
-): number {
-  return computePracticeTimeMs(record.CFEndLatency, record.CFFeedbackLatency);
-}
-
 export function computeCacheStats(
   history: DashboardHistoryRecord[],
   displayName: string | null | undefined,
   computePracticeTimeMs: ComputePracticeTimeMs
 ): DashboardTdfStats {
-  const countableHistory = history.filter(shouldCountDashboardHistoryRecord);
   const stats: DashboardTdfStats = {
     displayName: displayName || 'Unnamed',
-    totalTrials: countableHistory.length,
+    totalTrials: 0,
+    timeRecorded: true,
+    itemsRecorded: true,
     correctTrials: 0,
     incorrectTrials: 0,
     totalTimeMs: 0,
@@ -120,58 +84,7 @@ export function computeCacheStats(
     lastProcessedTimestamp: null
   };
 
-  const uniqueItems = new Set<string>();
-  const sessions = new Set<string>();
-  for (const record of countableHistory) {
-    if (isAutoTutorRecord(record)) {
-      // AutoTutor no longer has a dashboard accuracy percentage. Graduation is
-      // expectation/misconception based, so keep trial/time counts but exclude
-      // AutoTutor rows from accuracy aggregation.
-    } else if (record.outcome === 'correct') {
-      stats.correctTrials++;
-    } else if (record.outcome === 'incorrect') {
-      stats.incorrectTrials++;
-    }
-
-    stats.totalTimeMs += getHistoryPracticeTimeMs(record, computePracticeTimeMs);
-
-    const stimulusKey = resolveDashboardModelStimulusKey(record);
-    if (stimulusKey !== null) {
-      stats.itemsPracticedApplies = true;
-      uniqueItems.add(stimulusKey);
-    }
-
-    const timestamp = historyRecordTimestamp(record);
-    if (timestamp > 0) {
-      const date = new Date(timestamp);
-      sessions.add(date.toDateString());
-
-      if (!stats.firstPracticeDate || date < stats.firstPracticeDate) {
-        stats.firstPracticeDate = date;
-      }
-      if (timestamp > stats.lastPracticeTimestamp) {
-        stats.lastPracticeDate = date;
-        stats.lastPracticeTimestamp = timestamp;
-      }
-    }
-
-    stats.lastProcessedHistoryId = record._id ?? null;
-    stats.lastProcessedTimestamp = record.recordedServerTime ?? record.time ?? null;
-  }
-
-  stats.itemsPracticedCount = uniqueItems.size;
-  stats.practicedItemKeys = Array.from(uniqueItems);
-  stats.totalSessions = sessions.size;
-  stats.sessionDateKeys = Array.from(sessions);
-  stats.totalTimeMinutes = Number((stats.totalTimeMs / 60000).toFixed(1));
-
-  const answeredTrials = stats.correctTrials + stats.incorrectTrials;
-  stats.accuracyApplies = answeredTrials > 0;
-  stats.overallAccuracy = stats.accuracyApplies
-    ? Number(((stats.correctTrials / answeredTrials) * 100).toFixed(1))
-    : null;
-
-  return stats;
+  return history.reduce((current, row) => applyDashboardHistoryRecordToStats(current, row, displayName, computePracticeTimeMs), stats);
 }
 
 function createEmptyDashboardTdfStats(displayName: string | null | undefined): DashboardTdfStats {
@@ -197,29 +110,18 @@ export function applyDashboardHistoryRecordToStats(
   stats.practicedItemKeys = practicedItemKeys;
   stats.sessionDateKeys = sessionDateKeys;
 
-  if (!shouldCountDashboardHistoryRecord(historyRecord)) {
-    return stats;
-  }
-
-  stats.totalTrials += 1;
-  if (!isAutoTutorRecord(historyRecord)) {
-    if (historyRecord.outcome === 'correct') {
-      stats.correctTrials += 1;
-    } else if (historyRecord.outcome === 'incorrect') {
-      stats.incorrectTrials += 1;
-    }
-  }
-
-  stats.totalTimeMs += getHistoryPracticeTimeMs(historyRecord, computePracticeTimeMs);
+  const metrics = practiceHistoryMetrics(historyRecord);
+  if (!metrics.relevant) return stats;
+  stats.totalTrials += metrics.response ? 1 : 0;
+  if (metrics.binaryOutcome === 'correct') stats.correctTrials += 1;
+  if (metrics.binaryOutcome === 'incorrect') stats.incorrectTrials += 1;
+  stats.timeRecorded = stats.timeRecorded !== false && metrics.timeRecorded;
+  stats.itemsRecorded = stats.itemsRecorded !== false && metrics.itemsRecorded;
+  stats.totalTimeMs += historyRecord.levelUnitType === 'sparc' ? metrics.durationMs
+    : metrics.response ? computePracticeTimeMs(historyRecord.CFEndLatency, historyRecord.CFFeedbackLatency) : 0;
   stats.totalTimeMinutes = Number((stats.totalTimeMs / 60000).toFixed(1));
-
-  const stimulusKey = resolveDashboardModelStimulusKey(historyRecord);
-  if (stimulusKey !== null) {
-    stats.itemsPracticedApplies = true;
-    if (!practicedItemKeys.includes(stimulusKey)) {
-      practicedItemKeys.push(stimulusKey);
-    }
-  }
+  if (metrics.itemsApply) stats.itemsPracticedApplies = true;
+  for (const key of metrics.itemKeys) if (!practicedItemKeys.includes(key)) practicedItemKeys.push(key);
   stats.itemsPracticedCount = practicedItemKeys.length;
 
   const timestamp = historyRecordTimestamp(historyRecord);

@@ -218,13 +218,13 @@ describe('transactional dashboard history refresh', () => {
     assert.deepEqual(owner.reads, []);
   });
 
-  it('advances past non-trial SPARC checkpoints and counts the later assessment once', async () => {
+  it('counts the saved submission before assessment and does not count its supporting checkpoints', async () => {
     const checkpoint = history('checkpoint', 'A', 1, { levelUnitType: 'sparc', sparc: { stateTransition: {
       transitionId: 'answer:submission', event: { eventId: 'answer', type: 'response-submitted' },
     } } });
     const owner = fixture([checkpoint]);
     await owner.refresh(USER);
-    assert.equal(owner.cache()!.tdfStats!.A!.totalTrials, 0);
+    assert.equal(owner.cache()!.tdfStats!.A!.totalTrials, 1);
     assert.equal(owner.cache()!.lastHistorySequence, 1);
     owner.commit({ ...checkpoint, _id: 'assessment', sparc: { stateTransition: {
       transitionId: 'answer:assessment', event: { eventId: 'answer', type: 'response-submitted' },

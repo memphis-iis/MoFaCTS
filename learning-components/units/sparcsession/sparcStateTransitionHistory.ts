@@ -39,6 +39,8 @@ export function createSparcStateTransitionHistoryRecord(params: {
   readonly action?: string;
   readonly outcome?: string;
   readonly responseValue?: unknown;
+  readonly assessment?: SparcCanonicalHistoryExtension['assessment'];
+  readonly activeLearning?: SparcCanonicalHistoryExtension['activeLearning'];
   readonly expectationLogitChanges?: SparcCanonicalHistoryExtension['expectationLogitChanges'];
 }): SparcCanonicalHistoryRecord {
   const TDFId = requireNonBlank(params.core.TDFId, 'TDFId');
@@ -51,6 +53,9 @@ export function createSparcStateTransitionHistoryRecord(params: {
   const sourceAddress = params.transition.event.source;
   const simulationActivity = simulationHistoryContext(params.transition.event, 'internal');
   const extension: SparcCanonicalHistoryExtension = {
+    reportingVersion: 1,
+    ...(params.assessment ? { assessment: params.assessment } : {}),
+    ...(params.activeLearning ? { activeLearning: params.activeLearning } : {}),
     pageKey: sourceAddress.pageKey,
     sourceAddress,
     stateTransition: params.transition,

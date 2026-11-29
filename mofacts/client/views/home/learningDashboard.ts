@@ -226,6 +226,7 @@ function formatSnapshotLesson(lesson: any, creators: PracticeDashboardCreator[])
     overallAccuracy: lesson.overallAccuracy ?? lesson.progress?.accuracy,
     accuracyApplies: lesson.accuracyApplies ?? lesson.progress?.accuracyApplies,
     totalTimeMinutes: lesson.totalTimeMinutes ?? lesson.progress?.totalTimeMinutes,
+    timeRecorded: lesson.timeRecorded ?? lesson.progress?.timeRecorded,
     itemsPracticed: lesson.itemsPracticed ?? lesson.progress?.itemsPracticed,
     itemsPracticedApplies: lesson.itemsPracticedApplies ?? lesson.progress?.itemsPracticedApplies,
     totalPracticeItems: lesson.totalPracticeItems ?? lesson.progress?.totalPracticeItems,
@@ -525,7 +526,11 @@ const lessonRowHelpers = {
   },
 
   timeMinutesDisplay(this: any): string {
-    return dashboardText('courses.minutes', { minutes: this.totalTimeMinutes || 0 });
+    return this.timeRecorded === false ? '-' : dashboardText('courses.minutes', { minutes: this.totalTimeMinutes || 0 });
+  },
+
+  timeMinutesValue(this: any): number | string {
+    return this.timeRecorded === false ? '-' : this.totalTimeMinutes ?? 0;
   },
 
   accuracyBadgeClass(this: any): string {

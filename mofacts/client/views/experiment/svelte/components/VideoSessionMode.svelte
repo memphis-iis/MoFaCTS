@@ -123,7 +123,9 @@
     const index = Number(resumeCheckpointIndex);
     if (!Number.isFinite(time) || time < 0 || !Number.isInteger(index) || index < 0) return;
     const key = `${time}|${index}`;
-    if (key === appliedResumeAnchorKey) return;
+    // Anchors initialize a player instance. Live checkpoint updates retain a
+    // remount position but must never rewind this player's checkpoint counter.
+    if (appliedResumeAnchorKey || atCheckpoint || nextCheckpointIndex > 0) return;
     nextCheckpointIndex = index;
     setCurrentTime(time);
     appliedResumeAnchorKey = key;

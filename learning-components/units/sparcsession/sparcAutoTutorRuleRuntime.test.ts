@@ -123,7 +123,7 @@ describe('executeSparcAutoTutorRules', function() {
     assert.deepEqual(calls, ['evaluate', 'pump']);
   });
 
-  it('saves no partial turn on failed generation and retries evaluation before saving a complete turn', async function() {
+  it('retains the accepted submission on generation failure and retries the same submission identity', async function() {
     let evaluations = 0;
     const written: unknown[] = [];
     const params = {
@@ -135,13 +135,14 @@ describe('executeSparcAutoTutorRules', function() {
     await assert.rejects(commitSparcAutoTutorRules({ ...params,
       generateTutorUtterance: () => { throw new Error('generation unavailable'); },
     }), /generation unavailable/);
-    assert.equal(written.length, 0);
+    assert.equal(written.length, 1);
     await commitSparcAutoTutorRules({ ...params, generateTutorUtterance: () => 'Continue.' });
     assert.equal(evaluations, 2);
-    assert.equal(written.length, 1);
+    assert.equal(written.length, 3);
+    assert.deepEqual(written[0], written[1], 'Retry resends the same immutable submission');
   });
 
-  it('does not call the move generator or write history when evaluation fails', async function() {
+  it('retains the submission without calling the move generator when evaluation fails', async function() {
     let generations = 0;
     let writes = 0;
     await assert.rejects(commitSparcAutoTutorRules({
@@ -152,7 +153,7 @@ describe('executeSparcAutoTutorRules', function() {
       runtime: { history: { writeCanonicalHistory: async () => { writes += 1; } } },
     }), /evaluation unavailable/);
     assert.equal(generations, 0);
-    assert.equal(writes, 0);
+    assert.equal(writes, 1);
   });
 
   it('resumes after a first-response scope refusal without requiring an instructional cycle', async function() {
@@ -472,8 +473,8 @@ describe('executeSparcAutoTutorRules', function() {
     });
 
     assert.equal(result.historyRecord?.action, 'sparc-dialogue-turn');
-    assert.equal(writtenRecords.length, 1);
-    assert.equal((writtenRecords[0] as { action?: string })?.action, 'sparc-dialogue-turn');
+    assert.equal(writtenRecords.length, 2);
+    assert.equal((writtenRecords[1] as { action?: string })?.action, 'sparc-dialogue-turn');
 
     const replayState = applySparcHistoryRecord(createEmptySparcReplayState(), result.historyRecord!);
     const facts = buildSparcWorkingMemoryFacts({

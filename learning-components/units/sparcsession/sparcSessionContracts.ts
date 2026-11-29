@@ -458,6 +458,9 @@ export type SparcTraceStep = {
 };
 
 export type SparcCanonicalHistoryExtension = {
+  readonly reportingVersion?: 1;
+  readonly assessment?: import('../../runtime/sparcReporting').SparcAssessmentReport;
+  readonly activeLearning?: import('../../runtime/sparcReporting').SparcActiveLearningInterval;
   readonly simulationActivity?: import('../../runtime/simulationActivityHistory').SimulationActivityHistory;
   readonly expectationLogitChanges?: readonly import('../../runtime/expectationLogitHistory').ExpectationLogitChange[];
   readonly pageKey: string;

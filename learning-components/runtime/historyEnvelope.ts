@@ -1,3 +1,4 @@
+import { assertSparcReporting } from './sparcReporting';
 import { assertModelPracticeHistoryIdentity } from './historyStimulusIdentity';
 import { assertExpectationLogitChanges } from './expectationLogitHistory';
 import { assertSimulationActivityHistory } from './simulationActivityHistory';
@@ -160,6 +161,7 @@ export function assertCanonicalHistoryEnvelope(
   assertStableEventType(record);
   assertModelPracticeHistoryIdentity(record);
   const sparc = record.sparc as Record<string, unknown> | undefined;
+  if (sparc) assertSparcReporting(sparc);
   if (sparc?.simulationActivity !== undefined) assertSimulationActivityHistory(sparc.simulationActivity);
   if (record.eventType === 'sparc' && sparc?.expectationLogitChanges !== undefined) {
     assertExpectationLogitChanges(sparc.expectationLogitChanges);

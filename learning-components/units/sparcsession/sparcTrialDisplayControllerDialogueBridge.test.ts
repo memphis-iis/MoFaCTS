@@ -74,6 +74,29 @@ function dialogueDisplay(): SparcTrialDisplay {
 }
 
 describe('SPARC trial display controller dialogue bridge', function() {
+  it('resumes a failed provider turn under its original submission identity even after a new login attempt', async () => {
+    const accepted = new Map<string, CanonicalHistoryRecord>();
+    const params = {
+      core: { TDFId: 'tdf', userId: 'u', sessionID: 'original', levelUnit: 0 }, pageKey: 'dialogue-doc', display: dialogueDisplay(),
+      result: { submittedNodes: { 'learner-response-input': 'My answer' }, triggeredBy: 'learner-response-submit', timestamp: 1000 },
+      priorHistoryRecords: [] as CanonicalHistoryRecord[], scoreLearnerResponse: () => ({}),
+      history: { writeCanonicalHistory: async (record: CanonicalHistoryRecord) => {
+        const id = (record.sparc as { stateTransition: { transitionId: string } }).stateTransition.transitionId;
+        const key = `${record.sessionID}:${id}`;
+        if (accepted.has(key)) assert.deepEqual(record, accepted.get(key));
+        accepted.set(key, record);
+      } },
+    };
+    await assert.rejects(commitSparcTrialDisplayAutoTutorRules({ ...params, generateTutorUtterance: () => { throw new Error('Provider unavailable'); } }), /Provider unavailable/);
+    assert.equal(accepted.size, 1);
+    const result = await commitSparcTrialDisplayAutoTutorRules({ ...params,
+      core: { ...params.core, sessionID: 'resumed' }, result: { ...params.result, timestamp: 9000 },
+      priorHistoryRecords: [...accepted.values()], generateTutorUtterance: () => 'Continue.',
+    });
+    assert.equal(result.event.time, 1000);
+    assert.equal(accepted.size, 2);
+    assert.ok([...accepted.values()].every(record => record.sessionID === 'original'));
+  });
   it('commits one scored dialogue submit through ordinary SPARC history', async function() {
     const historyRecords: CanonicalHistoryRecord[] = [];
     const display = dialogueDisplay();
@@ -135,8 +158,8 @@ describe('SPARC trial display controller dialogue bridge', function() {
     assert.equal(result.event.source.nodeId, 'learner-response-input');
     assert.equal(generatorTargetId, 'kc-b');
     assert.equal(result.dialogueTurn.utteranceRequest?.action, 'pump');
-    assert.equal(historyRecords.length, 1);
-    assert.equal(historyRecords[0]?.action, 'sparc-dialogue-turn');
+    assert.equal(historyRecords.length, 2);
+    assert.equal(historyRecords[1]?.action, 'sparc-dialogue-turn');
 
     const operations = collectSparcProgressiveNodeOperations([
       result.dialogueTurn.transition,
@@ -237,7 +260,7 @@ describe('SPARC trial display controller dialogue bridge', function() {
 
     assert.equal(secondScorerCalls, 1);
     assert.equal(secondGeneratorCalls, 1);
-    assert.equal(historyRecords.length, 2);
+    assert.equal(historyRecords.length, 4);
     assert.equal(historyRecords.filter((record) => record.action === 'sparc-dialogue-turn').length, 2);
     assert.equal(historyRecords.filter((record) => record.action === 'sparc-production-rule-trace').length, 0);
   });

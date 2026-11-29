@@ -1,4 +1,4 @@
-import { isOperationalHistoryRecord } from '../../../../common/historyEnvelope';
+import { practiceHistoryMetrics } from '../../../../common/practiceHistory';
 import type {
   LearnerAnalyticsActivityDay,
   LearnerAnalyticsHistoryRow,
@@ -16,15 +16,8 @@ type AggregationResult = {
   lastPracticedAt: string | null;
 };
 
-function normalizeIdentity(value: unknown): string | null {
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  if (typeof value !== 'string') return null;
-  const normalized = value.trim();
-  return normalized || null;
-}
-
 function rowTimestamp(row: LearnerAnalyticsHistoryRow): number {
-  const value = row.recordedServerTime ?? row.time;
+  const value = row.levelUnitType === 'sparc' ? row.time ?? row.recordedServerTime : row.recordedServerTime ?? row.time;
   const timestamp = new Date(value as string | number | Date).getTime();
   return Number.isFinite(timestamp) ? timestamp : 0;
 }
@@ -52,26 +45,6 @@ function recentDateKeys(nowMs: number, timeZone: string, count: number): string[
   ));
 }
 
-function countable(row: LearnerAnalyticsHistoryRow): boolean {
-  return isOperationalHistoryRecord(row);
-}
-
-function itemIdentity(row: LearnerAnalyticsHistoryRow): string | null {
-  const stimulusKC = normalizeIdentity(row.stimulusKC);
-  if (row.levelUnitType === 'autotutor') {
-    const autoTutorIdentity = stimulusKC
-      || normalizeIdentity(row.KCId)
-      || normalizeIdentity(row.KCDefault);
-    const tdfId = normalizeIdentity(row.TDFId);
-    const unit = normalizeIdentity(row.levelUnit);
-    return autoTutorIdentity && tdfId && unit
-      ? `autotutor:${tdfId}:${unit}:${autoTutorIdentity}`
-      : null;
-  }
-  const stimuliSetId = normalizeIdentity(row.stimuliSetId);
-  return stimuliSetId && stimulusKC ? `${stimuliSetId}:${stimulusKC}` : null;
-}
-
 function summarize(
   rows: LearnerAnalyticsHistoryRow[],
   dateKeys: Set<string> | null,
@@ -81,24 +54,26 @@ function summarize(
   let correct = 0;
   let incorrect = 0;
   let activeMs = 0;
+  let timeRecorded = true;
+  let itemsRecorded = true;
   const items = new Set<string>();
   const days = new Set<string>();
 
   for (const row of rows) {
-    if (!countable(row)) continue;
+    const metrics = practiceHistoryMetrics(row);
+    if (!metrics.relevant) continue;
     const timestamp = rowTimestamp(row);
     if (timestamp <= 0) continue;
     const dateKey = localDateKey(timestamp, timeZone);
     if (dateKeys && !dateKeys.has(dateKey)) continue;
-    attempts += 1;
-    activeMs += computePracticeTimeMs(row.CFEndLatency, row.CFFeedbackLatency);
+    attempts += metrics.response ? 1 : 0;
+    activeMs += row.levelUnitType === 'sparc' ? metrics.durationMs : computePracticeTimeMs(row.CFEndLatency, row.CFFeedbackLatency);
+    timeRecorded &&= metrics.timeRecorded;
+    itemsRecorded &&= metrics.itemsRecorded;
     days.add(dateKey);
-    const identity = itemIdentity(row);
-    if (identity) items.add(identity);
-    if (row.levelUnitType !== 'autotutor') {
-      if (row.outcome === 'correct') correct += 1;
-      if (row.outcome === 'incorrect') incorrect += 1;
-    }
+    for (const key of metrics.itemKeys) items.add(key);
+    if (metrics.binaryOutcome === 'correct') correct += 1;
+    if (metrics.binaryOutcome === 'incorrect') incorrect += 1;
   }
 
   const answered = correct + incorrect;
@@ -106,8 +81,10 @@ function summarize(
     attempts,
     ...(answered > 0 ? { accuracy: { correct, total: answered } } : {}),
     uniqueItems: items.size,
+    ...(itemsRecorded ? {} : { itemsRecorded: false }),
+    ...(timeRecorded ? {} : { timeRecorded: false }),
     practiceDays: days.size,
-    activeMinutes: Math.round(activeMs / 60_000),
+    activeMinutes: Number((activeMs / 60_000).toFixed(1)),
   };
 }
 
@@ -116,7 +93,7 @@ export function buildLearnerAnalyticsAggregates(params: {
   nowMs: number;
   timeZone: string;
 }): AggregationResult {
-  const rows = params.rows.filter(countable);
+  const rows = params.rows.filter(row => practiceHistoryMetrics(row).relevant);
   const dates30 = recentDateKeys(params.nowMs, params.timeZone, 30);
   const dates28 = dates30.slice(-28);
   const dates7 = dates30.slice(-7);
@@ -143,7 +120,7 @@ export function buildLearnerAnalyticsAggregates(params: {
         new Set([date]),
         params.timeZone,
       );
-      return { date, attempts: summary.attempts, activeMinutes: summary.activeMinutes };
+      return { date, attempts: summary.attempts, activeMinutes: summary.activeMinutes, ...(summary.timeRecorded === false ? { timeRecorded: false } : {}) };
     }),
     lastPracticedAt: lastPracticedTimestamp > 0
       ? new Date(lastPracticedTimestamp).toISOString()

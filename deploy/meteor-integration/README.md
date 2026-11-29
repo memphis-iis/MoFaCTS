@@ -60,6 +60,12 @@ matches ordinary non-root Meteor execution and avoids privileged archive
 ownership restoration. Only the disposable capture/results/cache belong to
 that UID; no host account or application-data ownership is changed.
 
+Keep `mofacts/.meteor/versions` in LF form, as enforced by
+`.gitattributes`: Meteor rewrites this manifest using LF during Linux tests.
+This prevents a Windows CRLF checkout from causing a byte-identity mismatch
+after test-driver cleanup. Do not normalize a retained capture after testing
+or waive the source-integrity check to turn a failed run into a pass.
+
 The complete suite uses a fresh MongoDB 8.0.34 replica set and synthetic CI
 settings. Setup is capped at 2 GiB. The corrected test-worker cap is 6 GiB/two CPUs
 and MongoDB at 384 MiB/0.25 CPUs; there is no swap allowance beyond RAM.

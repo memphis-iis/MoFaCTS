@@ -28,6 +28,89 @@ migration are needed. `insertHistory` rejects the obsolete copy combination with
 original answer has already been saved when an older client attempts its second
 write; use normal reload/resume rather than manually resubmitting it.
 
+## Learner response counts and dialogue downloads
+
+Practice and My Learning share `mofacts/common/practiceHistory.ts` for response
+counts. Instruction and video playback events do not count as answers. Scored
+video checkpoint answers do count. New SPARC dialogue attempts count at the saved
+submission checkpoint, before assessment or generation can fail. Supporting
+assessment, feedback, model and timing records do not add attempts. Historical
+bundled dialogue turns, and historical assessments containing the learner
+utterance, remain answer records. Retries retain the accepted event identity;
+the existing scoped SPARC history ID prevents duplicate committed submissions.
+Dashboard cache version changes rebuild existing derived summaries on dashboard
+entry through the bounded history-refresh path; source histories are unchanged.
+
+SPARC engines supply the active authored unit name on new history records.
+Downloads project recorded tutor utterances from bundled dialogue turns and
+separate feedback transitions into the existing Feedback Text column. Explicit
+feedback/evaluation fields remain authoritative. The exporter does not derive a
+binary Outcome or Feedback Classification from target coverage or tutor prose.
+The `Input` column keeps its 255-character limit. `CF (SPARC Answer)` additionally
+exports the recorded SPARC input, including answers from existing histories, up
+to the custom-field limit of 65,000 characters. It uses the normal TSV whitespace
+normalization. The Input limit and the existing latency definitions are unchanged.
+These limits follow the [DataShop tab-delimited import specification](https://datashop.dev.datashop.org/help?page=importFormatTd).
+
+## SPARC measurement contract
+
+New SPARC transition records carry `sparc.reportingVersion: 1`. This is an
+additive history extension, not a TDF field or a reinterpretation of stored data.
+The existing envelope enforces its validation and payload limits.
+
+- **Items practiced:** distinct authored expectation/KC IDs within a lesson with
+  citations to learner answers in the selected reporting period. Repeated answers to a KC count as additional
+  attempts, not additional items. Showing support, or scoring an untouched KC,
+  does not establish practice. Assessment reports retain the evidenced target IDs.
+- **Active learning time:** elapsed milliseconds on the mounted SPARC lesson
+  while the document is visible, the window has focus, and instruction, support,
+  a question or feedback is readable. Existing readable content still counts
+  while a provider works. Initial provider-only loading, background time, retention
+  waits and time after departure do not count. This is foreground learning time,
+  not an estimate of attention or an input-to-submit latency.
+- **Scores:** each accepted assessment records authored target identity, kind,
+  before/after coverage or misconception support, and signed change in
+  `sparc.assessment`. Covered expectations and active misconceptions are integer
+  counts at the configured thresholds. Coverage credit is the sum of raw coverage;
+  misconception strength is the sum of raw support. These continuous scores are
+  displayed separately and do not change instructional selection or graduation.
+- **Accuracy:** only recorded binary evaluations contribute. A saved choice's
+  explicit correct/incorrect value is usable; rubric coverage and gains are not
+  binary grades. Conversational gain/no-gain feedback is not included in accuracy.
+- **Missing evidence:** periods containing older SPARC answers without the new
+  measurement contract show a dash for time and items rather than asserting zero
+  or displaying a partial total as complete. Existing source histories remain intact.
+
+The browser clock checkpoints the open interval in tab-scoped session storage at
+one-second resolution and seals immutable intervals into local storage every
+15 seconds and on departure. Both stores contain timing/scope only, without
+answers, provider content or credentials. Reload recovers the last checkpoint;
+sealed intervals survive a closed tab. Abrupt browser termination can lose the
+uncheckpointed final fraction of a second. Normal navigation waits for the existing
+authenticated `insertHistory` interface to acknowledge all mounted or departing
+clock owners before opening reports. Save failures remain visible and retry the
+same immutable interval ID. Another tab cannot drain an interval still being
+measured. Launch/course context is captured before navigation and retained on retry.
+
+Practice and My Learning use the same response/evidence projection and round the
+summed recorded milliseconds to one decimal minute. New SPARC dates use the
+recorded event time, so delayed upload does not turn away time into practice time.
+The appended TSV columns are `CF (SPARC Attempt)` (0/1),
+`CF (SPARC Active Learning Ms)` (interval duration, otherwise blank), and
+`CF (SPARC Assessment)` (JSON event ID, target scores and practiced target IDs). Sum the
+attempt/time columns and deduplicate practiced target IDs per lesson to reconcile
+the reports. Older absent measurement fields export as blanks; they are not backfilled.
+No new server method, provider setting, TDF field or destructive migration is required.
+
+`CF (Response Duration)` measures first input to submission. A single-click
+answer can correctly have zero duration: reading time belongs to Start Latency,
+and reveal-to-submission time belongs to End Latency subject to the existing
+trial-type sentinels. It must not be replaced with Time minus Problem Start Time.
+
+Run `node --test scripts/functionalRegression.test.cjs` from `mofacts/` for the
+isolated retention, video, dashboard, analytics and export regressions. These
+tests do not replace supported Meteor integration or live browser acceptance.
+
 ## Required audit before rollout
 
 Run the read-only audit against the intended database during an authorized quiet

@@ -18,7 +18,7 @@ function createMinimalDeps(overrides: Record<string, unknown> = {}): any {
   const deps = {
     getSessionValue(key: UnitEngineSessionReadKey) {
       if (key === 'currentTdfUnit') {
-        return { sparcsession: {} };
+        return { unitname: 'Synthetic SPARC unit', sparcsession: {} };
       }
       if (key === 'curStudentPerformance') {
         return { totalTime: 0 };
@@ -1125,8 +1125,9 @@ describe('SparcSessionUnitEngine document runtime boundary', function() {
     });
 
     assert.equal(result.historyRecord?.action, 'sparc-dialogue-turn');
-    assert.equal(writtenRecords.length, 1);
-    assert.equal(writtenRecords[0]?.action, 'sparc-dialogue-turn');
+    assert.equal(writtenRecords.length, 2);
+    assert.equal(writtenRecords[1]?.action, 'sparc-dialogue-turn');
+    assert.equal(writtenRecords[0]?.levelUnitName, 'Synthetic SPARC unit');
     assert.equal(result.utteranceRequest.action, 'pump');
     assert.equal(result.utteranceRequest.targetId, 'kc-b');
     assert.ok(result.transition.writes.some((write: { value?: unknown }) => (

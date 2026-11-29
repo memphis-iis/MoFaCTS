@@ -1,5 +1,6 @@
 <script>
   import { sparcMoveLibraryClient, readSparcAdministrativeRemovals } from "../services/sparcMoveLibraryClient";
+  import { mountSparcActiveLearning } from '../services/sparcActiveLearning';
   import { Session } from 'meteor/session';
   import { Meteor } from 'meteor/meteor';
   import { parseSparcPersonas } from '../../../../../../learning-components/runtime/sparcPersonas';
@@ -82,6 +83,25 @@
   export let authoringSelectedNodeId = '';
   export let authoringSelectOnly = false;
 
+  let learningClock = null;
+  let learningClockScope = '';
+  let timingSaveFailed = false;
+  function syncLearningClock(scope, readable) {
+    if (scope !== learningClockScope) {
+      learningClock?.destroy(); learningClock = null;
+      learningClockScope = scope;
+      if (engine && !onAuthoringNodeValueChange && !authoringSelectOnly && levelUnit !== null && userId && tdfId && attemptId && sparcDisplay?.pageKey && Number.isInteger(Number(levelUnit))) {
+        try {
+          learningClock = mountSparcActiveLearning({
+            core: { userId, TDFId: tdfId, sessionID: attemptId, levelUnit: Number(levelUnit),
+              levelUnitName: Session.get('currentTdfUnit')?.unitname ?? '' },
+            pageKey: sparcDisplay.pageKey, onError: failed => { timingSaveFailed = failed; },
+          });
+        } catch { timingSaveFailed = true; }
+      }
+    }
+    learningClock?.setReadable(readable);
+  }
   let activeNodeId = '';
   const simulationActivities = new Map();
   const simulationHosts = new Map();
@@ -192,7 +212,7 @@
   }
   onMount(() => {
     mounted = true;
-    return () => { mounted = false; dialogueLifetime.abort(); };
+    return () => { learningClock?.destroy(); learningClock = null; mounted = false; dialogueLifetime.abort(); };
   });
 
   async function startCategorizedDialogue(currentDisplay, scope) {
@@ -1146,9 +1166,20 @@
     scrollAfterProgressiveNodeAdditions();
   }
   $: observedProgressiveNodeOperationCount = progressiveNodeOperationCount;
+  // Existing readable messages remain learning material during provider work.
+  // The initial skeleton and retention/instruction screens are not this surface.
+  $: if (mounted) syncLearningClock(engine && !onAuthoringNodeValueChange && !authoringSelectOnly ? dialogueScope : '',
+    !restoringDialogue && (autoTutorDialogueMode
+      ? !!autoTutorDialoguePrompt || autoTutorDialogueMessages.flatMap(node => node.children || [node]).some(node => !node.administrativeRemoval && componentReady(node, dialogueScope, figureReadyKeys) && (typeof node.value === 'string' && node.value.trim() || node.video || node.figure))
+      : topLevelNodes.length > 0));
 </script>
 
 <div bind:this={surfaceElement} class="sparc-surface" class:sparc-auto-tutor-dialogue-surface={autoTutorDialogueMode}>
+  {#if timingSaveFailed}
+    <p role="alert">{platformText('sparc.timingSaveFailed')}
+      <button type="button" class="btn btn-secondary" on:click={() => { if (learningClock) learningClock.retry(); else { learningClockScope = ''; syncLearningClock(dialogueScope, false); } }}>{platformText('common.tryAgain')}</button>
+    </p>
+  {/if}
   {#if showQuestionNumber}
     <div class="sparc-question-number">Question {questionNumber}</div>
   {/if}

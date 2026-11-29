@@ -1,3 +1,5 @@
+import { buildSparcAssessmentReport } from './sparcAssessmentReport';
+import type { SparcAssessmentReport } from '../../runtime/sparcReporting';
 import type { HistoryRuntime } from '../../runtime/LearningComponentContext';
 import type { SparcOrientationGenerator } from './sparcTurnOrientation';
 import type { SparcOrientationMode } from '../../runtime/sparcOrientationMode';
@@ -49,6 +51,7 @@ type Assessment = {
 
 export type SparcAutoTutorRuleTurnResult = {
   readonly expectationLogitChanges: readonly ExpectationLogitChange[];
+  readonly reportingAssessment: SparcAssessmentReport;
   readonly execution: SparcProductionRuleExecution;
   readonly assessment: Assessment;
   readonly learnerResponseScoreFacts: readonly SparcWorkingMemoryFact[];
@@ -195,6 +198,7 @@ export async function executeSparcAutoTutorRules(params: SparcAutoTutorRuleTurnP
   const facts = buildSparcWorkingMemoryFacts(params).filter((fact) => !RESPONSE_LOCAL_FACT_TYPES.has(fact.factType));
   const outcome: {
     expectationLogitChanges?: readonly ExpectationLogitChange[];
+    reportingAssessment?: SparcAssessmentReport;
     assessment?: Assessment;
     scoreFacts?: readonly SparcWorkingMemoryFact[];
     utteranceRequest?: SparcUtteranceRequest;
@@ -220,6 +224,7 @@ export async function executeSparcAutoTutorRules(params: SparcAutoTutorRuleTurnP
         });
         outcome.assessment = { derivedFacts, instructionalProjection };
         outcome.scoreFacts = scoreFacts;
+        outcome.reportingAssessment = buildSparcAssessmentReport(currentFacts, scoreFacts, `${params.event.eventId}:learner`);
         outcome.expectationLogitChanges = expectationLogitChangesFromScoreFacts(currentFacts, scoreFacts);
         return {
           assertions: [
@@ -266,6 +271,7 @@ export async function executeSparcAutoTutorRules(params: SparcAutoTutorRuleTurnP
   if (!ruleTransition) throw new Error('SPARC AutoTutor productions produced no state transition');
   return {
     execution,
+    reportingAssessment: outcome.reportingAssessment!,
     expectationLogitChanges: outcome.expectationLogitChanges ?? [],
     assessment: outcome.assessment,
     learnerResponseScoreFacts: outcome.scoreFacts,
@@ -290,11 +296,16 @@ export async function commitSparcAutoTutorRules(params: SparcAutoTutorRuleTurnPa
   readonly core: SparcPracticeHistoryCore;
   readonly runtime: { readonly history?: Pick<HistoryRuntime, 'writeCanonicalHistory' | 'writeCanonicalHistoryBatch'> };
 }): Promise<SparcAutoTutorRuleTurnResult> {
+  if (params.runtime.history) await params.runtime.history.writeCanonicalHistory(createSparcStateTransitionHistoryRecord({
+    core: params.core, transition: { transitionId: `${params.event.eventId}:submission`, event: params.event, writes: [] },
+    responseValue: learnerTextFromEvent(params.event),
+  }));
   const evaluated = await executeSparcAutoTutorRules(params);
   const historyRecord = createSparcStateTransitionHistoryRecord({
     core: params.core, transition: evaluated.transition, action: 'sparc-dialogue-turn',
     outcome: 'unknown', responseValue: learnerTextFromEvent(params.event),
     expectationLogitChanges: evaluated.expectationLogitChanges,
+    assessment: evaluated.reportingAssessment,
   });
   if (params.runtime.history) await params.runtime.history.writeCanonicalHistory(historyRecord);
   return { ...evaluated, historyRecord };

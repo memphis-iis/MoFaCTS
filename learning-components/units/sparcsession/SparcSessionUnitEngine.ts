@@ -548,7 +548,7 @@ export async function createSparcSessionUnitEngine(
       params: SparcAutoTutorRuleTurnRuntimeParams,
     ) {
       return await commitSparcAutoTutorRules({
-        core: params.core,
+        core: { ...params.core, levelUnitName: this.curUnit.unitname },
         document: params.document,
         ...(params.replayState ? { replayState: params.replayState } : {}),
         event: params.event,
@@ -569,7 +569,7 @@ export async function createSparcSessionUnitEngine(
       params: SparcTrialDisplayProductionRuleRuntimeParams,
     ) {
       return await commitSparcTrialDisplayProductionRuleEvents({
-        core: params.core,
+        core: { ...params.core, levelUnitName: this.curUnit.unitname },
         pageKey: params.pageKey,
         display: params.display,
         result: params.result,
@@ -588,7 +588,7 @@ export async function createSparcSessionUnitEngine(
       params: SparcTrialDisplayAutoTutorRuleRuntimeParams,
     ) {
       return await commitSparcTrialDisplayAutoTutorRules({
-        core: params.core,
+        core: { ...params.core, levelUnitName: this.curUnit.unitname },
         pageKey: params.pageKey,
         display: params.display,
         ...(params.result ? { result: params.result } : {}),

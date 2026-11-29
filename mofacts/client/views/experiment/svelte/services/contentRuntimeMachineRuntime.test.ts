@@ -4,6 +4,7 @@ import {
   getContentRuntimeMachineSnapshot,
   getInitialContentRuntimeMachineSnapshot,
   prepareActiveContentRuntimeForNavigation,
+  registerActiveLearningFlush,
   registerActiveContentRuntimeForNavigation,
   type ContentRuntimeMachineActor,
   type ContentRuntimeMachineSnapshot,
@@ -227,5 +228,35 @@ describe('card machine runtime controller', function() {
     try { await pending; throw new Error('Expected rejection'); }
     catch (error) { expect((error as Error).message).to.contain('stopped before its trial was saved'); }
     await prepareActiveContentRuntimeForNavigation();
+  });
+
+  it('requires both the trial checkpoint and active learning save before navigation', async function() {
+    const { actor, controller } = navigationHarness('feedback.waiting');
+    const unregisterRuntime = registerActiveContentRuntimeForNavigation(controller);
+    let finishTiming!: () => void;
+    const unregisterTiming = registerActiveLearningFlush(() => new Promise<void>(resolve => { finishTiming = resolve; }));
+    try {
+      let navigated = false;
+      const pending = prepareActiveContentRuntimeForNavigation().then(() => { navigated = true; });
+      expect(actor.events).to.deep.equal([{ type: 'LEAVE_REQUESTED' }]);
+      actor.emit(snapshot('navigationReady'));
+      await Promise.resolve();
+      expect(navigated).to.equal(false);
+      finishTiming();
+      await pending;
+      expect(navigated).to.equal(true);
+    } finally { unregisterTiming(); unregisterRuntime(); controller.stop(); }
+  });
+
+  it('blocks navigation when the timing save fails after the trial checkpoint', async function() {
+    const { actor, controller } = navigationHarness('feedback.waiting');
+    const unregisterRuntime = registerActiveContentRuntimeForNavigation(controller);
+    const unregisterTiming = registerActiveLearningFlush(async () => { throw new Error('Timing save failed'); });
+    try {
+      const pending = prepareActiveContentRuntimeForNavigation();
+      actor.emit(snapshot('navigationReady'));
+      try { await pending; throw new Error('Expected rejection'); }
+      catch (error) { expect((error as Error).message).to.equal('Timing save failed'); }
+    } finally { unregisterTiming(); unregisterRuntime(); controller.stop(); }
   });
 });

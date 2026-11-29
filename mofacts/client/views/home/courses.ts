@@ -385,7 +385,7 @@ const courseAssignmentDisplayHelpers = {
     return this.progress?.sessionDays || 0;
   },
   timeValue(this: CourseAssignmentDisplayRow) {
-    return courseText('courses.minutes', { minutes: this.progress?.totalTimeMinutes || 0 });
+    return this.progress?.timeRecorded === false ? '-' : courseText('courses.minutes', { minutes: this.progress?.totalTimeMinutes || 0 });
   },
   lastPracticeValue(this: CourseAssignmentDisplayRow) {
     const row = this;

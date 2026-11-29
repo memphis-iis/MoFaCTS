@@ -80,19 +80,19 @@
   <div class="sparc-auto-tutor-meter-row">
     <div class="sparc-auto-tutor-meter-copy">
       <span>{platformText('autoTutor.misconceptions')}</span>
-      <strong>{formatProgressCount(snapshot.misconceptionScore)}/{snapshot.totalMisconceptions}</strong>
+      <strong>{formatProgressCount(snapshot.activeMisconceptions)}/{snapshot.totalMisconceptions}</strong>
     </div>
     <div
       class="sparc-auto-tutor-progress-track sparc-auto-tutor-progress-track-misconceptions"
       role="meter"
-      aria-label={platformText('autoTutor.misconceptionScore')}
+      aria-label={platformText('autoTutor.misconceptions')}
       aria-valuemin="0"
       aria-valuemax={snapshot.totalMisconceptions}
-      aria-valuenow={snapshot.misconceptionScore}
+      aria-valuenow={snapshot.activeMisconceptions}
     >
       <div
         class="sparc-auto-tutor-progress-fill sparc-auto-tutor-progress-fill-misconceptions"
-        style={`width: ${barWidth(snapshot.misconceptionScore, snapshot.totalMisconceptions)}%;`}
+        style={`width: ${barWidth(snapshot.activeMisconceptions, snapshot.totalMisconceptions)}%;`}
       ></div>
       <div
         class="sparc-auto-tutor-progress-marker"
@@ -102,5 +102,7 @@
     </div>
   </div>
 
+  <p>{platformText('sparc.coverageCredit', { score: formatProgressCount(snapshot.coverageCredit) })}</p>
+  <p>{platformText('sparc.misconceptionStrength', { score: formatProgressCount(snapshot.misconceptionScore) })}</p>
 </section>
 </details>

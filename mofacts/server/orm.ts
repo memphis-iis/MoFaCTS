@@ -1,4 +1,6 @@
+import { practiceHistoryMetrics } from '../common/practiceHistory';
 import { assertSimulationActivityHistory } from '../common/simulationActivityHistory';
+import { sparcHistoryFields } from '../../learning-components/runtime/sparcHistoryFields';
 export { getCourse, getHistory };
 
 function getCourse(course: any) {
@@ -15,6 +17,7 @@ function getCourse(course: any) {
 }
 
 function getHistory(history: any) {
+  const dialogueFields = sparcHistoryFields(history.sparc?.stateTransition);
   const simulationActivity = history.sparc?.simulationActivity;
   if (simulationActivity !== undefined) assertSimulationActivityHistory(simulationActivity);
   const normalizeOutcome = (value: unknown) => {
@@ -98,7 +101,11 @@ function getHistory(history: any) {
     'Time': resolveTransactionTime(),
     'Problem Start Time': problemStartTime,
     'Input': history.input,
-    'Outcome': normalizeOutcome(history.outcome),
+    'CF (SPARC Answer)': history.levelUnitType === 'sparc' ? history.input : '',
+    'CF (SPARC Assessment)': history.sparc?.assessment ? JSON.stringify({ eventId: history.sparc.stateTransition?.event?.eventId, ...history.sparc.assessment }) : '',
+    'CF (SPARC Active Learning Ms)': history.sparc?.activeLearning?.durationMs ?? '',
+    'CF (SPARC Attempt)': history.levelUnitType === 'sparc' ? Number(practiceHistoryMetrics(history).response) : '',
+    'Outcome': normalizeOutcome(practiceHistoryMetrics(history).binaryOutcome ?? history.outcome),
     'Student Response Type': history.studentResponseType,
     'Student Response Subtype': history.studentResponseSubtype,
     'Tutor Response Type': history.tutorResponseType,
@@ -131,7 +138,7 @@ function getHistory(history: any) {
     'CF (Video Previous Volume)': history.CFVideoPreviousVolume,
     'CF (Video Is Playing)': history.CFVideoIsPlaying,
     'History Schema Version': history.historySchemaVersion,
-    'Feedback Text': history.feedbackText,
+    'Feedback Text': history.feedbackText ?? dialogueFields.feedbackText,
     'Feedback Classification': history.feedbackType,
     'Event Type': history.eventType,
     'dynamicTagFields': history.dynamicTagFields,

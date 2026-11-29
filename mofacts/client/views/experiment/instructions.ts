@@ -276,6 +276,9 @@ function unitHasLockout() {
 }
 
 async function lockoutKick() {
+  // The outgoing template must not create a lockout for the next unit while
+  // its asynchronous navigation is still in progress.
+  if (Session.get(INSTRUCTIONS_LEAVING_KEY)) return;
   const currentScopeKey = getCurrentLockoutScopeKey();
   if (lockoutScopeKey !== currentScopeKey) {
     clearLockoutInterval();
@@ -314,6 +317,7 @@ async function lockoutKick() {
       }
       const initialLockoutEndTime = persistedLockoutTimeStamp + persistedLockoutMinutes * 60 * 1000;
       if (await finalizeProlificSession()) return;
+      if (Session.get(INSTRUCTIONS_LEAVING_KEY) || getCurrentLockoutScopeKey() !== currentScopeKey) return;
       startLockoutInterval(initialLockoutEndTime);
     };
     try { await persistLockout(); } catch (error) {
@@ -494,6 +498,9 @@ async function instructContinue() {
   assertIdInvariants('instructions.instructContinue', { requireCurrentTdfId: true, requireStimuliSetId: false });
   try {
     Session.set(INSTRUCTIONS_LEAVING_KEY, true);
+    clearLockoutInterval();
+    lockoutDataWatcher?.stop();
+    lockoutDataWatcher = null;
     $('#continueButton').prop('disabled', true);
     $('#continueBar').hide();
     const currentUnitNumber = Session.get('currentUnitNumber') || 0;

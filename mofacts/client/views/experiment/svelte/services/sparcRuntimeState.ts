@@ -160,9 +160,10 @@ export function projectSparcReplayStateToNodeValues(
     document,
     replayState,
   });
-  const pending = replayState.transitions.filter((transition) => transition.transitionId.endsWith(':decision')
+  const completionSuffix = isSparcCategorizedPolicy(document.instructionalController?.policyId) ? 'cycle' : 'dialogue-turn';
+  const pending = replayState.transitions.filter((transition) => (transition.transitionId.endsWith(':decision') || transition.transitionId.endsWith(':submission'))
     && transition.event.type === 'response-submitted'
-    && !replayState.transitions.some((entry) => entry.transitionId === `${transition.event.eventId}:cycle`)).at(-1);
+    && !replayState.transitions.some((entry) => entry.transitionId === `${transition.event.eventId}:${completionSuffix}`)).at(-1);
   if (pending) nodeValues['learner-response-input'] = pending.event.payload?.input ?? '';
   return nodeValues;
 }
@@ -248,6 +249,7 @@ export function hydrateSparcRuntimeHistory(
 ): readonly SparcRuntimeHydrationSummary[] {
   const grouped = new Map<string, { scope: SparcDurableScope; records: CanonicalHistoryRecord[] }>();
   for (const record of records) {
+    if ((record.sparc as { activeLearning?: unknown })?.activeLearning) continue;
     const scope = readHistoryScope(record);
     const key = createScopeKey(scope);
     const group = grouped.get(key) ?? { scope, records: [] };

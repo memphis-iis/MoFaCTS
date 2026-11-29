@@ -28,6 +28,11 @@ export const HISTORY_EXPORT_SOURCE_PROJECTION: Record<string, 0 | 1> = {
   feedbackText: 1, feedbackType: 1, eventType: 1, dynamicTagFields: 1,
   tdfDeletedAt: 1, modelEvidenceSource: 1,
   'sparc.simulationActivity': 1,
+  'sparc.reportingVersion': 1, 'sparc.assessment': 1, 'sparc.activeLearning': 1,
+  'sparc.stateTransition.event.eventId': 1, 'sparc.stateTransition.event.type': 1,
+  'sparc.stateTransition.event.payload.correct': 1, 'sparc.stateTransition.event.payload.choiceId': 1,
+  'sparc.stateTransition.transitionId': 1,
+  'sparc.stateTransition.writes.value': 1,
 };
 
 // Helper to transform our output record into a delimited record

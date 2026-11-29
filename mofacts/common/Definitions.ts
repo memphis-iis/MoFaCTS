@@ -74,6 +74,10 @@ export const outputFields = [
   'History Schema Version',
   'Event Type',
   'CF (Simulation Activity)',
+  'CF (SPARC Answer)',
+  'CF (SPARC Assessment)',
+  'CF (SPARC Active Learning Ms)',
+  'CF (SPARC Attempt)',
 ];
 
 // Map of numeric codes to history field names for DDP payload compression.

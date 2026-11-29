@@ -31,14 +31,17 @@ export type LearnerAnalyticsPeriodSnapshot = {
   attempts: number;
   accuracy?: { correct: number; total: number };
   uniqueItems: number;
+  itemsRecorded?: boolean;
   practiceDays: number;
   activeMinutes: number;
+  timeRecorded?: boolean;
 };
 
 export type LearnerAnalyticsActivityDay = {
   date: string;
   attempts: number;
   activeMinutes: number;
+  timeRecorded?: boolean;
 };
 
 export type LearnerAnalyticsHistogramBin = {

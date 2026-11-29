@@ -232,7 +232,7 @@ describe('SPARC app instructional commit', () => {
         assert.equal(batchAccepted, true, 'Only durably accepted scores may be displayed');
         publications++;
         const progress = buildSparcAutoTutorProgressSnapshot({ display, runtimeNodeValues: values });
-        publishedCoverage = progress.coveredExpectations;
+        publishedCoverage = progress.coverageCredit;
         assert.equal(progress.turnCount, 1);
         publishedFeedback = JSON.stringify(values).includes('Here is the correction.');
       },

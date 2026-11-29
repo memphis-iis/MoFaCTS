@@ -9,8 +9,11 @@ import { createLessonFamilyResolver } from './tdfLessonFamilyResolver';
 
 const HISTORY_PROJECTION = {
   _id: 1, historySequence: 1, outcome: 1, CFEndLatency: 1, CFFeedbackLatency: 1,
-  stimuliSetId: 1, stimulusKC: 1, recordedServerTime: 1, time: 1, TDFId: 1, userId: 1,
-  levelUnitType: 1, modelEvidenceSource: 1,
+  stimuliSetId: 1, stimulusKC: 1, KCId: 1, KCDefault: 1, recordedServerTime: 1, time: 1, TDFId: 1, userId: 1,
+  levelUnitType: 1, levelUnit: 1, modelEvidenceSource: 1,
+  'sparc.reportingVersion': 1, 'sparc.assessment': 1, 'sparc.activeLearning': 1, 'sparc.pageKey': 1,
+  'sparc.stateTransition.writes.value.node.speaker': 1,
+  'sparc.stateTransition.event.payload.correct': 1, 'sparc.stateTransition.event.payload.choiceId': 1,
   'sparc.worksheet.kind': 1,
   'sparc.stateTransition.transitionId': 1,
   'sparc.stateTransition.event.eventId': 1,

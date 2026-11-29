@@ -12,7 +12,7 @@
   export let strings: LearningAnalyticsStrings;
   export let activity: ActivityDay[];
   export let weeks: ActivityWeekSummary[];
-  export let totals: { activeDays: number; attempts: number; activeMinutes: number };
+  export let totals: { activeDays: number; attempts: number; activeMinutes: number; timeRecorded?: boolean };
 
   function formatDate(date: string, options: Intl.DateTimeFormatOptions): string {
     return formatInterfaceDateTime(uiLocale, `${date}T12:00:00Z`, options);
@@ -33,14 +33,14 @@
     return interpolateLearningAnalyticsString(strings.practiceDayDescription, {
       date,
       attempts: formatInterfaceNumber(uiLocale, day.attempts),
-      minutes: formatInterfaceNumber(uiLocale, day.activeMinutes),
+      minutes: day.timeRecorded === false ? '-' : formatInterfaceNumber(uiLocale, day.activeMinutes),
     });
   }
 
   $: summary = interpolateLearningAnalyticsString(strings.activitySummary, {
     days: formatInterfaceNumber(uiLocale, totals.activeDays),
     attempts: formatInterfaceNumber(uiLocale, totals.attempts),
-    minutes: formatInterfaceNumber(uiLocale, totals.activeMinutes),
+    minutes: totals.timeRecorded === false ? '-' : formatInterfaceNumber(uiLocale, totals.activeMinutes),
   });
 </script>
 
@@ -92,7 +92,7 @@
               <td>{formatDate(week.startDate, { month: 'short', day: 'numeric' })}–{formatDate(week.endDate, { month: 'short', day: 'numeric' })}</td>
               <td>{formatInterfaceNumber(uiLocale, week.activeDays)}</td>
               <td>{formatInterfaceNumber(uiLocale, week.attempts)}</td>
-              <td>{formatInterfaceNumber(uiLocale, week.activeMinutes)}</td>
+              <td>{week.timeRecorded === false ? '-' : formatInterfaceNumber(uiLocale, week.activeMinutes)}</td>
             </tr>
           {/each}
         </tbody>
