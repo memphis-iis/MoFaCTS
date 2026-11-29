@@ -53,6 +53,10 @@ policy on 2026-11-29. The complete 70-control audit is reserved for explicit aud
 runs and production security qualification under the root agent guide; it is
 not a gate on every staging release. Preserve exact image identity, rollback
 records and honest acceptance evidence when promoting through staging.
+Staging2 supplies the technical deployment gate: health, readiness,
+authentication, image identity and embedded source proof. Run learner practice,
+changed-feature browser checks and the functional suite on regular staging;
+do not duplicate them on staging2 for routine releases.
 
 The latest accepted staging2/production application source is `24885852`; the
 active signed receiver accepts catalog V3. Its live evidence, signed storage,

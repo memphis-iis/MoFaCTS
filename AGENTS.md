@@ -124,11 +124,12 @@ The CI runner cleans transient test-generated `meteortesting:*` resolutions from
 - Build the canonical Docker image once from that exact candidate. Record the
   immutable image digest, source identity and required verification evidence.
 - Deploy that exact immutable image to staging2 first. Preserve the prior
-  staging2 image/configuration and verify health, ordinary login/learning and
-  the behavior affected by the release. Run provider or specialized browser
-  checks when their corresponding boundary changed.
+  staging2 image/configuration and perform technical deployment checks: health,
+  readiness, authentication, exact image identity and embedded source proof.
+  Do not duplicate learner practice or the functional suite on staging2 for a
+  routine release; those checks belong on regular staging.
 - Promote the identical tested image digest to regular staging next. Preserve
-  its prior image/configuration and repeat readiness, HTTPS, login, ordinary
+  its prior image/configuration and verify readiness, HTTPS, login, ordinary
   learner operation, changed-feature, image-identity and receipt checks there.
   A rebuild or source change returns the candidate to the staging2 gate.
 - Promote the identical tested image digest to production only with explicit
