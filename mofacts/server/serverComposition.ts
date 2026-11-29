@@ -1289,6 +1289,8 @@ registerMeteorMethods(Meteor, installedMethods, [
   { verification: ADMIN_ROLE_CHANGE_VERIFICATION, handler: methods.userAdminRoleChange,
     policy: { kind: 'role', role: 'admin', authorize: requireAdminUser }, dataEgress: 'role-change-result' },
   ...UPLOAD_READ_VERIFICATIONS.map(verification => ({
+    // Quota policy uses only the authenticated account and private deployment settings;
+    // the response remains the caller's own allowance, never the override map.
     verification, handler: methods[verification.method], policy: uploadReadPolicy,
     dataEgress: verification.method === 'getUserAssetByName' ? 'owned-asset-filename' as const : 'own-upload-quota' as const,
   })),

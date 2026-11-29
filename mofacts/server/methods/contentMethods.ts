@@ -1,4 +1,4 @@
-import { DAILY_LESSON_PACKAGE_LIMIT } from '../../common/fileUploadPolicy';
+import { dailyLessonPackageLimit } from '../../common/fileUploadPolicy';
 import { Meteor } from 'meteor/meteor';
 import { normalizeTdfIdentity, validateConditionFamilyTutor } from '../../common/lib/tdfIdentityContract';
 import {
@@ -418,12 +418,13 @@ export function createContentMethods(deps: ContentMethodsDeps) {
       });
 
       const used = quota?.uploadCount || 0;
+      const dailyLimit = dailyLessonPackageLimit(actingUserId, Meteor.settings);
 
       return {
         unlimited: false,
-        dailyLimit: DAILY_LESSON_PACKAGE_LIMIT,
+        dailyLimit,
         used,
-        remaining: Math.max(0, DAILY_LESSON_PACKAGE_LIMIT - used),
+        remaining: Math.max(0, dailyLimit - used),
         maxFileSize: '10MB',
         resetsAt: new Date(today + 'T00:00:00Z').getTime() + 86400000,
       };

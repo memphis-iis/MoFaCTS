@@ -1,7 +1,27 @@
 import { expect } from 'chai';
-import { contentMediaStimuliSetId, validateDynamicAssetUpload } from './fileUploadPolicy';
+import { dailyLessonPackageLimit, contentMediaStimuliSetId, validateDynamicAssetUpload } from './fileUploadPolicy';
 
 describe('Dynamic asset upload policy', function() {
+  it('scopes a private package allowance to the exact account without changing the default', function() {
+    const settings = { uploads: { dailyLessonPackageLimits: { 'test-student': 20, 'blocked-student': 0 } } };
+    expect(dailyLessonPackageLimit('test-student', settings)).to.equal(20);
+    expect(dailyLessonPackageLimit('other-student', settings)).to.equal(3);
+    expect(dailyLessonPackageLimit('blocked-student', settings)).to.equal(0);
+    expect(dailyLessonPackageLimit('toString', settings)).to.equal(3);
+    expect(dailyLessonPackageLimit('test-student', { public: settings })).to.equal(3);
+    expect(dailyLessonPackageLimit('test-student', {})).to.equal(3);
+  });
+
+  it('rejects malformed configured allowances instead of using the default', function() {
+    for (const value of [null, [], 20, '20']) {
+      expect(() => dailyLessonPackageLimit('test-student', { uploads: { dailyLessonPackageLimits: value } })).to.throw();
+    }
+    for (const limit of [-1, 0.5, '20', null, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(() => dailyLessonPackageLimit('test-student', { uploads: { dailyLessonPackageLimits: { 'test-student': limit } } })).to.throw();
+    }
+    expect(() => dailyLessonPackageLimit('test-student', { uploads: null })).to.throw();
+    expect(() => dailyLessonPackageLimit('test-student', { uploads: { dailyLessonPackageLimits: { ' test-student ': 20 } } })).to.throw();
+  });
   it('preserves the lesson identifier type rather than a DOM string or numeric guess', function() {
     expect(contentMediaStimuliSetId({ stimuliSetId: 346 })).to.equal(346);
     expect(contentMediaStimuliSetId({ stimuliSetId: '346' })).to.equal('346');

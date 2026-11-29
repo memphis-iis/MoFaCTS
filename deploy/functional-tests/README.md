@@ -1,0 +1,62 @@
+# Regular-staging functional test setup
+
+The [functional test prompt](../../docs/functional-test-prompt.md) owns the agreed
+suite, fixtures, student-only scope, evidence and cleanup. Use dedicated Chrome-tab
+controls for browser work; do not control the user's whole browser window.
+
+The local operator evidence root is
+`C:\Users\ppavl\Documents\MoFaCTS-functional-tests\regular-staging`.
+Its `private` directory contains the exact account binding, a Windows
+DPAPI-encrypted PSCredential, and the prepared quota-setting fragment. Credentials
+are restricted to the operator's Windows account. Do not commit or display them.
+Keep setup observations separate from actual learner-run evidence.
+
+## Normal authentication probe
+
+This probe checks normal password authentication, exact account identity and the
+caller's own allowance. It logs out its connection and does not upload content,
+create learner responses or prove browser login. It accepts no alternate host.
+Run from the app repository root as the Windows user who owns the credential:
+
+```powershell
+$privateRoot = 'C:\Users\ppavl\Documents\MoFaCTS-functional-tests\regular-staging\private'
+$account = Get-Content -LiteralPath (Join-Path $privateRoot 'student-account.json') -Raw | ConvertFrom-Json
+$credential = Import-Clixml -LiteralPath (Join-Path $privateRoot 'student.credential.xml')
+if ($credential.UserName -ne $account.username) { throw 'Unexpected credential identity' }
+@{
+    username = $credential.UserName
+    password = $credential.GetNetworkCredential().Password
+    expectedUserId = $account.userId
+} | ConvertTo-Json -Compress | node deploy/functional-tests/verify-student.cjs
+if ($LASTEXITCODE -ne 0) { throw 'Staging authentication probe failed' }
+```
+
+Do not log the input object or run this under a transcript that captures stdin.
+The output contains only authentication/identity results and nonsecret quota fields.
+Browser runs must still enter the saved credential through normal Chrome-tab login
+controls; do not inject the probe's token into the browser or substitute protocol
+calls for the prompt's UI tests.
+
+## Pending quota activation
+
+The source implements `uploads.dailyLessonPackageLimits` in private settings,
+keyed by canonical account ID. The setup fragment specifies 20 for the dedicated
+student. Preserve other settings and overrides when applying it through the
+supported release/configuration process; do not replace an entire settings file
+with the fragment. The existing running image does not implement this setting.
+
+The policy keeps the normal three-package default for other ordinary accounts,
+existing teacher/admin exemptions, 10 MiB size limit and UTC reset. It preserves
+the existing soft daily admission semantics; it does not reserve slots or clear
+usage. Removing the override restores the default with existing usage retained.
+
+Before activation, follow the root guide's exact-candidate release pipeline and
+required Meteor/security gates for changes to uploads. The added installed test is
+`lessonPackageQuota.test.ts` / `enforces and reports the private per-account allowance without granting roles`.
+Full Meteor integration, the complete required security audit, image qualification
+and staging2-to-regular-staging promotion remain distinct acceptance gates.
+Do not patch the running server or grant an elevated role to bypass these gates.
+
+After activation, both the ordinary student's upload UI and this probe must show
+20. The actual four-package functional run remains a separate browser test with
+screenshots, downloaded history and a repair list.

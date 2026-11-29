@@ -1045,7 +1045,10 @@ export const ADMIN_ROLE_CHANGE_VERIFICATION = Object.freeze({
 export const UPLOAD_READ_VERIFICATIONS = Object.freeze((['getUserAssetByName', 'getUploadQuotaStatus'] as const).map(method => Object.freeze({
   ...middlewareTest, suite: 'lesson package daily allowance', method, surfaceId: `method:${method}` as const,
   verificationId: `method.upload-read.${method}` as const,
-  cases: Object.freeze(['scopes upload filename and allowance reads to their signed-in owner']),
+  cases: Object.freeze(method === 'getUploadQuotaStatus'
+    ? ['scopes upload filename and allowance reads to their signed-in owner',
+      'enforces and reports the private per-account allowance without granting roles']
+    : ['scopes upload filename and allowance reads to their signed-in owner']),
 })));
 
 export const MANUAL_DRAFT_VERIFICATIONS = Object.freeze((['getManualContentDraft', 'saveManualContentDraft', 'deleteManualContentDraft'] as const).map(method => Object.freeze({

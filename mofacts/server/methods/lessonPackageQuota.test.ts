@@ -7,6 +7,39 @@ import { registeredMeteorMethodSurfaces } from '../securitySurfaces/registerMete
 import { Tdfs } from '../../common/Collections';
 
 describe('lesson package daily allowance', function() {
+  it('enforces and reports the private per-account allowance without granting roles', async function() {
+    const { DynamicAssets, UserUploadQuota } = globalThis as any;
+    const settings = Meteor.settings as any;
+    const hadUploads = Object.prototype.hasOwnProperty.call(settings, 'uploads');
+    const previousUploads = settings.uploads;
+    const userId = Random.id(), otherId = Random.id(), quotaId = Random.id();
+    settings.uploads = { dailyLessonPackageLimits: { [userId]: 20 } };
+    const status = (id: string) => (Meteor as any).server.method_handlers.getUploadQuotaStatus.call({ userId: id });
+    const start = (size = 1024) => DynamicAssets.onInitiateUpload.call({ userId }, {
+      size, meta: { uploadPurpose: 'package', dailyLimit: 999 },
+    });
+    try {
+      await UserUploadQuota.insertAsync({ _id: quotaId, userId, date: new Date().toISOString().slice(0, 10), uploadCount: 19 });
+      assert.equal(await start(), true);
+      const before = await status(userId);
+      assert.equal(before.unlimited, false);
+      assert.equal(before.dailyLimit, 20);
+      assert.equal(before.remaining, 1);
+      assert.equal((await status(otherId)).dailyLimit, 3);
+      await assert.rejects(() => start(10 * 1024 * 1024 + 1), (e: any) => e.error === 'file-too-large');
+      await UserUploadQuota.updateAsync(quotaId, { $set: { uploadCount: 20 } });
+      await assert.rejects(() => start(), (e: any) => e.error === 'quota-exceeded');
+      assert.equal((await status(userId)).remaining, 0);
+      settings.uploads.dailyLessonPackageLimits[userId] = '20';
+      await assert.rejects(() => start(), /nonnegative safe integers/);
+      await assert.rejects(() => status(userId), /nonnegative safe integers/);
+    } finally {
+      if (hadUploads) settings.uploads = previousUploads;
+      else delete settings.uploads;
+      await UserUploadQuota.removeAsync(quotaId);
+    }
+  });
+
   it('scopes upload filename and allowance reads to their signed-in owner', async function() {
     const observed = registeredMeteorMethodSurfaces();
     if (observed.state !== 'observed') throw new Error('Expected installed upload read methods');

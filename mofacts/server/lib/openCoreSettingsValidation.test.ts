@@ -58,6 +58,16 @@ const completeEnv = {
 };
 
 describe('open-core settings validation', function() {
+  it('validates private per-account package allowances at startup', function() {
+    expect(validateOpenCoreSettings({ ...completeSettings,
+      uploads: { dailyLessonPackageLimits: { 'test-student': 20 } },
+    }, completeEnv).ok).to.equal(true);
+    const result = validateOpenCoreSettings({ ...completeSettings,
+      uploads: { dailyLessonPackageLimits: { 'test-student': 0.5 } },
+    }, completeEnv);
+    expect(result.ok).to.equal(false);
+    expect(result.issues.some(issue => issue.path === 'uploads.dailyLessonPackageLimits')).to.equal(true);
+  });
   it('accepts complete self-hosted settings', function() {
     const result = validateOpenCoreSettings(completeSettings, completeEnv);
     expect(result.ok).to.equal(true);

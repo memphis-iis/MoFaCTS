@@ -1,5 +1,33 @@
 export const DAILY_LESSON_PACKAGE_LIMIT = 3;
 
+/** Private deployment policy, keyed by canonical account ID, never by client input. */
+export function configuredDailyLessonPackageLimits(settings: unknown): Record<string, number> {
+  const uploads = (settings as { uploads?: unknown } | null)?.uploads;
+  if (uploads === undefined) return {};
+  if (!uploads || typeof uploads !== 'object' || Array.isArray(uploads)) {
+    throw new Error('uploads must be an object');
+  }
+  const limits = (uploads as { dailyLessonPackageLimits?: unknown }).dailyLessonPackageLimits;
+  if (limits === undefined) return {};
+  if (!limits || typeof limits !== 'object' || Array.isArray(limits)) {
+    throw new Error('uploads.dailyLessonPackageLimits must be an object keyed by account ID');
+  }
+  for (const [userId, limit] of Object.entries(limits)) {
+    if (!userId || userId.trim() !== userId || /[.$\s]/.test(userId)
+      || !Number.isSafeInteger(limit) || Number(limit) < 0) {
+      throw new Error('uploads.dailyLessonPackageLimits requires account IDs and nonnegative safe integers');
+    }
+  }
+  return limits as Record<string, number>;
+}
+
+export function dailyLessonPackageLimit(userId: string, settings: unknown): number {
+  const limits = configuredDailyLessonPackageLimits(settings);
+  return Object.prototype.hasOwnProperty.call(limits, userId)
+    ? limits[userId]!
+    : DAILY_LESSON_PACKAGE_LIMIT;
+}
+
 export type DynamicAssetUploadPurpose = 'package' | 'content-media';
 
 export type DynamicAssetUploadMeta = {

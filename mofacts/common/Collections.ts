@@ -3,7 +3,7 @@ import { Mongo } from 'meteor/mongo';
 import { Roles } from 'meteor/alanning:roles';
 import { FilesCollection } from 'meteor/ostrio:files';
 import { collectionMongoName } from './collectionOwnership';
-import { DAILY_LESSON_PACKAGE_LIMIT, contentMediaStimuliSetId, validateDynamicAssetUpload, type DynamicAssetUploadMeta } from './fileUploadPolicy';
+import { dailyLessonPackageLimit, contentMediaStimuliSetId, validateDynamicAssetUpload, type DynamicAssetUploadMeta } from './fileUploadPolicy';
 
 /*
  * Collection declarations are the persistence boundary for MoFaCTS.
@@ -102,6 +102,7 @@ const DynamicAssets = new FilesCollection({
     }
 
     if (meta.uploadPurpose === 'content-media') return true;
+    const dailyLimit = dailyLessonPackageLimit(userId, Meteor.settings);
     const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
     const quota = await (UserUploadQuota as any).findOneAsync({
       userId: this.userId,
@@ -109,9 +110,9 @@ const DynamicAssets = new FilesCollection({
     });
 
     const currentCount = quota?.uploadCount || 0;
-    if (currentCount >= DAILY_LESSON_PACKAGE_LIMIT) {
+    if (currentCount >= dailyLimit) {
       throw new Meteor.Error('quota-exceeded',
-        `Daily lesson package limit reached (${DAILY_LESSON_PACKAGE_LIMIT}/day). Try again tomorrow.`);
+        `Daily lesson package limit reached (${dailyLimit}/day). Try again tomorrow.`);
     }
 
     return true;

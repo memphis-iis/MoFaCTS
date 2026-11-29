@@ -1,5 +1,6 @@
 import { URL } from 'url';
 import { inspectMeteorRuntimeMode } from './ddpContainment';
+import { configuredDailyLessonPackageLimits } from '../../common/fileUploadPolicy';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -250,6 +251,11 @@ export function validateOpenCoreSettings(
   validateMeteorContainment(issues, env);
   validateAccountsClientStorage(issues, settings);
   validateRedis(issues, settings, env);
+  try {
+    configuredDailyLessonPackageLimits(settings);
+  } catch (error) {
+    addIssue(issues, 'uploads.dailyLessonPackageLimits', (error as Error).message);
+  }
 
   return {
     ok: issues.length === 0,
