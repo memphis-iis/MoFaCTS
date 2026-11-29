@@ -141,7 +141,13 @@ The CI runner cleans transient test-generated `meteortesting:*` resolutions from
   complete unit if a required gate fails; repair source and repeat the pipeline.
 - Keep source-test, Meteor, image, staging2, production and full-audit evidence
   distinct. A result from one boundary cannot be relabeled as another.
-- Run the complete 70-control audit for changes to authentication, authorization,
+- Routine staging2 and regular-staging releases require the applicable source
+  checks, authorized Meteor CI, the four repository Security checks, and targeted
+  deployed checks for changed behavior. They do not require a complete 70-control
+  audit on each release. This staging policy was approved on 2026-11-29.
+- Reserve the complete 70-control audit for explicitly requested audit runs and
+  production security qualification. Before production promotion, require it
+  for changes to authentication, authorization,
   sessions, server methods/publications/routes, uploads/downloads, sensitive
   dependencies, Docker/network/database/proxy/host configuration, or audit
   catalog/receiver/scanner/receipt/evidence handling, and for periodic production

@@ -53,8 +53,10 @@ usage. Removing the override restores the default with existing usage retained.
 Before activation, follow the root guide's exact-candidate release pipeline and
 required Meteor/security gates for changes to uploads. The added installed test is
 `lessonPackageQuota.test.ts` / `enforces and reports the private per-account allowance without granting roles`.
-Full Meteor integration, the complete required security audit, image qualification
-and staging2-to-regular-staging promotion remain distinct acceptance gates.
+Full Meteor integration, the four repository Security checks, image qualification
+and targeted staging2-to-regular-staging acceptance remain distinct gates.
+Routine staging releases do not require the complete 70-control audit; reserve
+that audit for explicit audit runs and production security qualification.
 Do not patch the running server or grant an elevated role to bypass these gates.
 
 After activation, both the ordinary student's upload UI and this probe must show

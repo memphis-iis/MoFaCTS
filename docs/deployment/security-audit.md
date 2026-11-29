@@ -46,6 +46,14 @@ GitHub billing is unavailable. The four repository Security jobs use the
 Its exact-commit result is operator evidence, not a GitHub check or release
 qualification. The optional GitHub Security workflow is manual-only.
 
+For routine staging2 and regular-staging releases, use the applicable source
+checks, explicitly authorized Meteor CI, these four repository Security checks,
+and targeted deployed checks for changed behavior. The operator approved this
+policy on 2026-11-29. The complete 70-control audit is reserved for explicit audit
+runs and production security qualification under the root agent guide; it is
+not a gate on every staging release. Preserve exact image identity, rollback
+records and honest acceptance evidence when promoting through staging.
+
 The latest accepted staging2/production application source is `24885852`; the
 active signed receiver accepts catalog V3. Its live evidence, signed storage,
 independent download and archive verification are tracked in
