@@ -8,27 +8,42 @@ V2 sections preserve the November 11 activation and rollback history.
 ## Current routine staging release (2026-11-29)
 
 Staging2 and regular staging run application candidate
-`f2bac26d0a5102c8d9dae06f30cb80ac28cb0ec2`. The image was built once after
-1,173 server and 1,258 browser Meteor passes (zero failures; 15/seven pending)
+`45b2fd753eca08a3a8c3c5df3738ebf7283d37b0`. The image was built once after
+1,181 server and 1,264 browser Meteor passes (zero failures; 15/seven pending)
 and all four operator Security jobs passed. Registry root:
-`sha256:9da1e1dfa9ea0b79e1bf7ca041c1b113a619b5cea286df135556854a28f64ca7`;
+`sha256:d61988fc3ac32885b52907ebd78fc2ccb69181e27fb1696de452fbfa107d69ca`;
 Linux/amd64 manifest:
-`sha256:a6336960bf65bf26efce60256e250e563f1be85f6f08e2f8026d631ac947d5e3`;
+`sha256:d3d92027b83a82da803066e034001839988fc8985bd073dfffe5d417f5e25d19`;
 configuration:
-`sha256:e2f45216343bf8b75bc408648efcfa3f0528a0e0e31797bd757f775c94d06e1c`.
+`sha256:bbc3edabc3f25df40269bad4297904e3a4244f31c705ee2f4d346e0a6990d8dd`.
 
 Staging2 passed technical readiness, saved-account login, deployed registry and
 source-proof matching, image identity, HTTPS and protected receipt readback.
 The same registry graph was promoted to regular staging without rebuilding.
 Regular staging passed HTTPS/CSP and the dedicated student's normal password
-login/identity/own-quota check: 20/day, 0 used, 20 remaining, ordinary role and
-unchanged 10 MB limit. The full learner suite is still a separate regular-staging
-run. Under the staging policy approved on this date, no 70-control audit or
+login/identity/own-quota check: 20/day, four used, 16 remaining, ordinary role and
+unchanged 10 MB limit. The regular-staging functional retest completed 19 learner
+submissions across the six required contexts. Practice/My Learning counts and
+recorded durations reconciled with actual downloads; 597- and 688-character
+SPARC responses were preserved in the custom answer field. All four disposable
+copies were deleted after downloading evidence. Full functional acceptance is
+still incomplete: embedded SPARC video was not selected, background visibility/
+focus could not be established for the time-exclusion check, and the original
+detached browser tab's final logout was unverified. The replacement cleanup
+session signed out normally. No application repair was made during the run.
+Under the staging policy approved on this date, no 70-control audit or
 duplicate staging2 learner practice was run. Production is unchanged.
 
-Rollback units are `/etc/mofacts/rollback-release-f2bac26d-20261129T175309Z-functional-tests`
-on staging2 and `/var/www/mofacts-staging/rollback-staging-20261129181810Z-f2bac26d0a51`
+Rollback units are `/etc/mofacts/rollback-release-45b2fd75-20261129T222003Z-functional-tests`
+on staging2 and `/var/www/mofacts-staging/rollback-staging-20261129224150Z-45b2fd753eca`
 on regular staging; the latter also retains the previous private settings.
+
+The staging2 streamed archive observation failed; the unchanged canonical
+archive validator passed on-host against the running image. The standard atomic
+release-record writer also initially failed a guarded history-file metadata
+read, then succeeded without relaxing its checks. Both first failures and the
+successful observations remain in private release evidence. These operational
+results are distinct from browser functional acceptance and full audit evidence.
 
 ## Prior Meteor 3.6.1 maintenance qualification (2026-11-28)
 
