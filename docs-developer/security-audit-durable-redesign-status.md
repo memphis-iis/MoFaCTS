@@ -1,12 +1,14 @@
 # Security Audit Durable Redesign Status
 
-The current routine staging candidate is `45b2fd753eca08a3a8c3c5df3738ebf7283d37b0`.
+The current routine staging candidate is `b444741cfbb6c089ce6263e3275faa5b7b3752fc`.
 Its clean-commit Meteor and four operator Security checks passed, and the same
-image was deployed through staging2 to regular staging on 2026-11-29. See the
-[current staging operating record](../deploy/security-audit/staging2-v2-operations.md#current-routine-staging-release-2026-11-29)
-for image identities, rollback coordinates and the remaining functional-test
-coverage gaps. This routine staging release does not supersede production's
-full-audit qualification or authorize production promotion.
+image was deployed through staging2 to regular staging on 2026-11-30 UTC. The
+targeted student Next KC browser regression and history reconciliation passed.
+See the [current staging operating record](../deploy/security-audit/staging2-v2-operations.md#current-routine-staging-release-2026-11-30-utc)
+for image identities, rollback coordinates, the separate math-display finding
+and the two remaining full-suite coverage limitations. This routine staging
+release does not supersede production's full-audit qualification or authorize
+production promotion.
 
 Current production source remains
 `248858525c0cd78d67a9c257c1584bc868c2cf90`. Its single qualified image was

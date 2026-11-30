@@ -5,7 +5,58 @@ the [audit status](../../docs-developer/security-audit-durable-redesign-status.m
 The image and receipt coordinates in the first section are current. The later
 V2 sections preserve the November 11 activation and rollback history.
 
-## Current routine staging release (2026-11-29)
+## Current routine staging release (2026-11-30 UTC)
+
+Staging2 and regular staging run application candidate
+`b444741cfbb6c089ce6263e3275faa5b7b3752fc`. This repairs student Next KC
+selection to use the agent condition's unfinished-target sequence, initiated
+by the student. Menu presentation does not advance the active target.
+
+One freshly authorized exact-commit Meteor invocation passed 1,181 server and
+1,264 client tests, with zero failures and 15/seven pending. All four routine
+operator Security jobs passed. Local verification passed 459 focused tests,
+full typecheck and lint (zero errors; 19 existing email-package warnings).
+The canonical image was built once and promoted unchanged:
+
+- Registry root: `sha256:35d26a1e6aa8b7825ff416bf59c437cc3db9239a2632f5e96cc6d08e46f04b15`.
+- Linux/amd64 manifest: `sha256:30e48e85baa93c6122a9542dfe224004955d8d216dc8f71f8a509d2eba3e880f`.
+- Configuration: `sha256:e0989468b8188c88a340432c67bb5ff6c6baef7ae9f036172c5e40d959230cac`.
+
+Staging2 technical readiness, ordinary saved-account login, registry/source
+proof, exact running-image identity, HTTPS and protected receipt readback passed.
+The guarded atomic release-record writer initially rejected history-file
+metadata reads, then passed unchanged; both results are retained. Regular
+staging health, HTTPS/CSP, exact image and normal dedicated-student sign-in
+passed. The student retained the 20-upload allowance and ordinary role; the
+fresh import changed remaining quota from 20 to 19. Private settings and
+MongoDB/Redis container identities were unchanged.
+
+Targeted learner run `20261130T001503Z-next-kc` passed two Next KC advances
+after completing goals and reloading saved menus: construction, then proportion
+count conditions, then repeated-sampling assumptions. Same KC retained the
+third target after an incorrect answer. Both exports contained the same 66
+records, including four attempts and four assessments. Practice/My Learning
+matched four attempts, four practiced targets, 2/3 binary accuracy and 2.3
+minutes (137,122 ms). The full 615-character written response survived in the
+custom answer field. Twenty-one screenshots and two downloads are retained.
+The disposable copy was deleted afterward, and the active student session
+signed out and closed. R1 is closed with deployed evidence.
+
+A separate raw-LaTeX display defect in generated instruction was recorded as
+R2 for review; it was not repaired during testing. The earlier full-suite
+embedded-SPARC-video and hidden/unfocused-time checks remain unverified. This
+was a targeted regression, not a rerun of the entire four-package suite. Under
+the approved routine-staging policy, no 70-control audit or duplicate staging2
+learner practice was run. Production was unchanged.
+
+Rollback units preserve prior candidate `45b2fd75`:
+`/etc/mofacts/rollback-release-b444741c-20261130T000335Z-functional-tests`
+on staging2 and
+`/var/www/mofacts-staging/rollback-staging-20261130001340Z-b444741cfbb6`
+on regular staging. Private operator records retain the distinct source,
+Meteor, deployment, targeted browser and historical full-audit evidence.
+
+## Prior routine staging release (2026-11-29)
 
 Staging2 and regular staging run application candidate
 `45b2fd753eca08a3a8c3c5df3738ebf7283d37b0`. The image was built once after
