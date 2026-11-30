@@ -5,16 +5,16 @@ exposure and repository security. Audit findings do not stop services, change
 permissions/firewalls, deploy code or alter real accounts. Backup/recovery and
 application availability remain separate responsibilities.
 
-## Current accepted production baseline (2026-11-28)
+## Current accepted production baseline (2026-11-30)
 
-Production runs exact source `248858525c0cd78d67a9c257c1584bc868c2cf90`
+Production runs exact source `567bde11f65784d5acbca7c40370145a23ca1796`
 from the same immutable image accepted on staging2; production promotion did not
 rebuild it. Registry root:
-`sha256:4e158fce2124c0cc0696577527be8ef263fde16b16c01e2791545fa44e9dff95`;
+`sha256:180b97152e27acc4084c821ddd13389cf93912d2f97d0ad719aeabd867d43528`;
 Linux/amd64 manifest:
-`sha256:bcd91bc9939136aaa8f23e737c2e641b50df188f28fc08228a3dfe9a0aa24993`;
+`sha256:6017667299f53299083ec0fac251c7a3fb7e683634042f7624bda61d451decd3`;
 configuration:
-`sha256:3b7f985bdc409a3882818aa724b6574caffaca59c478781d947faea5a7f44798`.
+`sha256:7883176aa5d6b8f365d350169cddf85218f822191ede9217d605e1bd3be734a9`.
 The credential-free release receipt is mounted read-only, its host comparison
 matches, and the previous production unit is retained under the root-private
 rollback set named in the audit ledger.
@@ -25,9 +25,9 @@ inventory and effective network evidence passed. Targeted UDP probes remained
 inconclusive (`open|filtered`), so the V3 evaluator used the combined cloud/host
 firewall, listener and Docker-publication evidence instead of treating silence
 as proof. Production report
-`production-reproducible-closeout-24885852-proof-20261128` contains 70 PASS,
+`production-reproducible-closeout-567bde11-meteor361-20261130` contains 70 PASS,
 zero FAIL/ERROR/NA and no findings or execution errors. Its report digest is
-`830c52a7224c5922244e6b585f1fb510b0ebe5f4f800981a9c14487a0e5cc76c`;
+`b8a8a2aafe7b092da3eba2770814e7751df17b92f47a718d29151ccd19f1bfc1`;
 administrator readback and encrypted-archive verification are recorded in the
 [audit ledger](../../docs-developer/security-audit-durable-redesign-status.md).
 
@@ -46,7 +46,7 @@ GitHub billing is unavailable. The four repository Security jobs use the
 Its exact-commit result is operator evidence, not a GitHub check or release
 qualification. The optional GitHub Security workflow is manual-only.
 
-The latest accepted staging2/production application source is `24885852`; the
+The latest accepted staging2/production application source is `567bde11`; the
 active signed receiver accepts catalog V3. Its live evidence, signed storage,
 independent download and archive verification are tracked in
 the [staging2 operating procedure](../../deploy/security-audit/staging2-v2-operations.md#catalog-v2-full-report-qualification)

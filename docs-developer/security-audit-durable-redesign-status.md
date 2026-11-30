@@ -1,28 +1,17 @@
 # Security Audit Durable Redesign Status
 
-Current production source remains
-`248858525c0cd78d67a9c257c1584bc868c2cf90`. Its single qualified image was
+Current production source is
+`567bde11f65784d5acbca7c40370145a23ca1796`. Its single Meteor 3.6.1 image was
 built once, accepted on staging2 and regular staging, and promoted unchanged to
-production. Registry root:
-`sha256:4e158fce2124c0cc0696577527be8ef263fde16b16c01e2791545fa44e9dff95`;
-Linux/amd64 manifest:
-`sha256:bcd91bc9939136aaa8f23e737c2e641b50df188f28fc08228a3dfe9a0aa24993`;
-configuration:
-`sha256:3b7f985bdc409a3882818aa724b6574caffaca59c478781d947faea5a7f44798`.
-Staging2 and production retain separate rollback directories, release records,
-host observations and signed reports.
-
-The current Meteor 3.6.1 dependency-maintenance candidate is exact source
-`567bde11f65784d5acbca7c40370145a23ca1796`. It has passed source, Meteor,
-immutable-image, staging2 and regular-staging qualification. Its registry root is
+production. Its registry root is
 `sha256:180b97152e27acc4084c821ddd13389cf93912d2f97d0ad719aeabd867d43528`;
 Linux/amd64 manifest
 `sha256:6017667299f53299083ec0fac251c7a3fb7e683634042f7624bda61d451decd3`;
 configuration
 `sha256:7883176aa5d6b8f365d350169cddf85218f822191ede9217d605e1bd3be734a9`.
-Production remains on the prior accepted image until a separate production
-promotion is explicitly authorized. Earlier deployment identities below are
-historical evidence, not current work.
+Staging2, regular staging and production retain separate rollback units,
+release records, host observations and signed reports. Earlier deployment
+identities below are historical evidence, not current work.
 
 **Checklist interpretation:** the current completion sections at the top of
 this file supersede unchecked tasks inside older dated checkpoints. Those rows
@@ -31,7 +20,7 @@ repeat. Phase 0 and all Phase 1-4 deliverables and exit gates remain complete
 under the accepted production release. Routine recurring audits and later
 release qualification are operations, not unfinished redesign phases.
 
-## Meteor 3.6.1 dependency-maintenance release (staging qualified 2026-11-28)
+## Meteor 3.6.1 dependency-maintenance release (production qualified 2026-11-30)
 
 - [x] Freeze and publish exact source
   `567bde11f65784d5acbca7c40370145a23ca1796`. It aligns Meteor 3.6.1,
@@ -72,10 +61,34 @@ release qualification are operations, not unfinished redesign phases.
   role, a real lesson response, reload/resume, explicit save/return, logout and
   fatal startup-log scan passed. The previous environment and image remain in
   `/var/www/mofacts-staging/rollback-567bde11-meteor361-20261128`.
-- [ ] Promote this exact digest to production and repeat production acceptance.
-  This is the only open item in this maintenance release. It is an operational
-  release boundary requiring explicit production authorization; it does not
-  reopen any completed Phase 1-4 redesign item.
+- [x] Promote this exact registry graph to production under tag
+  `prod-567bde11f657` without rebuilding. Production recorded deployment at
+  `2026-11-30T12:15:49.9901537Z`; authoritative release-record digest:
+  `7748956b956d9d72198b5f597ca57d128c7ae1b01c9b56dcb96d2dad7717f8e8`.
+  The protected receipt, running image/configuration/platform and registry
+  graph matched. The complete rollback unit is
+  `/etc/mofacts/rollback-567bde11f657-20261130120810Z`.
+- [x] Pass production application, host and public-network acceptance.
+  Deployment Readiness, Google administrator sign-in, content/media delivery,
+  a real lesson response, explicit save/return, reload/resume and learning-history
+  export passed. The host acquisition at `2026-11-30T12:25:10Z` matched the
+  release receipt and reported the expected protected configuration,
+  firewall/listener/Docker/Apache state, authenticated private MongoDB/Redis
+  service and rejected unauthenticated access. A complete 1-65535 TCP scan of
+  the resolved public address found only ports 80 and 443 open.
+- [x] Accept and independently read back the production Full report.
+  `production-reproducible-closeout-567bde11-meteor361-20261130` contains 70
+  PASS and zero FAIL/ERROR/NA. Catalog V3 digest:
+  `38812fb9bd06a62634db20d69295cd46f82d417e3edc525ded0758bfa77fca12`;
+  report digest:
+  `b8a8a2aafe7b092da3eba2770814e7751df17b92f47a718d29151ccd19f1bfc1`;
+  writer/receiver/download bytes SHA-256:
+  `db1031ec0fb1a0c5a219ed4a80185e4fd6a0e9d398751ef9d208f0dbc5a46b64`;
+  encrypted archive SHA-256:
+  `d2cd219f5ff13b4af0a4912054b3e6f02197bee76d70e40ed57f68e2a7797d5d`.
+  The administrator list/download identity, exact downloaded bytes and in-memory
+  offline-key decryption matched. Temporary plaintext copies were removed only
+  after all comparisons passed.
 
 ## Phase 1-4 coordinated closure (completed 2026-11-28)
 
