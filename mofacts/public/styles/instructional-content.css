@@ -925,6 +925,18 @@
     max-width: var(--app-reading-measure);
   }
 
+  .sparc-instruction-content .katex-display {
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-block: var(--app-space-1);
+  }
+
+  .sparc-instruction-content .sparc-math-error {
+    color: var(--feedback-error-color);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .sparc-dialogue-bubble .sparc-group-answer-list {
     width: 100%;
     max-width: var(--app-reading-measure);

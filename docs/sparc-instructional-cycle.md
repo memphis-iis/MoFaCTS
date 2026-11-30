@@ -544,6 +544,30 @@ their code-block meaning. Text cannot embed executable HTML, remote media, or fo
 controls; generated figures retain their separate saved-asset path. Existing semantic
 HTML in rich instructional history is sanitized by the same renderer.
 
+Tutor explanations, support, question stems, feedback and library previews support
+KaTeX math: use `\( ... \)` inline and `\[ ... \]` for displayed equations.
+JSON strings must escape each backslash (`"\\(x^2\\)"`). In Markdown tables,
+write `\vert` instead of a literal pipe inside a formula. Code spans and fences
+stay literal; dollar amounts are not math delimiters. Learner answers and option
+labels remain plain text, with Unicode notation available for options.
+
+The client recognizes math before Markdown consumes backslashes, sanitizes authored
+HTML using the existing restrictions, then inserts separately sanitized KaTeX
+output into text nodes. Only renderer-produced markup receives the MathML, SVG and
+layout permissions needed for typesetting. KaTeX and its fonts/CSS are bundled
+locally; untrusted commands cannot load remote images or add HTML attributes.
+Macro expansion and size are bounded, and macros do not persist between formulas.
+MathML provides accessible notation alongside the visual HTML. Invalid expressions
+show a localized rendering error with escaped source; they do not interrupt the
+conversation or silently substitute a different formula. Saved source and exports
+remain unchanged, so intact stored formulas render on reload without migration.
+
+The pinned KaTeX package's MIT notice is distributed at
+`/licenses/katex-LICENSE.txt`. Focused formatting, sanitizer, accessibility and
+saved-text regressions run from `mofacts/` with
+`node --test scripts/sparcInstructionMarkdown.test.cjs`; the same TypeScript
+suite is discovered by the full Meteor client runner.
+
 Conversation content shares the theme-based rich-text styles for tables, headings,
 lists, and code, without adding a control border around each paragraph. SPARC buttons
 use the theme's button height, line height, action border/hover colors, and disabled

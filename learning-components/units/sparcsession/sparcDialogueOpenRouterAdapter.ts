@@ -25,6 +25,7 @@ import { buildSparcAssessmentDialogueHistory, type SparcUtteranceRequest } from 
 import { buildSparcWorkingMemoryFacts } from './sparcWorkingMemoryFacts';
 import { resolveSparcReadingLevel, sparcReadingLevelInstruction, type SparcReadingLevel } from '../../runtime/sparcReadingLevel';
 import { sparcOrientationNeedsBridge, type SparcOrientationRequest } from './sparcTurnOrientation';
+import { SPARC_INSTRUCTION_FORMAT_POLICY } from './sparcMoveDefinitions';
 
 export type SparcDialogueAdapterOptions = {
   readonly personas?: SparcPersonas;
@@ -63,7 +64,7 @@ export type SparcDialogueAdapterRuntime = {
   readonly imageDisplayWidth: { readonly minDisplayWidth: number; readonly maxDisplayWidth: number };
 };
 
-const instructionTextBudget = 'Write concise, complete instructional text. Preserve the selected target, requested teaching action, and necessary reasoning.';
+const instructionTextBudget = `Write concise, complete instructional text. Preserve the selected target, requested teaching action, and necessary reasoning. ${SPARC_INSTRUCTION_FORMAT_POLICY}`;
 
 /** Orientation is generated for this learner's accepted decision, never retrieved as reusable teaching content. */
 export function buildSparcOrientationSystemPrompt(): string {

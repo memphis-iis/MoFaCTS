@@ -3,7 +3,81 @@ import DOMPurify from 'dompurify';
 import { renderSparcInstructionMarkdown } from './sparcInstructionMarkdown';
 
 describe('SPARC instructional Markdown', () => {
-  const render = (text: string) => renderSparcInstructionMarkdown(text, DOMPurify.sanitize.bind(DOMPurify));
+  const render = (text: string) => renderSparcInstructionMarkdown(text, DOMPurify.sanitize.bind(DOMPurify), 'Unable to display this formula');
+  const fragment = (text: string) => {
+    const root = document.createElement('div');
+    root.innerHTML = render(text);
+    return root;
+  };
+  it('renders the saved confidence-interval explanation with visual math and accessible MathML', () => {
+    const text = String.raw`The margin is \(2\times3=6\).
+
+\[
+\text{Margin of error}=\text{critical value}\times\text{standard error}
+\]
+
+The interval is \([50-6,\;50+6]=[44,\;56]\).`;
+    for (const source of [text, JSON.parse(JSON.stringify(text))]) {
+      const root = fragment(source);
+      assert.equal(root.querySelectorAll('.katex').length, 3);
+      assert.equal(root.querySelectorAll('.katex-display').length, 1);
+      assert.equal(root.querySelectorAll('math').length, 3);
+      assert.equal(root.querySelectorAll('.katex-html[aria-hidden="true"]').length, 3);
+      assert.equal(root.querySelectorAll('.sparc-math-error').length, 0);
+      assert.match(root.textContent!, /Margin of error/);
+    }
+  });
+  it('handles math in GFM tables, emphasis, lists and multiline display blocks', () => {
+    const root = fragment(String.raw`| Quantity | Formula |
+| --- | --- |
+| Error | \(\frac{s}{\sqrt{n}}\) |
+
+- **Estimate \(\hat\theta\)**
+
+\[
+\begin{aligned}
+a &= b+c \\
+
+d &= e-f
+\end{aligned}
+\]`);
+    assert.equal(root.querySelectorAll('.katex').length, 3);
+    assert.ok(root.querySelector('td .katex'));
+    assert.ok(root.querySelector('li strong .katex'));
+    assert.ok(root.querySelector('.katex-display'));
+  });
+  it('preserves code, raw HTML code, escaped delimiters and ordinary currency', () => {
+    const root = fragment('`\\(x\\)`\n\n```tex\n\\[x\\]\n```\n\n<code>\\(x\\)</code>\n\n\\\\(not math) costs $5 and $10.');
+    assert.equal(root.querySelectorAll('.katex').length, 0);
+    assert.equal(root.querySelectorAll('code').length, 3);
+    assert.match(root.textContent!, /costs \$5 and \$10/);
+    assert.doesNotMatch(root.textContent!, /SPARCMATH/);
+  });
+  it('keeps authored HTML restrictions while sanitizing renderer-produced math separately', () => {
+    const root = fragment(String.raw`<span style="position:fixed" class="katex" onclick="alert(1)">Unsafe style</span><math><mtext>forged</mtext></math>
+\(\frac{1}{2}\)
+\(\href{javascript:alert(1)}{click}\)
+\(\includegraphics{https://example.com/track}\)
+\(\htmlStyle{position:fixed}{x}\)`);
+    assert.equal(root.querySelectorAll('img, a, script, iframe, [onclick], [src], [href]').length, 0);
+    assert.equal(root.querySelectorAll('[style*="position:fixed"]').length, 0);
+    assert.equal(root.querySelectorAll('math').length, root.querySelectorAll('.katex').length);
+    assert.ok(root.querySelector('.katex [style]'));
+  });
+  it('reports invalid formulas locally as escaped text and preserves other content', () => {
+    const root = fragment(String.raw`Before \(\notARealCommand{<img src=x onerror=alert(1)>}\) after \(x^2\).`);
+    assert.match(root.querySelector('.sparc-math-error')!.textContent!, /Unable to display this formula/);
+    assert.equal(root.querySelectorAll('img, [onerror]').length, 0);
+    assert.equal(root.querySelectorAll('.katex').length, 1);
+    assert.match(root.textContent!, /Before.*after/s);
+  });
+  it('bounds macro expansion and keeps macros isolated between expressions and renders', () => {
+    assert.ok(fragment(String.raw`\(\def\loop{\loop}\loop\)`).querySelector('.sparc-math-error'));
+    const root = fragment(String.raw`\(\gdef\privateMacro{X}\privateMacro\) then \(\privateMacro\)`);
+    assert.equal(root.querySelectorAll('.katex').length, 1);
+    assert.equal(root.querySelectorAll('.sparc-math-error').length, 1);
+    assert.ok(fragment(String.raw`\(\privateMacro\)`).querySelector('.sparc-math-error'));
+  });
   it('renders comparison tables and emphasis after saved text is reloaded', () => {
     const text = JSON.parse(JSON.stringify('| Feature | A | B |\n| --- | --- | --- |\n| **Isolation** | Partial | Complete |'));
     const html = render(text);

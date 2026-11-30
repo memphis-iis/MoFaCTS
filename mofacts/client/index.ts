@@ -1,4 +1,6 @@
 import { participantActivity } from './lib/participantPrivacy';
+// Vendor math typography/fonts are loaded once by the application shell.
+import 'katex/dist/katex.min.css';
 import { clearContentUploadSnapshots } from './lib/contentUploadSnapshotStore';
 import './views/shared/prolificSaveError';
 import {ENTER_KEY} from '../common/Definitions';

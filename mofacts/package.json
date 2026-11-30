@@ -98,6 +98,7 @@
     "highs": "1.15.4",
     "jquery": "^3.7.1",
     "jszip": "^3.10.1",
+    "katex": "0.19.1",
     "marked": "^18.0.2",
     "meteor-node-stubs": "1.2.32",
     "papaparse": "5.7.1",

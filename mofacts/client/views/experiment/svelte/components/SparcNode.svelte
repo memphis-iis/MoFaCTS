@@ -603,7 +603,7 @@
               {:else if categorizedSupport && component.figure !== undefined}
                 <SparcPromptFigure figure={component.figure} figureId={component.id} compact={true} {onFigureState} />
               {:else}
-                <div class="sparc-instruction-content sparc-html-block">{@html renderSparcInstructionMarkdown(getNodeValue(component), DOMPurify.sanitize.bind(DOMPurify))}</div>
+                <div class="sparc-instruction-content sparc-html-block">{@html renderSparcInstructionMarkdown(getNodeValue(component), DOMPurify.sanitize.bind(DOMPurify), sparcText('sparc.mathRenderError'))}</div>
               {/if}
               {#if component.figure !== undefined && !categorizedSupport}
                 <SparcPromptFigure figure={component.figure} figureId={component.id} {onFigureState} />
@@ -619,7 +619,7 @@
           {#if node.video !== undefined}
             <SparcVideo video={node.video} />
           {:else if dialogueSpeaker(node) === 'tutor'}
-            <div class="sparc-instruction-content sparc-html-block">{@html renderSparcInstructionMarkdown(getNodeValue(node), DOMPurify.sanitize.bind(DOMPurify))}</div>
+            <div class="sparc-instruction-content sparc-html-block">{@html renderSparcInstructionMarkdown(getNodeValue(node), DOMPurify.sanitize.bind(DOMPurify), sparcText('sparc.mathRenderError'))}</div>
           {:else}
             <div class="sparc-learner-response-text">{getNodeValue(node)}</div>
           {/if}

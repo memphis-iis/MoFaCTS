@@ -31,6 +31,7 @@ describe('central application presentation', () => {
   it('loads the presentation once through the application shell, with no renderer-owned stylesheet', () => {
     const shell = read('client/index.html');
     assert.equal((shell.match(/href="\/styles\/instructional-content.css"/g) || []).length, 1);
+    assert.equal((read('client/index.ts').match(/import 'katex\/dist\/katex.min.css'/g) || []).length, 1);
     for (const name of components) {
       const source = read(`client/views/experiment/svelte/components/${name}.svelte`);
       assert.doesNotMatch(source, /<style\b|import\s+['"][^'"]+\.css/);

@@ -57,6 +57,7 @@ async function buildFixture({ captureSubmissions = false, realStartup = false } 
     export function update(props) { current = { ...current, ...props }; }
   </script><Surface {...current} ${realStartup ? 'on:runtimeevent={event => { if (event.detail.sparcNodeValues) current = { ...current, runtimeNodeValues: event.detail.sparcNodeValues }; }}' : ''} />`);
   const entry = write('entry.js', `import { mount, unmount, tick } from 'svelte';
+    import 'katex/dist/katex.min.css';
     import Fixture from ${JSON.stringify(wrapper.replaceAll('\\', '/'))};
     ${realStartup ? `import { commitSparcTrialDisplayAutoTutorRules } from '${path.join(app, '../learning-components/units/sparcsession/sparcTrialDisplayRuntimeBridge.ts').replaceAll('\\', '/')}';` : ''}
     let instance;
@@ -68,11 +69,15 @@ async function buildFixture({ captureSubmissions = false, realStartup = false } 
     };`);
   const compiler = rspack({
     mode: 'development', devtool: false, context: app, entry,
-    output: { path: directory, filename: 'fixture.js', publicPath: '' },
+    output: { path: directory, filename: 'fixture.js', cssFilename: 'fixture.css', publicPath: '' },
+    experiments: { css: true },
     resolve: { extensions: ['.ts', '.js', '.svelte'], conditionNames: ['svelte', 'browser', 'import', 'default'], modules: [path.join(app, 'node_modules'), 'node_modules'] },
     module: { rules: [
       { test: /\.svelte$/, use: [{ loader: require.resolve('./loaders/svelte-loader-wrapper.cjs'), options: { compilerOptions: { dev: true } } }] },
       { test: /\.ts$/, exclude: /node_modules/, type: 'javascript/auto', use: [{ loader: 'builtin:swc-loader', options: { jsc: { parser: { syntax: 'typescript' }, target: 'es2022' } } }] },
+      { test: /\.css$/, type: 'css/auto' },
+      // Keep the real math font/CSS assets in the isolated component fixture.
+      { test: /\.(woff2?|ttf)$/, type: 'asset/inline' },
     ] },
     plugins: [new NormalModuleReplacementPlugin(/./, resource => {
       if (resource.request === 'meteor/session') { resource.request = replacements.meteorSession; return; }
@@ -90,6 +95,8 @@ async function buildFixture({ captureSubmissions = false, realStartup = false } 
       else resolve();
     });
   }));
-  return { directory, source: fs.readFileSync(path.join(directory, 'fixture.js'), 'utf8') };
+  const css = fs.readFileSync(path.join(directory, 'fixture.css'), 'utf8');
+  const styles = `(() => { const style = document.createElement('style'); style.textContent = ${JSON.stringify(css)}; document.head.append(style); })();\n`;
+  return { directory, source: styles + fs.readFileSync(path.join(directory, 'fixture.js'), 'utf8') };
 }
 module.exports = { buildFixture };

@@ -68,7 +68,7 @@ if (retrievalContracts || process.argv.includes('--include-client-contracts') ||
   const meteorModule = { Meteor: { Error: class MeteorError extends Error {
     constructor(code, reason, details) { super(reason); this.error = code; this.reason = reason; this.details = details; }
   }, user: () => null, callAsync: () => { throw new Error('Unexpected live Meteor call in isolated contracts'); } } };
-  const dom = new JSDOM('');
+  const dom = new JSDOM('<!doctype html><html><body></body></html>');
   global.document = dom.window.document;
   global.window = dom.window;
   global.HTMLElement = dom.window.HTMLElement;
@@ -111,6 +111,8 @@ if (retrievalContracts || process.argv.includes('--include-client-contracts') ||
     require('../common/lib/autoTutorContract.test.ts');
     global.__meteor_bootstrap__ = { serverDir: require('node:path').resolve(__dirname, '..') };
     require('../server/lib/packageUploadPostProcess.test.ts');
+    // Real index enforcement lives in packageTdfIdentity.mongo.test.ts and is
+    // discovered by the Meteor server runner, not this injected Node harness.
     require('../server/lib/packageTdfIdentity.test.ts');
     require('../server/methods/packageMethods.test.ts');
     require('../server/lib/tdfRuntimeLifecycle.test.ts');

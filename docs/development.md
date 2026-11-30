@@ -43,6 +43,15 @@ The full integration suite requires a separate supported Linux test environment,
 an isolated test database and explicit authorization. Never point it at the
 localhost application database. See `deploy/hotfix/README.md` for ownership.
 
+The standalone SPARC runner (`node scripts/sparcAutoTutorRules.test.cjs
+--include-client-contracts --include-history-contracts`, from `mofacts/`) runs
+dependency-injected contracts without a live Meteor server. Keep real MongoDB
+index tests and actual method-registration tests in separate `*.mongo.test.ts`
+and `*.runtime.test.ts` modules. The Meteor server runner discovers those files
+normally; the standalone runner must not load them or imitate the database,
+Roles package, or live handler registry to make them pass. Pure tests remain in
+their ordinary `*.test.ts` modules and run in both environments.
+
 ## First Admin And Content Pass
 
 After the first local startup:

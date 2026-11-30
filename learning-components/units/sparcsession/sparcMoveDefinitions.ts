@@ -1,6 +1,8 @@
 import { SPARC_SUPPORTED_PROMPT_SCHEMA_ID, SPARC_SUPPORTED_PROMPT_COMPOSITION_POLICY, SPARC_SUPPORTED_PROMPT_SIZING_POLICY } from './sparcSupportedPrompt';
 import { SPARC_QUESTION_RESPONSE_FORMATS } from '../../runtime/sparcTargetCategories';
 
+export const SPARC_INSTRUCTION_FORMAT_POLICY = String.raw`Instructional text uses Markdown with GFM tables, not raw HTML. Use \( ... \) for inline LaTeX math and \[ ... \] for displayed equations. Use KaTeX-supported notation; put math inside those delimiters, never in code fences. In JSON, escape each backslash as \\. In table formulas use \vert rather than a literal pipe. Option labels remain plain text, using readable Unicode math when needed.`;
+
 export type SparcMoveFamily =
   | 'autotutor-dialogue'
   | 'sparc-component'
@@ -219,7 +221,7 @@ export const SPARC_CATEGORIZED_MOVE_DEFINITIONS: readonly SparcMoveDefinition[] 
     version: 'v3', promptId: `${definition.promptId}.${responseFormat}`, promptVersion: definition.components.includes('richContent') ? 'v4' : 'v3',
     outputSchemaVersion: 'v3',
     // Category-aware learning-process focuses are composed at request construction.
-    promptPolicy: 'Generate only the selected composition and response format. Teach the selected KC using the shared KLI category instructions. Instructional text uses Markdown with GFM tables; option labels remain plain text. Do not wrap the complete response in a code fence or include raw HTML. Generate the selected instruction without repeating prior feedback.',
+    promptPolicy: `Generate only the selected composition and response format. Teach the selected KC using the shared KLI category instructions. ${SPARC_INSTRUCTION_FORMAT_POLICY} Do not wrap the complete response in a code fence. Generate the selected instruction without repeating prior feedback.`,
   })));
 
 export const SPARC_FEEDBACK_MOVE_DEFINITION: SparcMoveDefinition = autotutorDialogueMove({
