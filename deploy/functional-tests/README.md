@@ -37,6 +37,28 @@ Browser runs must still enter the saved credential through normal Chrome-tab log
 controls; do not inject the probe's token into the browser or substitute protocol
 calls for the prompt's UI tests.
 
+## Encrypted Chrome sign-in handoff
+
+Use PowerShell 7.2 or later under the Windows account that owns the saved student
+credential. The dedicated browser session generates a fresh RSA-3072 key pair,
+keeps its private key in memory, and writes its SPKI public PEM to
+`tmp/functional-credential-bridge-public.pem` under the checkout. Pass the SHA-256
+fingerprint calculated by that session over the exact PEM bytes:
+
+```powershell
+./deploy/functional-tests/export-student-credential-envelope.ps1 -PublicKeySha256 $browserFingerprint
+```
+
+The helper defaults to the `Documents/MoFaCTS-functional-tests/regular-staging/private`
+directory under the operator's Windows profile. Use `-PrivateRoot` for a different
+private evidence directory. The helper writes only the RSA-OAEP-SHA256 envelope
+to the ignored file `tmp/functional-credential-envelope.json`. It refuses to
+overwrite an existing envelope. Remove a stale envelope before starting a new
+handoff. The browser session checks the fixture identity, fingerprint, and
+three-minute expiry, enters the credential through the normal regular-staging
+sign-in form, then discards the decrypted payload, private key, and envelope.
+Keep both handoff files and all credential inputs out of commits and logs.
+
 ## Quota activation and verification
 
 The source implements `uploads.dailyLessonPackageLimits` in private settings,

@@ -132,6 +132,12 @@ The CI runner cleans transient test-generated `meteortesting:*` resolutions from
   its prior image/configuration and verify readiness, HTTPS, login, ordinary
   learner operation, changed-feature, image-identity and receipt checks there.
   A rebuild or source change returns the candidate to the staging2 gate.
+- After each successful staging deployment, retain only the running MoFaCTS app
+  image and one local rollback image: the immediately preceding release. Keep
+  older release digests, receipts and rollback configuration so those images can
+  be pulled from the registry if needed. Verify registry recovery and zero
+  container references before removing any older local image copy. Check free
+  disk space before pulling a candidate.
 - Promote the identical tested image digest to production only with explicit
   production-release authorization. Never rebuild a separate production image,
   patch the live server or substitute a newer unqualified commit.
