@@ -57,7 +57,8 @@ browser indexes, filter database candidates, rerank results, or independently re
 the selected result. Keep the approved component-type and question-response-format
 boundaries, compatible vectors, lesson authorization, and asset availability.
 For a new instruction the browser ranks matching candidates by cosine similarity, with a
-minimum of 0.95 (0.975 for feedback). The server checks the actual content and required
+minimum of 0.95. Feedback and evaluation never use library retrieval or publication.
+The server checks the actual content and required
 medium in score order. A removed, incomplete, or incompatible candidate gives the next
 qualifying candidate a chance. Generation starts after all qualifying candidates are
 exhausted. A service failure interrupts the turn. Saved turns restore their accepted content.
@@ -197,7 +198,7 @@ then-explanation generation sequence described in older sections below.
 The existing library stores an `instruction` entry as one matched unit: `text`
 is its explanation and optional `support` contains the companion text, heading,
 and media reference. Browser indexes distinguish instruction support types and
-use 0.95 for instruction and question reuse. Feedback uses 0.975; visual retrieval
+use 0.95 for instruction and question reuse. Feedback is generated fresh; visual retrieval
 remains one local maximum at 0.95. Browser search and server acceptance use the
 same category-specific threshold. Old separate entries are not combined into pairs,
 migrated, or deleted.
@@ -299,7 +300,7 @@ Each row is normalized once on cache insertion/update. Each lookup normalizes it
 query once and scores the compatible vectors. For instructions it orders qualifying
 entries by descending score and breaks ties by entry ID. The browser tries each
 entry at most once until the server accepts a usable result or the list is exhausted.
-Text component reuse uses 0.975 for feedback and 0.95 for other components, retaining
+Reusable text components use 0.95; feedback and evaluation are excluded, retaining
 the approved component-type/question-response-format categories. Images and videos across languages compete in a single
 visual index with one query and a shared **0.95** threshold. An absent authored
 content language is retained as descriptive metadata and does not exclude videos.
@@ -865,13 +866,21 @@ evidence does not verify the v2 extension. Current verification results are reco
 in the wiki specification.
 
 `sparcDynamicInstructionRules.ts` provides the new student and agent rule family.
+For every new learner answer, evaluation runs fresh and feedback is freshly generated
+from that answer and its saved assessment. Neither operation searches or publishes
+to the instructional library. Client lookup/publication, vector subscriptions, and
+server lookup/publication reject feedback and evaluation. Historical library entries
+remain available for inspection; no stored records are deleted or rewritten.
+Resuming the same answered trial restores its already accepted assessment and feedback
+from learner history without rescoring or regenerating them.
+
 The existing response-evaluation production runs once; a separate feedback production
 uses its assessment and saves a tutor node before selection or completion proceeds.
 The app publishes that saved node to the existing surface immediately, awaiting its
 render update before the production engine continues; feedback does not wait for the
 next problem's generation to finish.
 Feedback is bound to the intended target recorded on the answered question. Its
-lookup and generation request contains that target's authored content and assessment
+generation request contains that target's authored content and assessment
 evidence, the answered instructional move, and the current learner response. Other
 KCs, misconceptions, and their assessment evidence are excluded. The question's
 saved target remains authoritative after resume or a later selection; an unbound
@@ -1134,7 +1143,7 @@ For complete teaching figures, the first sufficiently novel instructional situat
 
 The situation embedding includes the selected target type and authored target texts, current target value when available, move assistance, and the planned illustration brief. The shared representation excludes account/session IDs, raw responses, and dialogue history. The existing primary embedding model, google/gemini-embedding-001, is used without switching to another model on failure. An embedding failure fails the selected move clearly.
 
-The initial image experiment used 0.90. Feedback now uses 0.975; other text and images use 0.95. `SPARC_LIBRARY_SIMILARITY` owns these experimental operating cutoffs, which are not correctness probabilities. The separate Meteor settings overrides were removed. The shared input contract and representation identity are in `learning-components/runtime/sparcInstructionalNeed.ts`. Match scores and source (generated versus semantic reuse) are retained in the private decision ledger. Reuse incurs an embedding request, but no image-generation request; resuming the same decision incurs neither.
+The initial image experiment used 0.90. Feedback and evaluation are now excluded from reuse; reusable text and images use 0.95. `SPARC_LIBRARY_SIMILARITY` owns these experimental operating cutoffs, which are not correctness probabilities. The separate Meteor settings overrides were removed. The shared input contract and representation identity are in `learning-components/runtime/sparcInstructionalNeed.ts`. Match scores and source (generated versus semantic reuse) are retained in the private decision ledger. Reuse incurs an embedding request, but no image-generation request; resuming the same decision incurs neither.
 
 The server-only sparc_figure_library collection stores originating situation embeddings and stable image IDs. sparc_figure_requests stores each account/TDF/session/production-event decision and temporary generation leases. DynamicAssets owns canonical image bytes and descriptions. No new TDF fields, learner controls, package changes, dependencies, or historical migration are required. SPARC runtime access requires lesson authorization; administrative controls remain admin-only and generic asset routes still deny these images. Existing private assets retain their ownership and original pairing.
 
@@ -1218,11 +1227,10 @@ validation, and matching live in `sparcMoveLibraryService.ts`,
 
 - Candidates share the requested primitive type and, for questions, response format.
   Instructional relevance is decided only by cosine similarity of embeddings, starting
-  at 0.95 (0.975 for feedback). There is no exact-context filter,
+  at 0.95. Feedback and evaluation are excluded. There is no exact-context filter,
   exact-text shortcut, or AI review of matches.
   Selected KC meaning and category, assistance, selected evidence, and actual case
-  form the shared embedding input. Feedback adds the preceding question and learner
-  answer; images add the illustration brief. Operational IDs and full prompt
+  form the shared embedding input; images add the illustration brief. Operational IDs and full prompt
   specifications are excluded.
 - The highest-scoring usable instruction is selected. Historical saved decisions remain readable.
 - Written rich support uses primitive retrieval before generation and cannot reuse a
@@ -1334,7 +1342,7 @@ Images and text now call the same `instructionalNeed` projection and
 `learning-components/runtime/sparcInstructionalNeed.ts`. The embedding describes
 only the selected authored target (its meaning and category), available
 selected-target evidence, assistance, and actual realized case. Feedback adds the
-answered question and learner answer; images add their illustration brief. Missing
+answered question and learner answer in historical records only; new feedback bypasses embeddings and the library. Images add their illustration brief. Missing
 historical evidence/category is not invented. Operational IDs, prompt/schema
 versions, full generation policies, unrelated targets, and whole transcripts are
 excluded from the embedded text. Generation and selection contracts are unchanged.
@@ -1394,13 +1402,13 @@ strong image/text tendency and coarse topic grouping remain. This is not evidenc
 that instructional-need vectors alone guarantee fine semantic browsing groups.
 The clustering algorithm was deliberately unchanged.
 
-### Similarity cutoff and verification boundary
+### Historical similarity cutoff and verification boundary
 
 The user specified embedding-only instructional matching on October 15, 2026, retaining
 primitive type and question response format. Testing started at 0.90 without a
 calibration gate. After inspecting errors, the user approved separate reuse and
 repetition cutoffs and required feedback to recognize correct answers. The October 24
-production trial prompted a feedback-only reuse cutoff of 0.975; other text and
+production trial prompted a feedback-only reuse cutoff of 0.975, superseded by the November 29 decision to generate feedback fresh and exclude evaluation from retrieval. Other text and
 images remain at 0.95. `SPARC_LIBRARY_SIMILARITY` owns the reuse cutoffs, and
 `sparcLibraryMinimumSimilarity` selects the same primitive threshold for browser
 search and server acceptance. The historical question-repetition cutoff was 0.88.

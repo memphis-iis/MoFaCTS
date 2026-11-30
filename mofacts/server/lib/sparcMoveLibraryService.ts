@@ -7,7 +7,7 @@ import { SPARC_ADMINISTRATIVE_REMOVAL_TEXT } from '../../../learning-components/
 import { createHash } from 'crypto';
 import type { SparcRetrievalSelection } from '../../common/lib/sparcRetrieval';
 import { parseSparcQuestionChoices } from '../../../learning-components/runtime/sparcQuestionChoiceContract';
-import { SPARC_MOVE_LIBRARY_VERSION, stableMoveJson, type SparcPrimitiveContent,
+import { SPARC_MOVE_LIBRARY_VERSION, stableMoveJson, assertSparcReusablePrimitiveKind, type SparcPrimitiveContent,
   type SparcPrimitiveTicket, type SparcPrimitiveContext, type SparcPrimitiveLookup, type SparcPrimitiveQuery, type SparcPrimitiveReference } from '../../../learning-components/runtime/sparcMoveLibraryContract';
 import { SPARC_INSTRUCTIONAL_NEED_VERSION, sparcLibraryMinimumSimilarity, sparcInstructionalNeedText } from '../../../learning-components/runtime/sparcInstructionalNeed';
 import { sparcContentUseKeys } from './sparcContentUse';
@@ -89,15 +89,16 @@ export function createMoveLibraryService(deps: { store: MoveStore; embeddingMode
     }
   };
   const validateQuery = (query: SparcPrimitiveQuery, embedding: number[]) => {
+      assertSparcReusablePrimitiveKind(query?.context?.kind);
       bounded(query?.tdfId, 'lesson identity', 200); bounded(query.sessionId, 'session identity', 200); bounded(query.eventId, 'event identity', 500);
       bounded(query.queryText, 'instructional context', 30000);
-      if (query.context?.version !== SPARC_MOVE_LIBRARY_VERSION || !['feedback', 'explanation', 'richContent', 'question', 'instruction'].includes(query.context.kind)
+      if (query.context?.version !== SPARC_MOVE_LIBRARY_VERSION
         || (query.context.orientationOwned !== undefined && query.context.orientationOwned !== true)
         || (query.context.supportKind !== undefined && (!['richContent', 'instruction'].includes(query.context.kind) || !['written', 'visual'].includes(query.context.supportKind)))
         || !Number.isFinite(query.context.assistance) || stableMoveJson(query.context).length > 60000
         || !Array.isArray(query.context.components) || query.context.components.length > 3 || !(query.context.kind === 'instruction' ? query.context.components.includes('explanation') : query.context.components.includes(query.context.kind))
         || new Set(query.context.components).size !== query.context.components.length
-        || query.context.components.some(kind => !['feedback', 'explanation', 'richContent', 'question'].includes(kind))
+        || query.context.components.some(kind => !['explanation', 'richContent', 'question'].includes(kind))
         || !Array.isArray(query.previousQuestions) || query.previousQuestions.length > 1000) throw new Error('Invalid primitive request');
       for (const question of query.previousQuestions) if (typeof question?.text !== 'string' || !question.text.trim()) throw new Error('Invalid previous question');
       for (const key of ['target', 'move', 'responseFormat', 'requirements', 'focus', 'dependencies', 'specification'] as const) bounded(query.context[key], 'context ' + key, 30000);

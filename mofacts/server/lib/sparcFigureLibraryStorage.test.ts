@@ -189,15 +189,15 @@ describe('SPARC figure library Mongo contracts', function() {
 
   it('initializes an old accepted primitive from its saved presentation before an exact-event read without a publication', async function() {
     const userId = 'test-library-user-old-read';
-    const query = instructionQuery('test-library-old-feedback-event');
-    query.context.kind = 'feedback';
-    query.context.components = ['feedback'];
+    const query = instructionQuery('test-library-old-explanation-event');
+    query.context.kind = 'explanation';
+    query.context.components = ['explanation'];
     delete query.context.supportKind;
-    const entryId = 'test-library-old-feedback';
-    const content = { text: 'The original feedback preserved in this synthetic conversation.' };
+    const entryId = 'test-library-old-explanation';
+    const content = { text: 'The original explanation preserved in this synthetic conversation.' };
     const requestId = moveDigest([userId, query.tdfId, query.sessionId, query.eventId, query.context.kind]);
     // Raw inserts reproduce records written before content-use metadata existed.
-    await SparcMoveLibrary.rawCollection().insertOne({ _id: entryId, kind: 'feedback',
+    await SparcMoveLibrary.rawCollection().insertOne({ _id: entryId, kind: 'explanation',
       version: SPARC_MOVE_LIBRARY_VERSION, context: query.context, content,
       embeddingModel: 'test-library-embedding', embeddingVersion: SPARC_INSTRUCTIONAL_NEED_VERSION,
       embedding: [1, 0], requirements: query.context.requirements, move: query.context.move,
@@ -208,11 +208,11 @@ describe('SPARC figure library Mongo contracts', function() {
     const pageKey = 'test-library-page';
     const record = createSparcStateTransitionHistoryRecord({
       core: { userId, TDFId: query.tdfId, sessionID: query.sessionId, levelUnit: 0 },
-      transition: { transitionId: `${query.eventId}:feedback`,
+      transition: { transitionId: `${query.eventId}:explanation`,
         event: { eventId: query.eventId, type: 'response-submitted', time: 1710000000000,
           source: { pageKey, nodeId: 'learner-response' }, payload: { input: 'Synthetic learner response.' } },
         writes: [{ target: { pageKey, nodeId: 'root' }, key: SPARC_PROGRESSIVE_NODE_OPERATION_STATE_KEY, value: {
-          type: 'append-node', boxId: 'dialogue-flow', node: { id: `${query.eventId}:feedback`, speaker: 'tutor',
+          type: 'append-node', boxId: 'dialogue-flow', node: { id: `${query.eventId}:explanation`, speaker: 'tutor',
             nodeType: 'atomic', atomType: 'dialogue-utterance', turnEventId: query.eventId, value: content.text,
             primitiveReference: { entryId, version: SPARC_MOVE_LIBRARY_VERSION, source: 'retrieved', similarity: 1 } },
         } }],

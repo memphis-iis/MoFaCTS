@@ -1,5 +1,5 @@
 import type { SparcPrimitiveContext } from '../../../learning-components/runtime/sparcMoveLibraryContract';
-import { stableMoveJson } from '../../../learning-components/runtime/sparcMoveLibraryContract';
+import { stableMoveJson, assertSparcReusablePrimitiveKind } from '../../../learning-components/runtime/sparcMoveLibraryContract';
 import { collectionMongoName } from '../collectionOwnership';
 
 /** DDP-only browser cache, not a second persisted instructional library. */
@@ -20,13 +20,13 @@ export function parseSparcRetrievalCategory(value: unknown): SparcRetrievalCateg
     }
     return { kind: 'visual', language: '' };
   }
-  if (!['feedback', 'explanation', 'richContent', 'question', 'instruction'].includes(String(record.kind))
-    || Object.keys(record).some(key => !['kind', 'readingLevel', 'responseFormat', 'supportKind', 'orientationOwned'].includes(key))
+  if (Object.keys(record).some(key => !['kind', 'readingLevel', 'responseFormat', 'supportKind', 'orientationOwned'].includes(key))
     || (record.orientationOwned !== undefined && record.orientationOwned !== true)
     || typeof record.responseFormat !== 'string' || record.responseFormat.length > 100
     || (record.supportKind !== undefined && record.supportKind !== 'written' && record.supportKind !== 'visual')) {
     throw new Error('Invalid retrieval category');
   }
+  assertSparcReusablePrimitiveKind(record.kind);
   // Only type and question format partition indexes.
   // Descriptive labels remain embedding context rather than eligibility filters.
   return { kind: record.kind as SparcPrimitiveContext['kind'],

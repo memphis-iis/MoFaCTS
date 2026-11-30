@@ -13,12 +13,11 @@ const request = { targetType: 'learningTarget', targetId: 'kc-one', contentTexts
   ] }, dialogueHistory: [{ role: 'tutor', component: 'question', text: 'What prevents gene flow?' }], learnerText: 'Isolation.' } as unknown as SparcUtteranceRequest;
 
 describe('Shared instructional need representation', () => {
-  it('uses 0.975 for feedback and keeps other components at 0.95', () => {
+  it('rejects feedback search and keeps reusable components at 0.95', () => {
     assert.equal(SPARC_LIBRARY_SIMILARITY.minimumSimilarity, 0.95);
-    assert.equal(sparcLibraryMinimumSimilarity('feedback'), 0.975);
+    assert.throws(() => sparcLibraryMinimumSimilarity('feedback'), /must run fresh/);
     const index = new SparcEmbeddingIndex();
     index.set('candidate', [0.96, 0.28]);
-    assert.equal(index.maximum([1, 0], sparcLibraryMinimumSimilarity('feedback')), null);
     for (const kind of ['instruction', 'question', 'explanation', 'richContent'] as const) {
       assert.equal(sparcLibraryMinimumSimilarity(kind), 0.95);
       assert.equal(index.maximum([1, 0], sparcLibraryMinimumSimilarity(kind))?.entryId, 'candidate');

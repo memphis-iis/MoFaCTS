@@ -19,7 +19,6 @@ export type SparcUtteranceRequest = {
   readonly orientationOwned?: boolean;
   /** Canonical lesson-session identity; distinct from provider prefix-cache correlation. */
   readonly historySessionId?: string;
-  readonly onFeedback?: (text: string, reference: SparcPrimitiveReference) => Promise<void>;
   readonly instructionCheckpoint?: SparcInstructionCheckpoint;
   readonly onInstructionCheckpoint?: (checkpoint: SparcInstructionCheckpoint) => Promise<void>;
   readonly realizedInstruction?: Readonly<Partial<SparcInstructionComponents>>;

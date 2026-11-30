@@ -374,19 +374,10 @@ export async function commitSparcInstructionalCycle(params: SparcAutoTutorRuleTu
       let transition = acceptedFeedback;
       if (!transition) {
         const request = { ...createSparcFeedbackRequest(current, event, ruleId), ...(orientationOwned ? { orientationOwned: true } : {}), historySessionId: params.core.sessionID };
-        let feedbackSaved = false;
-        const output = await params.generateTutorUtterance({ ...request, onFeedback: async (text, reference) => {
-          const saved = createSparcInstructionTransition({ document: params.document, event, learnerText: request.learnerText!, request, generated: text, includeLearner: false });
-          for (const write of saved.writes) {
-            const operation = write.value as { node?: Record<string, unknown> };
-            if (operation.node) operation.node.primitiveReference = reference;
-          }
-          transition = { ...saved, transitionId: `${event.eventId}:feedback` };
-          await save(transition); feedbackSaved = true;
-        } });
+        const output = await params.generateTutorUtterance(request);
         const realized = createSparcInstructionTransition({ document: params.document, event, learnerText: request.learnerText!, request, generated: output, includeLearner: false });
-        if (!feedbackSaved) { transition = { ...realized, transitionId: `${event.eventId}:feedback` };
-          await save(transition); }
+        transition = { ...realized, transitionId: `${event.eventId}:feedback` };
+        await save(transition);
       }
       if (!transition) throw new Error('Feedback checkpoint was not saved');
       return transition;

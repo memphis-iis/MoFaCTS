@@ -3,8 +3,14 @@ import { sparcRetrievalSelector } from './sparcRetrievalSelector';
 import { sparcRetrievalCategoryKey, type SparcRetrievalCategory } from '../../common/lib/sparcRetrieval';
 
 describe('Embedding-only descriptive matching', () => {
+  it('rejects feedback and evaluation vector subscriptions', () => {
+    assert.throws(() => sparcRetrievalSelector({}), /Invalid retrieval category/);
+    for (const kind of ['feedback', 'evaluation']) {
+      assert.throws(() => sparcRetrievalSelector({ kind, responseFormat: 'text' }), /must run fresh/);
+    }
+  });
   it('shares candidate pools and indexes across descriptive labels', () => {
-    for (const kind of ['feedback', 'instruction', 'question'] as const) {
+    for (const kind of ['explanation', 'instruction', 'question'] as const) {
       const reference: SparcRetrievalCategory = { kind, responseFormat: 'text' };
       for (const readingLevel of ['unbiased', 'college-freshman', 'junior-high-freshman'] as const) {
         for (const supportKind of [undefined, 'written', 'visual'] as const) {
@@ -16,7 +22,7 @@ describe('Embedding-only descriptive matching', () => {
     }
   });
   it('shares the same text pool across orientation modes', () => {
-    for (const kind of ['feedback', 'instruction', 'question'] as const) {
+    for (const kind of ['explanation', 'instruction', 'question'] as const) {
       const reference: SparcRetrievalCategory = { kind, responseFormat: 'text' };
       const owned: SparcRetrievalCategory = { ...reference, orientationOwned: true };
       assert.equal(sparcRetrievalSelector(reference)['context.orientationOwned'], undefined);
@@ -39,6 +45,6 @@ describe('Embedding-only descriptive matching', () => {
   });
   it('preserves the approved component type and question format boundaries', () => {
     assert.notDeepEqual(sparcRetrievalSelector({ kind: 'question', responseFormat: 'text' }), sparcRetrievalSelector({ kind: 'question', responseFormat: 'multiple-choice' }));
-    assert.notEqual(sparcRetrievalCategoryKey({ kind: 'instruction', responseFormat: 'text' }), sparcRetrievalCategoryKey({ kind: 'feedback', responseFormat: 'text' }));
+    assert.notEqual(sparcRetrievalCategoryKey({ kind: 'instruction', responseFormat: 'text' }), sparcRetrievalCategoryKey({ kind: 'question', responseFormat: 'text' }));
   });
 });

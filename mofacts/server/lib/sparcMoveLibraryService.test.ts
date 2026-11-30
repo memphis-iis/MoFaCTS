@@ -37,7 +37,7 @@ describe('Client-selected instructional persistence', () => {
         assert.equal(f.requests.size, 3, 'Blocked content must not become an accepted request');
     });
     it('shares orientation-owned text and restores accepted old requests exactly', async () => {
-        for (const kind of ['explanation', 'question', 'feedback'] as const) {
+        for (const kind of ['explanation', 'question'] as const) {
             const f = fixture();
             const original = query('old-event', kind);
             const old = await f.service.publish('author', { query: original, embedding: [1, 0] }, { text: 'An old introduction with the original teaching content.' });
@@ -53,16 +53,18 @@ describe('Client-selected instructional persistence', () => {
             assert.deepEqual((await f.service.publish('author', { query: original, embedding: [1, 0] }, { text: 'A replacement must not be saved.' })), old);
         }
     });
-    it('accepts feedback at 0.975 and rejects lower scores before reading content', async () => {
+    it('rejects feedback and evaluation lookup and publication even at perfect similarity', async () => {
         const f = fixture();
-        const saved = await f.service.publish('a', { query: query('feedback-seed', 'feedback'), embedding: [1, 0] }, { text: 'Feedback for this answer.' });
-        const hit = await f.service.lookup('b', query('feedback-boundary', 'feedback'), { entryId: saved.reference.entryId, similarity: 0.975 }, [1, 0]);
-        assert.equal(hit.status, 'hit');
-        const reads = f.reads.length;
-        for (const similarity of [0.95, 0.974999]) {
-            await assert.rejects(f.service.lookup('c', query('feedback-below-' + similarity, 'feedback'), { entryId: saved.reference.entryId, similarity }, [1, 0]), /Invalid local retrieval selection/);
+        for (const kind of ['feedback', 'evaluation']) {
+            const forbidden = query('answer-specific', kind as SparcPrimitiveQuery['context']['kind']);
+            for (const selection of [null, { entryId: 'previous-feedback', similarity: 1 }]) {
+                await assert.rejects(f.service.lookup('learner', forbidden, selection, [1, 0]), /must run fresh/);
+            }
+            await assert.rejects(f.service.publish('learner', { query: forbidden, embedding: [1, 0] }, { text: 'Correct.' }), /must run fresh/);
         }
-        assert.equal(f.reads.length, reads);
+        assert.equal(f.reads.length, 0);
+        assert.equal(f.requests.size, 0);
+        assert.equal(f.entries.size, 0);
     });
     it('accepts a local maximum at 0.95 and rejects a score below it before reading content', async () => {
         const f = fixture();
@@ -114,8 +116,8 @@ describe('Client-selected instructional persistence', () => {
         assert.notEqual(saved[0]!.reference.entryId, saved[1]!.reference.entryId);
         assert.equal(f.entries.size, 2);
     });
-    it('retrieves repeated explanation, question and feedback for the same learner across lessons while preserving same-event resume', async () => {
-        for (const kind of ['explanation', 'question', 'feedback'] as const) {
+    it('retrieves repeated explanation and question for the same learner across lessons while preserving same-event resume', async () => {
+        for (const kind of ['explanation', 'question'] as const) {
             const f = fixture(), q = query('first', kind);
             const saved = await f.service.publish('learner', { query: q, embedding: [1, 0] }, { text: `The accepted ${kind}.` });
             const next = query('next', kind); next.tdfId = 'another-lesson'; next.sessionId = 'another-attempt';

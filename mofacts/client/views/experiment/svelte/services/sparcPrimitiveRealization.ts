@@ -3,6 +3,7 @@ import { primitiveContext, instructionalNeed, previousSparcQuestions, type Sparc
 import type { SparcDialogueAdapterRuntime } from '../../../../../../learning-components/units/sparcsession/sparcDialogueOpenRouterAdapter';
 import { sparcInstructionalNeedText } from '../../../../../../learning-components/runtime/sparcInstructionalNeed';
 import { clientConsole } from '../../../../lib/clientLogger';
+import { assertSparcReusablePrimitiveKind } from '../../../../../../learning-components/runtime/sparcMoveLibraryContract';
 
 /** Retrieval and generation share their context; the accepted content is journaled before exposure. */
 export async function realizeSparcPrimitive(
@@ -12,6 +13,7 @@ export async function realizeSparcPrimitive(
   const callStartedAt = new Date(callStartedAtMs).toISOString();
   const callStartedAtMonotonic = performance.now();
   const { request, kind } = params;
+  assertSparcReusablePrimitiveKind(kind);
   const context = primitiveContext(request, kind, params.dependencies, params.readingLevel);
   const previousQuestions = previousSparcQuestions(request);
   const eventId = String(request.selectedAction.snapshotId ?? '');
@@ -19,7 +21,7 @@ export async function realizeSparcPrimitive(
   let source: SparcPrimitiveReference['source'] | null = null;
   let status: 'returned' | 'failed' = 'failed';
   const query: SparcPrimitiveQuery = { tdfId: params.tdfId, sessionId: params.sessionId, eventId, context, previousQuestions,
-    queryText: sparcInstructionalNeedText(instructionalNeed(request, params.dependencies, { feedback: kind === 'feedback' })) };
+    queryText: sparcInstructionalNeedText(instructionalNeed(request, params.dependencies)) };
   try {
     const result = await params.library.lookup(query);
     let content: SparcPrimitiveContent;

@@ -56,6 +56,36 @@ function scoreContext(): Parameters<SparcTrialDisplayDialogueTurnScorer>[0] {
 }
 
 describe('SPARC dialogue domain adapter with explicit runtime dependencies', () => {
+  it('generates feedback and evaluates each new answer without using the configured library', async () => {
+    const forbidden = async () => { throw new Error('Answer-specific output entered the library'); };
+    const feedbackInputs: string[] = [];
+    let evaluations = 0;
+    const adapter = createSparcDialogueOpenRouterAdapter({ tdfId: 'lesson', sessionId: 'provider',
+      moveLibrary: { lookup: forbidden, publish: forbidden } }, injectedRuntime({
+      realizePrimitive: forbidden,
+      async callGeneratedJson(request) {
+        feedbackInputs.push(JSON.stringify(request.messages));
+        return { parsedContent: { tutorMessage: `Fresh feedback ${feedbackInputs.length}` } };
+      },
+      async loadNormalizedAssessmentVectors(texts) { return texts.map(() => [1, 0]); },
+      async callResolvedJson() {
+        evaluations++;
+        return { parsedContent: { learningTargetEvaluations: [], diagnosticMisconceptionEvaluations: [], learnerContribution: { type: 'other' } } };
+      },
+    }));
+    const definition = requireActiveSparcMoveDefinition('instruction.feedback');
+    for (const [index, answer] of ['[-5, 5]', '[-11, -1]'].entries()) {
+      await adapter.scoreLearnerResponse({ ...scoreContext(), learnerText: answer });
+      const result = await adapter.generateTutorUtterance({ ...instructionRequest(), targetType: 'feedback',
+        action: definition.moveId, moveDefinition: definition, learnerText: answer,
+        plannerState: { answerOutcome: index ? 'correct' : 'incorrect' } });
+      assert.equal(result, `Fresh feedback ${index + 1}`);
+      assert.ok(feedbackInputs[index]!.includes(answer));
+      assert.ok(feedbackInputs[index]!.includes(index ? 'correct' : 'incorrect'));
+    }
+    assert.equal(evaluations, 2);
+    assert.equal(feedbackInputs.length, 2);
+  });
   it('carries personas into visual briefs, visual embedding needs, and feedback', async () => {
     const personas = parseSparcPersonas({ student: { personalInterests: ['Soccer'] }, teacher: { teachingStyle: ['Explain relationships'] } });
     const schemas: string[] = [];

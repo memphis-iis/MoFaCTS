@@ -6,6 +6,7 @@ import type { SparcContentRemovalCheckWarning } from '../../../../../common/reco
 import type { SparcMoveLibraryClient } from '../../../../../../learning-components/units/sparcsession/sparcMoveLibrary';
 import { embedSparcTexts } from './sparcLocalEmbeddings';
 import { sparcLibraryMinimumSimilarity } from '../../../../../../learning-components/runtime/sparcInstructionalNeed';
+import { assertSparcReusablePrimitiveKind } from '../../../../../../learning-components/runtime/sparcMoveLibraryContract';
 
 export async function readSparcAdministrativeRemovals(ids: string[], tdfId: string | null): Promise<string[]> {
   try {
@@ -33,6 +34,7 @@ export function createSparcMoveLibraryClient(
 ): SparcMoveLibraryClient {
   return {
     async lookup(query) {
+      assertSparcReusablePrimitiveKind(query.context.kind);
       const { kind, responseFormat, supportKind } = query.context;
       if (kind !== 'instruction' && supportKind === 'visual') return Meteor.callAsync('lookupSparcPrimitive', query, null, []);
       const [embedding] = await embedSparcTexts(query.tdfId, [query.queryText]);
@@ -48,6 +50,7 @@ export function createSparcMoveLibraryClient(
       return Meteor.callAsync('lookupSparcPrimitive', query, null, embedding);
     },
     async publish({ query }, content) {
+      assertSparcReusablePrimitiveKind(query.context.kind);
       const embedding = query.context.kind !== 'instruction' && query.context.supportKind === 'visual'
         ? [] : (await embedSparcTexts(query.tdfId, [query.queryText]))[0]!;
       return Meteor.callAsync('publishSparcPrimitive', { query, embedding }, content);

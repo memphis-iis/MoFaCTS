@@ -519,7 +519,7 @@ function buildSparcUtteranceSystemPrompt(request: SparcUtteranceRequest): string
     'Use only the authored lesson content and dialogue context supplied in the user message.',
     'Follow the selected runtime move policy.',
     'Lesson context role: Use the lesson context as background. The actual preceding tutor question determines what the current learner response answers.',
-    ...(request.targetType === 'feedback' ? ['Respond to the prior answer using its existing assessment and the actual preceding tutor problem. Do not choose a new instructional target or ask another question.', 'Write reusable instructional feedback about the expressed reasoning. Do not include learner names, account identifiers, personal details, or verbatim learner responses.'] : ['Active-target isolation: For every move except summary, choose the next question to elicit the currently selected expectation or address the selected misconception. Both the explanation and the question must serve that app-selected target in Relevant authored target content. Answering the question must give the learner an opportunity to demonstrate that target. The opening scenario, dialogue history, and acknowledgement context do not authorize introducing, explaining, comparing, or asking about another expectation or misconception. Do not preview or address a requirement outside the selected target. Finish the selected target before any transition to another target.']),
+    ...(request.targetType === 'feedback' ? ['Respond to the prior answer using its existing assessment and the actual preceding tutor problem. Do not choose a new instructional target or ask another question.', 'Write feedback for this specific answer and its existing assessment. Do not include learner names, account identifiers, personal details, or verbatim learner responses.'] : ['Active-target isolation: For every move except summary, choose the next question to elicit the currently selected expectation or address the selected misconception. Both the explanation and the question must serve that app-selected target in Relevant authored target content. Answering the question must give the learner an opportunity to demonstrate that target. The opening scenario, dialogue history, and acknowledgement context do not authorize introducing, explaining, comparing, or asking about another expectation or misconception. Do not preview or address a requirement outside the selected target. Finish the selected target before any transition to another target.']),
     request.orientationOwned
       ? 'Orientation ownership: A separate saved transition owns topic introductions, progress counts, milestone announcements, and bridges. Feedback evaluates the preceding answer only; all other components begin their substantive selected teaching task without repeating acknowledgement, orientation, or achievement claims.'
       : 'Acknowledgement boundary for every move: Usually begin with one brief, natural response to the substance of the learner\'s latest contribution or the progress it demonstrates. If there was no progress, use a neutral acknowledgement without agreeing with an incorrect claim. Speak directly to the learner rather than narrating the receipt or processing of their message. Do not say that you heard, received, noted, recorded, recognized, or processed the learner\'s answer or question. Do not use a fixed acknowledgement template, and avoid repeating the same opening pattern across nearby turns. Omit the acknowledgement when including one would sound artificial.',
@@ -1065,14 +1065,8 @@ export function createSparcDialogueOpenRouterAdapter(
       }
       return parseUtteranceEnvelope(result.parsedContent);
       };
-      if (request.targetType === 'feedback' && options.moveLibrary) {
-        if (!options.tdfId || !request.historySessionId || !request.onFeedback) throw new Error('Shared feedback requires durable context');
-        const content = await runtime.realizePrimitive({ request, kind: 'feedback', readingLevel, dependencies: null,
-          tdfId: options.tdfId, sessionId: request.historySessionId, library: options.moveLibrary,
-          generate: async () => { const text = await generate(); if (typeof text !== 'string') throw new Error('Feedback must be text'); return { text }; },
-          persist: (content, reference) => request.onFeedback!(content.text, reference) });
-        return content.text;
-      }
+      // Answer-specific feedback is generated directly and journaled by the cycle owner.
+      // It never looks up or publishes reusable instructional content.
       return generate();
     },
   };

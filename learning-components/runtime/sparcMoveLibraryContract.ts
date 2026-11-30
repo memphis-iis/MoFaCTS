@@ -6,6 +6,13 @@ import type { SparcPersonas } from './sparcPersonas';
 
 export const SPARC_MOVE_LIBRARY_VERSION = 'sparc-moves-v1';
 export type SparcPrimitiveKind = 'feedback' | 'richContent' | 'explanation' | 'question' | 'instruction';
+// Feedback remains a stored historical kind, but new answer-specific output never enters the library.
+export const SPARC_REUSABLE_PRIMITIVE_KINDS = ['richContent', 'explanation', 'question', 'instruction'] as const;
+export function assertSparcReusablePrimitiveKind(kind: unknown): asserts kind is typeof SPARC_REUSABLE_PRIMITIVE_KINDS[number] {
+  if (!(SPARC_REUSABLE_PRIMITIVE_KINDS as readonly unknown[]).includes(kind)) {
+    throw new Error('Only reusable instruction may enter the library; feedback and evaluation must run fresh');
+  }
+}
 export type SparcPrimitiveContent = {
   text: string; video?: SparcVideoSegment; figure?: SparcPromptFigure; choices?: readonly SparcQuestionChoice[]; supportHeading?: string;
   administrativeRemoval?: true;

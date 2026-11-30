@@ -47,6 +47,19 @@ describe('Content-removal lookup diagnostics', () => {
 
 
 describe('Instruction publication embedding ownership', () => {
+  it('blocks feedback and evaluation before embedding, subscription, or transport', async () => {
+    const originalCall = Meteor.callAsync;
+    const forbidden = async () => { throw new Error('Unexpected external operation'); };
+    Meteor.callAsync = forbidden as typeof Meteor.callAsync;
+    try {
+      const client = createSparcMoveLibraryClient(forbidden);
+      for (const kind of ['feedback', 'evaluation']) {
+        const query = { context: { kind } } as SparcPrimitiveQuery;
+        await assert.rejects(client.lookup(query), /must run fresh/);
+        await assert.rejects(client.publish({ query }, { text: 'Correct.' }), /must run fresh/);
+      }
+    } finally { Meteor.callAsync = originalCall; }
+  });
   it('shares one browser retrieval category across orientation modes', async () => {
     const originalCall = Meteor.callAsync, originalUser = Meteor.userId;
     Meteor.userId = () => 'orientation-category-user';
