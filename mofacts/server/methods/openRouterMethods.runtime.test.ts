@@ -4,7 +4,7 @@ import { OPENROUTER_CALL_VERIFICATIONS } from '../../common/securityAudit/verifi
 import { registeredMeteorMethodSurfaces } from '../securitySurfaces/registerMeteorMethods';
 
 // Full Meteor startup owns actual handler registration and caller-boundary checks.
-describe('OpenRouter live method registration', function() {
+describe('openRouterMethods Admin Tests configuration', function() {
   it('registers creator and lesson OpenRouter calls with an authenticated caller boundary', async function() {
     const observed = registeredMeteorMethodSurfaces();
     if (observed.state !== 'observed') throw Error(observed.reason);
