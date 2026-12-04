@@ -67,6 +67,34 @@ maps, and removes its own containers. It never pulls an image. Preserve native
 JSON timestamp strings when carrying evidence; deserialize and serialize with
 the Node evidence owners rather than converting timestamps through PowerShell.
 
+### MongoDB image contract
+
+A database image replacement must retain the exact supported MongoDB release
+line, official server binaries and entrypoint, `mongosh`, all database tools,
+the `mongodb` UID/GID, `/data/db` and `/data/configdb`, keyfile ownership and
+permissions, authentication, existing scoped roles and replica-set identity.
+Declare the entrypoint's complete OS dependencies, including its architecture
+probe and process inspection tools. A successful `mongod --version` check is
+not a startup or upgrade test. Do not edit the upstream entrypoint merely to
+bypass a missing dependency.
+
+Before freezing the candidate, test both clean initialization and an upgrade
+from the exact production version using isolated synthetic records. Verify
+existing records and indexes, anonymous denial, least privilege, Change
+Streams, restart persistence, restoration of an old-version backup, and a
+new-image backup/restore roundtrip. Include UTF-8 text and MongoDB collation
+when changing the OS library set. Preserve production histories, roles and
+the database feature-compatibility setting; changing a major version is a
+separate migration decision.
+
+Reconcile findings against the replacement's actual package inventory and
+vendor advisories. A zero scanner result does not establish that an omitted
+runtime dependency or a different advisory feed is safe. Confirm scanner
+support, complete package coverage and the database vendor's security patch
+level. Record the database vendor's platform-support boundary separately from
+the base-image supplier's package maintenance and the project's own tests.
+The root guide's approval requirement applies when introducing a new base.
+
 ## Deploy and verify
 
 1. Retain each target's previous image references, private configuration and
@@ -95,7 +123,12 @@ array with one entry per Compose `project/service`, containing `service`,
 `image` as the registry digest reference, `publishedImage` from the existing
 `observePublishedImage.mjs` owner, and `scanFile` as a filename in the private
 evidence directory. Scan the resolved Linux platform reference using Trivy
-with `UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL` and no vulnerability exclusions.
+with `--image-src remote`, `UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL` and no
+vulnerability exclusions. The registry scan must report the configuration
+digest that the published platform manifest references. Docker Desktop's
+containerd-backed scans can report a platform manifest in `Metadata.ImageID`;
+retain those as local diagnostic scans rather than weakening the registry
+configuration-identity gate or rewriting scanner metadata.
 
 The production runbook consumes `release-services.staging2.json`,
 `release-services.staging.json` and `release-services.production.json` in the

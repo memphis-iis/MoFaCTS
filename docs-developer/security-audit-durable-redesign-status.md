@@ -7,7 +7,9 @@ qualified immutable application image on staging2 and regular staging. Its
 production readiness, saved SPARC math, learner response, save/resume, media,
 history export and protected receipt checks passed on December 4. The
 application release is complete; whole-system security remediation remains
-open for the separately deployed database, cache and host packages.
+open for the separately deployed database. Redis and the host collector were
+subsequently replaced as recorded below; a fresh authenticated browser check
+after that service replacement is still pending.
 
 The November 30 production cutover used the previous `567bde11` staging
 handoff. Its original report and archive remain intact. See the
@@ -38,10 +40,13 @@ seven low) without vendor fixes. It is not qualified or deployed. The Redis
 and persistence. Its immutable digest is
 `sha256:4c4a68661f6d715fdea91fbfe5c0f9db10fdb408689bb8097dd259bdcfae9685`.
 Deployment source `44bc3481` pins it in canonical Compose. Staging2 and regular
-staging now run that image, with their previous image/configuration and Redis
-data archives retained. The app and MongoDB containers were unchanged;
-staging2 authenticated readiness passed all 11 checks. Production Redis
-replacement remains pending refreshed security qualification.
+staging and production now run that image, with their previous
+image/configuration and Redis data archives retained. The app and MongoDB
+containers were unchanged. Staging2 authenticated readiness passed all 11
+checks, and ordinary-student HTTPS login passed on regular staging.
+Production Redis replacement completed at 19:47 UTC. Its authenticated ping
+passed, anonymous access was denied, and health passed. The rollback unit is
+`/etc/mofacts/redis-rollback-20261204T194718Z-44bc3481` on production.
 
 The refreshed audit found that Docker can omit an unused `ExposedPorts` map.
 The host collector's direct field access then failed before helper-container
@@ -50,6 +55,50 @@ optional maps as null for the existing strict classifier. Two real Docker
 regressions and all ten focused collector/policy tests passed. One earlier
 collector fixture invocation timed out under concurrent checks; the unchanged
 retry passed. Full lint passed with zero errors and 19 existing warnings.
+
+Collector source `0489a7e9` passed all four standard operator Security checks.
+The first full-source run hit the host fixture's 90-second timeout; the same
+revision passed on retry after the image builds finished. Both outcomes are
+retained. No additional Meteor invocation was made. The complete 13-file
+public collector cohort was installed on staging2, then production, with
+hash/mode verification and each previous cohort retained privately on its host.
+
+Fresh report `staging2-74af72b2-20261204194548931` passed all 70 controls. Signed
+ingestion returned HTTP 201, independent administrator readback matched its
+bytes, and the production-candidate verifier accepted the exact unchanged
+application image and scan. Failed earlier assemblies remain intact; a new
+assembly records the original observation timestamps and collector provenance.
+The production host measurement at 19:49:07 UTC passed all 11 host controls,
+confirmed the application receipt still `MATCH`, and observed exactly the
+application, MongoDB, its completed initializer and the new Redis image.
+Both production MCP services remain absent. No pending Ubuntu security-origin
+package update was reported by the retained host package observations.
+
+The frozen MongoDB image built from `b98b253a` also passed an exact synthetic
+8.0.23-to-8.0.38 upgrade: existing records and indexes, replica-set identity,
+Change Streams and restoration of the pre-upgrade backup all passed. The
+official UBI9 slim alternative still reported 29 medium/low findings and
+lacked the required backup tools. The frozen maintained candidate still has
+37 medium/low vendor-unfixed findings; it is neither published nor deployed.
+The operator rejected leaving those findings unresolved. Alternative bases
+and individual advisory applicability remain under investigation; there is
+no risk waiver. Production continues to run 8.0.23, whose findings remain open.
+
+A subsequent local Wolfi-base evaluation retained the official MongoDB 8.0.38
+binaries and entrypoint, the corrected Go utilities and js-yaml. The initial
+startup failed because the official entrypoint requires `dpkg`; the complete
+candidate declares `dpkg` and `procps` alongside its other runtime dependencies.
+Its 20:05 UTC scan covered 11 OS/language targets and reported zero findings.
+Clean initialization, authentication/least privilege, exact 8.0.23 upgrade,
+existing data/indexes, Change Streams, restart persistence, old-backup restore,
+new-image backup/restore, UTF-8 and ICU collation passed on synthetic data.
+The official Wolfi feed identifies the relevant glibc fixes through 2.44-r30;
+the evaluated image contains 2.44-r31. jq 1.8.2 contains its upstream fix.
+The affected CP949 conversion module is absent. Full raw scans and failed
+attempts remain retained. This is local evaluation only, not publication or
+deployment. Approval for the new Docker base is pending because MongoDB's
+own supported-platform list does not name Wolfi. No remaining finding was
+waived and production MongoDB has not changed.
 
 The new complete-service inventory verifier passed its focused regressions.
 On the existing Linux toolchain, both source-security suites passed 698 tests
