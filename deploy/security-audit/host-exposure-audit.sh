@@ -148,7 +148,7 @@ if [[ "$MOFACTS_SIDECAR_EXPECTED_STATE" == absent ]] \
       else error("invalid-inventory") end' 2>/dev/null)"; then
       container_ids="$(jq -r '.[]' <<<"$container_id_json")"
       inventory_encoded=''
-      inspect_format='{"id":{{json .Id}},"service":{{json (index .Config.Labels "com.docker.compose.service")}},"imageTitle":{{json (index .Config.Labels "org.opencontainers.image.title")}},"exposedPorts":{{json .Config.ExposedPorts}},"bindings":{{json .HostConfig.PortBindings}},"networkPorts":{{json .NetworkSettings.Ports}}}'
+      inspect_format='{"id":{{json .Id}},"service":{{json (index .Config.Labels "com.docker.compose.service")}},"imageTitle":{{json (index .Config.Labels "org.opencontainers.image.title")}},"exposedPorts":{{json (index .Config "ExposedPorts")}},"bindings":{{json (index .HostConfig "PortBindings")}},"networkPorts":{{json (index .NetworkSettings "Ports")}}}'
       inventory_exit=0
       if [[ -n "$container_ids" ]]; then
         mapfile -t inventory_ids <<<"$container_ids"

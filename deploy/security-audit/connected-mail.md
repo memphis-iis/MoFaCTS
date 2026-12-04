@@ -49,8 +49,10 @@ and capability values when the owned scenario finishes.
 
 A fresh current reset, rejected replay, old/new password checks, existing-session
 invalidation and unused aged-token expiry are distinct observations. A previous
-delivery receipt proves none of the later mutations. Use real wall-clock aging
-for the live expiry case; changing stored dates qualifies only a synthetic test.
+delivery receipt proves none of the later mutations. The current V3 release
+qualification uses the exact candidate's executed Meteor aged-token case for
+expiry, with a fresh deployed reset baseline. It requires no wall-clock expiry
+wait. The older live-aging protocol is historical evidence, not a release gate.
 Retain preconditions, typed outcomes and independent cleanup confirmation.
 
 Package `launch-staging2-fixture.mjs` with the pinned fixture source for

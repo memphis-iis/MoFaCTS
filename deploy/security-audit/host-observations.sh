@@ -154,7 +154,9 @@ if command -v docker >/dev/null 2>&1; then
       mapfile -t inventory_ids < <(jq -r '.[]' <<<"$ids")
       inventory='[]'; inventory_ok=true
       if [[ ${#inventory_ids[@]} -gt 0 ]]; then
-        format='{"id":{{json .Id}},"service":{{json (index .Config.Labels "com.docker.compose.service")}},"imageTitle":{{json (index .Config.Labels "org.opencontainers.image.title")}},"exposedPorts":{{json .Config.ExposedPorts}},"bindings":{{json .HostConfig.PortBindings}},"networkPorts":{{json .NetworkSettings.Ports}}}'
+        # Docker omits optional port maps when no ports were declared. Preserve
+        # that API state as null for the existing strict inventory classifier.
+        format='{"id":{{json .Id}},"service":{{json (index .Config.Labels "com.docker.compose.service")}},"imageTitle":{{json (index .Config.Labels "org.opencontainers.image.title")}},"exposedPorts":{{json (index .Config "ExposedPorts")}},"bindings":{{json (index .HostConfig "PortBindings")}},"networkPorts":{{json (index .NetworkSettings "Ports")}}}'
         if capture 1048576 docker container inspect --format "$format" "${inventory_ids[@]}"; then
           inventory=$(jq -sce --argjson ids "$ids" 'select((map(.id)|sort)==($ids|sort))' <<<"$captured") || inventory_ok=false
         else inventory_ok=false; fi

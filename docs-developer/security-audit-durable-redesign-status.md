@@ -34,8 +34,22 @@ privilege-drop helper with fixed dependencies. Authentication, least
 privilege, replica-set operation, Change Streams and synthetic backup/restore
 passed. Its image scan still reports 37 operating-system findings (30 medium,
 seven low) without vendor fixes. It is not qualified or deployed. The Redis
-7.4.12 candidate has zero findings and passed authentication and persistence;
-its staged deployment and production replacement remain pending.
+7.4.12 image built from `b98b253a` has zero findings and passed authentication
+and persistence. Its immutable digest is
+`sha256:4c4a68661f6d715fdea91fbfe5c0f9db10fdb408689bb8097dd259bdcfae9685`.
+Deployment source `44bc3481` pins it in canonical Compose. Staging2 and regular
+staging now run that image, with their previous image/configuration and Redis
+data archives retained. The app and MongoDB containers were unchanged;
+staging2 authenticated readiness passed all 11 checks. Production Redis
+replacement remains pending refreshed security qualification.
+
+The refreshed audit found that Docker can omit an unused `ExposedPorts` map.
+The host collector's direct field access then failed before helper-container
+absence could be evaluated. Both collector templates now preserve absent
+optional maps as null for the existing strict classifier. Two real Docker
+regressions and all ten focused collector/policy tests passed. One earlier
+collector fixture invocation timed out under concurrent checks; the unchanged
+retry passed. Full lint passed with zero errors and 19 existing warnings.
 
 The new complete-service inventory verifier passed its focused regressions.
 On the existing Linux toolchain, both source-security suites passed 698 tests

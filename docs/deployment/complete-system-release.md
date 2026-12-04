@@ -58,6 +58,15 @@ deployed service must appear in the release inventory and security review.
    Security-sensitive deployment changes require fresh applicable host,
    repository and full-audit measurements before production promotion.
 
+When changing Docker metadata acquisition in a host collector, also run
+`node --test deploy/security-audit/tests/host-container-metadata.test.mjs`
+with `MOFACTS_METADATA_TEST_IMAGE` set to an already available image that
+declares no ports. The regression creates two stopped, network-isolated
+containers, checks the real Docker formatter with absent and declared port
+maps, and removes its own containers. It never pulls an image. Preserve native
+JSON timestamp strings when carrying evidence; deserialize and serialize with
+the Node evidence owners rather than converting timestamps through PowerShell.
+
 ## Deploy and verify
 
 1. Retain each target's previous image references, private configuration and
