@@ -1,5 +1,14 @@
 # Staging2 security-audit operating baseline
 
+## Current server roles (2026-12-04)
+
+Staging2 owns agent testing and release qualification. Qualified releases go
+directly from staging2 to production when production is authorized. Regular
+staging is the user's preview server, updated only on their explicit request;
+it is not a production gate or an agent test target without that request.
+Earlier dated records below describe historical execution, not the current
+promotion sequence. Follow the current root agent guide.
+
 The current staging2 application release and rollback revision are recorded in
 the [audit status](../../docs-developer/security-audit-durable-redesign-status.md).
 The image and receipt coordinates in the first section are current. The later

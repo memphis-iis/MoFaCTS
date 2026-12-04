@@ -48,7 +48,8 @@ verification. The release verifier checks report integrity, catalog, target,
 source, platform manifest, all 70 results, readback bytes and image findings.
 An empty scanner result set or a report from another candidate stops promotion.
 Set `MOFACTS_PRODUCTION_CANDIDATE_REVISION` from the approved build manifest.
-Production independently compares that SHA with staging2 and regular staging.
+Production independently compares that SHA with staging2. Regular staging is
+the user's preview server and is not a production-release gate.
 
 ## Historical production baseline (2026-11-28)
 
@@ -79,7 +80,8 @@ administrator readback and encrypted-archive verification are recorded in the
 ## Current execution and deployment
 
 The qualification/scanner host is **staging2**, independent of the operator's
-desktop. Regular staging remains a release-acceptance step, not the audit host.
+desktop. Regular staging is updated only when explicitly requested for the
+user's testing; agent testing and release qualification belong on staging2.
 Read-only host inventory is complete; no recurring audit timer or cloud
 mail-handoff service is required for the accepted manual qualification. The
 [staging2 unattended design](../../deploy/security-audit/staging2-unattended-design.md)
@@ -91,17 +93,19 @@ GitHub billing is unavailable. The four repository Security jobs use the
 Its exact-commit result is operator evidence, not a GitHub check or release
 qualification. The optional GitHub Security workflow is manual-only.
 
-For routine staging2 and regular-staging releases, use the applicable source
+For routine staging2 releases, use the applicable source
 checks, explicitly authorized Meteor CI, these four repository Security checks,
 and targeted deployed checks for changed behavior. The operator approved this
 policy on 2026-11-29. The complete 70-control audit is reserved for explicit audit
 runs and production security qualification under the root agent guide; it is
 not a gate on every staging release. Preserve exact image identity, rollback
-records and honest acceptance evidence when promoting through staging.
-Staging2 supplies the technical deployment gate: health, readiness,
-authentication, image identity and embedded source proof. Run learner practice,
-changed-feature browser checks and the functional suite on regular staging;
-do not duplicate them on staging2 for routine releases.
+records and honest acceptance evidence when promoting from staging2 directly
+to production. Staging2 supplies technical and functional qualification: health,
+readiness, authentication, image identity, embedded source proof, learner
+practice and applicable changed-feature checks. The user clarified these server
+roles on December 4, superseding the earlier two-staging-server procedure.
+An explicitly requested regular-staging preview reuses staging2 qualification;
+do not update it or conduct agent testing there as part of a production request.
 
 The November 28 staging2/production application source was `24885852`; the
 active signed receiver accepts catalog V3. Its live evidence, signed storage,

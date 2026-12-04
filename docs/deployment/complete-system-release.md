@@ -8,7 +8,9 @@ retains private evidence with the existing Desktop release evidence.
 ## Release contents
 
 Record the exact application source commit and immutable image already
-qualified on staging2 and regular staging. Record the deployment-source
+qualified on staging2. Regular staging is the user's preview server and is
+updated only on their explicit request; it is not part of production promotion.
+Record the deployment-source
 commit separately when deployment files change without application changes.
 Preserve the application security changes, authenticated MongoDB replica set,
 strict Change Streams, authenticated Redis, least-privilege MCP database user,
@@ -104,10 +106,12 @@ The root guide's approval requirement applies when introducing a new base.
 2. Apply the complete candidate to staging2 through its canonical Compose
    owner. Verify health, readiness, authentication, service versions,
    exact image identities and protected application receipt.
-3. Apply the identical image set to regular staging. Verify ordinary learner
+3. On staging2, verify ordinary learner
    use, saved SPARC math, save/resume, media and personal export, plus the
-   affected persistent-service and MCP checks.
-4. With production release authorization, apply the identical image set
+   affected persistent-service and MCP checks. Regular staging is updated only
+   when explicitly requested for the user's testing, independently of promotion.
+4. With production release authorization, promote directly from staging2 using
+   the identical image set
    through the existing production Compose owners. Retain the accepted
    application image while updating its supporting services.
 5. Repeat the required production acceptance and read the protected receipt
@@ -130,11 +134,12 @@ containerd-backed scans can report a platform manifest in `Metadata.ImageID`;
 retain those as local diagnostic scans rather than weakening the registry
 configuration-identity gate or rewriting scanner metadata.
 
-The production runbook consumes `release-services.staging2.json`,
-`release-services.staging.json` and `release-services.production.json` in the
-selected candidate evidence directory. On the two staging hosts, qualify the
-production service set through its owning Compose project (`staging2` and
-`mofacts-staging`, respectively), using the observer's `--project` option.
+The production runbook consumes `release-services.staging2.json` and
+`release-services.production.json` in the selected candidate evidence directory.
+On staging2, qualify the production service set through its owning Compose
+project (`staging2`), using the observer's `--project` option. An explicitly
+requested regular-staging preview can use `release-services.staging.json` and
+project `mofacts-staging`; it is not a required production gate.
 Keep staging-only diagnostic services in their own security inventory;
 their presence does not put their images into the production release.
 Production observation is always unfiltered and must account for every
@@ -163,7 +168,7 @@ access and accepts the configured password, and that its health and image
 match the candidate. Recheck application health and readiness. Retain the
 old image and data archive for explicit recovery; never discard or rewrite
 the Redis volume to make an upgrade start. Perform these steps on staging2,
-regular staging and production in that order.
+then production. Update regular staging only when explicitly requested.
 
 For a MongoDB replacement, first verify disk capacity and the exact existing
 Compose-owned data volume. Pull the qualified image before interrupting the
@@ -183,8 +188,8 @@ acceptance fails before application writes resume, stop the candidate and
 preserve its volume contents separately before restoring the complete cold
 backup and prior configuration/image. After application writes resume, recovery
 must also preserve those newer writes; never silently restore an older snapshot.
-Retain the recovery unit and repeat these steps on both staging hosts before
-production. Record service evidence separately from the unchanged app receipt.
+Retain the recovery unit and qualify these steps on staging2 before production.
+Record service evidence separately from the unchanged app receipt.
 
 ```powershell
 node deploy/security-audit/verify-service-images.mjs release-services.json observed-services.json evidence-directory

@@ -1,5 +1,12 @@
 # Regular-staging functional test setup
 
+This setup documents the existing regular-staging test account. As clarified
+on December 4, regular staging is the user's preview server; deploy or run
+agent tests there only when explicitly requested. Production qualification and
+agent functional checks belong on staging2. Do not repurpose this account or
+its credentials for another server. Historical regular-staging results below
+do not make regular staging a production-release prerequisite.
+
 The [functional test prompt](../../docs/functional-test-prompt.md) owns the agreed
 suite, fixtures, student-only scope, evidence and cleanup. Use dedicated Chrome-tab
 controls for browser work; do not control the user's whole browser window.
@@ -77,7 +84,8 @@ Before activation, follow the root guide's exact-candidate release pipeline and
 required Meteor/security gates for changes to uploads. The added installed test is
 `lessonPackageQuota.test.ts` / `enforces and reports the private per-account allowance without granting roles`.
 Full Meteor integration, the four repository Security checks, image qualification
-and targeted staging2-to-regular-staging acceptance remain distinct gates.
+and targeted staging2 acceptance remain distinct gates. A regular-staging
+preview is a separate, explicitly requested operation.
 Routine staging releases do not require the complete 70-control audit; reserve
 that audit for explicit audit runs and production security qualification.
 Do not patch the running server or grant an elevated role to bypass these gates.

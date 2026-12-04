@@ -117,6 +117,14 @@ The CI runner cleans transient test-generated `meteortesting:*` resolutions from
 
 ## Release Promotion Standard
 
+- Staging2 is the agent's testing and qualification server. Regular staging is
+  the user's preview/testing server: update it only when the user explicitly
+  requests a regular-staging deployment, and do not use it for agent testing
+  without an explicit request. Production authorization does not authorize a
+  regular-staging deployment or test run. The production path is qualified
+  staging2 directly to production; regular staging is not a prerequisite or gate.
+  This server-role clarification was approved on 2026-12-04 and supersedes
+  earlier procedures that required both staging servers.
 - A production security release covers every deployed container and host
   security dependency, including MongoDB, its initialization job, Redis and
   enabled MCP services. Follow the [complete-system release procedure](docs/deployment/complete-system-release.md).
@@ -126,7 +134,7 @@ The CI runner cleans transient test-generated `meteortesting:*` resolutions from
 - For a supporting-service-only release, retain the qualified application
   digest and its exact source/CI evidence. Freeze the changed deployment and
   service source separately, then qualify the complete service image set on
-  staging2 and regular staging. Changes to supporting services still require
+  staging2. Changes to supporting services still require
   their security, persistence, compatibility and production acceptance checks.
 
 - Batch coherent changes and freeze one exact clean release-candidate commit. Run
@@ -136,14 +144,14 @@ The CI runner cleans transient test-generated `meteortesting:*` resolutions from
 - Build the canonical Docker image once from that exact candidate. Record the
   immutable image digest, source identity and required verification evidence.
 - Deploy that exact immutable image to staging2 first. Preserve the prior
-  staging2 image/configuration and perform technical deployment checks: health,
-  readiness, authentication, exact image identity and embedded source proof.
-  Do not duplicate learner practice or the functional suite on staging2 for a
-  routine release; those checks belong on regular staging.
-- Promote the identical tested image digest to regular staging next. Preserve
-  its prior image/configuration and verify readiness, HTTPS, login, ordinary
-  learner operation, changed-feature, image-identity and receipt checks there.
+  staging2 image/configuration and perform the applicable technical and functional
+  checks there: health, readiness, HTTPS, authentication, ordinary learner
+  operation, changed features, exact image identity and embedded source proof.
   A rebuild or source change returns the candidate to the staging2 gate.
+- When the user explicitly requests a regular-staging update, deploy the
+  identical qualified image there, preserve its prior image/configuration and
+  verify deployment health and identity. Leave the preview available for the
+  user's testing; additional agent functional testing requires their request.
 - After each successful staging deployment, retain only the running MoFaCTS app
   image and one local rollback image: the immediately preceding release. Keep
   older release digests, receipts and rollback configuration so those images can
@@ -153,8 +161,8 @@ The CI runner cleans transient test-generated `meteortesting:*` resolutions from
 - Promote the identical tested image digest to production only with explicit
   production-release authorization. Never rebuild a separate production image,
   patch the live server or substitute a newer unqualified commit.
-- Before registry promotion, compare the candidate with the live regular
-  staging container, its embedded source, the protected staging2 receipt and
+- Before registry promotion, compare the candidate with the live staging2
+  container, its embedded source, the protected staging2 receipt and
   the published platform manifest. A mismatch stops promotion. For a release
   requiring the full audit, verify the exact staging2 receiver readback and
   the image scan for this qualification window. The operator procedure reads
@@ -166,10 +174,12 @@ The CI runner cleans transient test-generated `meteortesting:*` resolutions from
   complete unit if a required gate fails; repair source and repeat the pipeline.
 - Keep source-test, Meteor, image, staging2, production and full-audit evidence
   distinct. A result from one boundary cannot be relabeled as another.
-- Routine staging2 and regular-staging releases require the applicable source
+- Routine staging2 releases require the applicable source
   checks, authorized Meteor CI, the four repository Security checks, and targeted
   deployed checks for changed behavior. They do not require a complete 70-control
-  audit on each release. This staging policy was approved on 2026-11-29.
+  audit on each release. An explicitly requested regular-staging preview reuses
+  that qualification. This retains the 2026-11-29 audit-scope policy under the
+  server roles clarified on 2026-12-04.
 - Reserve the complete 70-control audit for explicitly requested audit runs and
   production security qualification. Before production promotion, require it
   for changes to authentication, authorization,

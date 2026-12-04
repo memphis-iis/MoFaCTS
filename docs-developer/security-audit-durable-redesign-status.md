@@ -2,14 +2,58 @@
 
 ## December 4 corrective release
 
+The operator clarified the server roles during this release: staging2 owns
+agent testing and qualification; regular staging is the user's preview server
+and is updated only on explicit request. Production promotion goes directly
+from staging2 to production. The root/config guides and production procedure
+now reflect that rule. Earlier entries describing both staging servers are
+historical. The MongoDB replacement was qualified on staging2 and promoted
+directly to production; regular staging's running containers were not changed.
+The candidate was downloaded there before this clarification, but is not running.
+
 The current production application is source `74af72b2`, with the same
 qualified immutable application image on staging2 and regular staging. Its
 production readiness, saved SPARC math, learner response, save/resume, media,
 history export and protected receipt checks passed on December 4. The
-application release is complete; whole-system security remediation remains
-open for the separately deployed database. Redis and the host collector were
-subsequently replaced as recorded below; a fresh authenticated browser check
-after that service replacement is still pending.
+application release is complete. Production now also runs the qualified
+MongoDB 8.0.38 and Redis 7.4.12 replacements. The complete four-container
+inventory matches the qualified image graphs, all service scans report zero
+findings at every severity, all 11 production host controls pass, and the
+protected application receipt remains MATCH. The finding register has no open
+production finding. Fresh authenticated production browser acceptance after
+these service changes is still pending; whole-release acceptance is not yet
+declared complete.
+
+MongoDB's frozen image source is `73e96560`, its Compose source is `4ac8669e`,
+and the final tested deployment/tooling source is `6d6e12ca`. All four operator
+Security jobs passed on that final revision; the complete aggregate passed
+494 tests with four platform-specific skips. The runner correction removed
+duplicate suite invocation without removing coverage or increasing timeouts.
+Required lint passed with zero errors and 19 existing warnings; three focused
+runner tests passed. No additional Meteor invocation was made.
+
+The post-Mongo staging2 report is `staging2-74af72b2-20261204212200156`, with all
+70 controls PASS, signed HTTP 201 ingestion and matching independent receiver
+readback. Report digest:
+`682a4f9364a81d12272b29cb6926853abca2f0b3c40c25578b3f10a243240c9a`.
+The first assembly rejected noncanonical JSON ordering in a carried host file;
+that failed attempt is retained. A new assembly used the canonical evidence
+writer with unchanged measured values and timestamps. Staging2 authenticated
+readiness passed all 11 checks; ordinary learner login/reload, role checks and
+the runtime registry passed after the database replacement.
+
+Production cold recovery is retained at
+`/etc/mofacts/mongodb-rollback-20261204T212359Z-4ac8669e`; staging2 recovery is
+`/etc/mofacts/mongodb-rollback-20261204T211607Z-4ac8669e`. The original database
+volumes, all database-role bindings, feature-compatibility version 8.0,
+replica-set identity, existing application containers and Redis were preserved.
+Production HTTPS health returned 200 and its running kernel remains the fixed
+`6.8.0-1070-aws`. Both production MCP services remain absent. Raw scans,
+successful/failed tests, audit readbacks and host observations are retained in
+the private `services-6d6e12ca` evidence directory.
+
+The following paragraphs preserve the earlier investigation and superseded
+candidates; they are not the current production finding status.
 
 The November 30 production cutover used the previous `567bde11` staging
 handoff. Its original report and archive remain intact. See the

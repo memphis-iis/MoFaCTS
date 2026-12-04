@@ -1,5 +1,13 @@
 # Repeatable functional test prompt
 
+This stored scenario is for an **explicitly requested regular-staging run**.
+Regular staging is the user's preview server; a production request does not
+invoke this scenario or authorize updating/testing that server. Agent release
+qualification belongs on staging2, using its own authorized fixture identities
+and settings. Do not transfer this scenario's credentials or account permissions
+to staging2. The historical results and account bindings below remain specific
+to regular staging.
+
 Status: setup and repairs are deployed on regular staging. The ordinary test student is email-verified, uses its saved credential, and has a verified 20-upload daily allowance. Four canonical ZIPs are ready. Full retest `20261129T224626Z-functional` completed 19 answers and reconciled exports and student reports; its `fix-evidence-map.md` records the original repairs. Targeted run `20261130T001503Z-next-kc` closed R1 after verifying student-initiated target advancement and resume. Source `fd690896` passed the approved replacement Meteor CI run, all four repository Security checks, and unchanged-image promotion through staging2 to regular staging. Targeted run `20261130T013645Z-math` closed R2: inline/display formulas rendered correctly and survived reload. It saved 15 screenshots and two matching 40-record downloads, reconciled two attempts with both progress pages, deleted the disposable lesson, and signed out. R3 remains open for review: one wrong choice was correctly scored INCORRECT, but its explanatory feedback began "Correct." No repair was made during that browser run. The earlier full suite did not establish embedded SPARC video or confirmed background-time exclusion; the original detached Chrome tab cleanup also remains unverified. Verify and record the deployed candidate at the beginning of every run.
 
 ## Decisions to settle once
