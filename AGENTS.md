@@ -117,6 +117,18 @@ The CI runner cleans transient test-generated `meteortesting:*` resolutions from
 
 ## Release Promotion Standard
 
+- A production security release covers every deployed container and host
+  security dependency, including MongoDB, its initialization job, Redis and
+  enabled MCP services. Follow the [complete-system release procedure](docs/deployment/complete-system-release.md).
+  An application-image scan and the 70-control report alone do not close
+  findings in other running images. Reconcile the live inventory with the
+  release evidence before declaring completion.
+- For a supporting-service-only release, retain the qualified application
+  digest and its exact source/CI evidence. Freeze the changed deployment and
+  service source separately, then qualify the complete service image set on
+  staging2 and regular staging. Changes to supporting services still require
+  their security, persistence, compatibility and production acceptance checks.
+
 - Batch coherent changes and freeze one exact clean release-candidate commit. Run
   required focused checks throughout development, but reserve full Meteor
   integration for the final candidate unless an earlier run is needed to

@@ -152,9 +152,15 @@ This uses the OpenAI Agents SDK with local Streamable HTTP MCP servers at:
 - `http://localhost:8931/mcp`
 - `http://localhost:8932/mcp`
 
-## Production Start
+## Local inspection of production
 
-This repo includes a production wrapper that consumes a private environment
+The production-host MCP deployment was retired on December 4, 2026 by the
+operator's instruction. Both server containers and their loopback listeners
+were removed. The production deployment procedure must not recreate them.
+The following wrapper runs inspection clients on the operator's local Docker
+engine with explicitly supplied private connection settings.
+
+This repo includes a local wrapper that consumes a private environment
 file. The file must define `BASE_URL`, `MONGO_URI`, `DB_NAME`, and
 `MOFACTS_MONGO_REPLICA_SET_NAME`. `MONGO_URI` may be a reachable authenticated
 replica-set seed list or SRV URI; Compose does not resolve a container IP or

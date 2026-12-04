@@ -31,6 +31,13 @@ December 4 all-severity Trivy scans of the published Linux application manifests
 reported 3 critical, 37 high, 16 medium and 7 low occurrences in each image.
 Production qualification for a replacement remains open.
 
+The December 4 application replacement `74af72b2` subsequently passed its
+application checks and reached production with a protected receipt match.
+MongoDB, Redis and both enabled MCP container images remained on older
+releases. Complete production security acceptance remains open until the
+[complete-system release procedure](complete-system-release.md) reconciles
+and resolves their findings and verifies their deployed replacements.
+
 For a security-sensitive production promotion, keep the release-specific
 Trivy JSON as `trivy-published.json` and the independent readback receipt as
 `receiver-readback-receipt.json` in the staging2 tag's evidence directory.

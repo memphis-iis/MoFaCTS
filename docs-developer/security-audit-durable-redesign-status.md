@@ -2,12 +2,17 @@
 
 ## December 4 corrective release
 
-Regular staging and staging2 were verified on source `054fdf8f`. Production
-was verified on `567bde11`. The November 30 production cutover used a previous
-staging handoff. Its original report and archive remain intact. See the
+The current production application is source `74af72b2`, with the same
+qualified immutable application image on staging2 and regular staging. Its
+production readiness, saved SPARC math, learner response, save/resume, media,
+history export and protected receipt checks passed on December 4. The
+application release is complete; whole-system security remediation remains
+open for the separately deployed database, cache and host packages.
+
+The November 30 production cutover used the previous `567bde11` staging
+handoff. Its original report and archive remain intact. See the
 [corrected production record](../docs/deployment/security-audit.md#correction-to-the-november-30-production-record-2026-12-04)
-for the evidence limitations and December 4 findings. The corrective
-production release is pending.
+for the evidence limitations and December 4 findings.
 
 December 4 local diagnostic image scans covered all Trivy severities. The
 application image had zero OS or Node package findings, the Mongo MCP sidecar
@@ -16,8 +21,28 @@ also preserved a disposable append-only value across restart. The Playwright
 sidecar retained 48 medium and 17 low OS findings. The same-major MongoDB
 server vendor image retained 151 findings, including a critical Go standard
 library advisory in its privilege-drop helper. These scans concern local
-replacement candidates. The published release image, staging deployments,
-production qualification and production promotion are pending.
+replacement candidates, not a claim about deployed service security.
+
+The operator subsequently authorized retirement of both production MCP
+services. Their containers and loopback listeners were removed on December 4;
+private recovery configuration was archived on the host. The canonical
+production runbook no longer starts them. Local inspection and staging
+tooling remain separate supported paths.
+
+The current MongoDB 8.0.38 candidate rebuilds the upstream database tools and
+privilege-drop helper with fixed dependencies. Authentication, least
+privilege, replica-set operation, Change Streams and synthetic backup/restore
+passed. Its image scan still reports 37 operating-system findings (30 medium,
+seven low) without vendor fixes. It is not qualified or deployed. The Redis
+7.4.12 candidate has zero findings and passed authentication and persistence;
+its staged deployment and production replacement remain pending.
+
+The new complete-service inventory verifier passed its focused regressions.
+On the existing Linux toolchain, both source-security suites passed 698 tests
+with four Windows-only skips; all seven Windows supplementary tests passed.
+An earlier plain Node container lacked jq and failed five tests; that failed
+attempt is retained separately. These checks are source evidence, not an
+additional Meteor invocation or production qualification.
 
 ## Historical staging qualification
 
@@ -2393,7 +2418,7 @@ new observation is gated on the planned next catalog version.
 
 ## Standing execution ledger (2026-11-11)
 
-December 4 corrective release: the operator authorized one full Meteor CI invocation on the isolated Linux worker after the candidate is frozen and its prerequisite checks pass. Consumed on exact source `5e712c3b8c6bb0650adce9b641b526db78e3f39b` from 13:02:20 through 13:04:30 UTC. Server 1182 passed and 15 pending. Chromium 1273 passed and 7 pending. Both environments recorded zero failures and hook failures. All four operator Security checks passed on that source. Receipt retained in /var/tmp/mofacts-integration.WcLIfEBV/results/native-verification.json. Staging2 subsequently rolled this image back after a packaged-server startup failure. The operator authorized one further invocation for the corrected frozen revision after the packaged server starts locally. Consumed on 7976105cf895d4124d486428b664bc6516017111 after the diagnostic runtime served health on a disposable replica set. Server 1182 passed and Chromium 1273 passed, with zero failures and 15/seven pending. The operator then selected the two development-tool fixes for the same production release and authorized one new full Meteor run for that frozen source. That third authorization is reserved and unused.
+December 4 corrective release: the operator authorized one full Meteor CI invocation on the isolated Linux worker after the candidate is frozen and its prerequisite checks pass. Consumed on exact source `5e712c3b8c6bb0650adce9b641b526db78e3f39b` from 13:02:20 through 13:04:30 UTC. Server 1182 passed and 15 pending. Chromium 1273 passed and 7 pending. Both environments recorded zero failures and hook failures. All four operator Security checks passed on that source. Receipt retained in /var/tmp/mofacts-integration.WcLIfEBV/results/native-verification.json. Staging2 subsequently rolled this image back after a packaged-server startup failure. The operator authorized one further invocation for the corrected frozen revision after the packaged server starts locally. Consumed on 7976105cf895d4124d486428b664bc6516017111 after the diagnostic runtime served health on a disposable replica set. Server 1182 passed and Chromium 1273 passed, with zero failures and 15/seven pending. The operator then selected the two development-tool fixes for the same production release and authorized one new full Meteor run for that frozen source. That third authorization was consumed once on `0f9e43cf12df4573a328b346ffbbbe47c28632c7` from 13:43:58 through 13:46:12 UTC. Server 1182 passed and 15 pending. Chromium 1273 passed and 7 pending. Both reported zero test and hook failures. All four operator Security checks passed. The native receipt is retained in `/var/tmp/mofacts-integration.UUID0f9e43cf/results/native-verification.json`.
 
 Phil approved completion of the remaining written plan with intentional commits/
 pushes, agreed staging2 build/deploy/rollback work and up to ten full Meteor
@@ -9503,3 +9528,12 @@ session duration 15 minutes. The active workflow is semantically equal to its
 reviewed draft; this metadata/activation-only commit uses `[skip ci]`, without
 another Meteor invocation. One protected confirmation is reserved, with no retry.
 No secret version, stage, source credential or application target has changed.
+December 4 corrective release, revision 74af72b225ec8c3d581dfc1883c943967e4280e9. The first authorized invocation ended before integration evidence after a TLS connection reset at warehouse.meteor.com. All four operator security checks passed. The operator explicitly authorized one retry on the same revision, reserved in /var/tmp/mofacts-integration.retry74af72b2.
+The first retry environment completed preparation, then exited 137 during isolated Mongo initialization with OOMKilled true and cleanup complete. No invocation marker or Meteor start time exists. The same unconsumed authorization carries to /var/tmp/mofacts-integration.retryB74af72b2.
+The single authorized retry on 74af72b225ec8c3d581dfc1883c943967e4280e9 ran 15:05:41–15:08:58 UTC in /var/tmp/mofacts-integration.retryB74af72b2. Native receipt: 1182 server passed, 15 pending; 1273 Chromium passed, 7 pending; zero failures or hook failures, lane exit 0, cleanup complete.
+
+The staging2 receiver accepted report `staging2-74af72b2-20261204160641450` with all 70 controls passing. Staging2, regular staging and production used image index `sha256:623832b21c6a73f8322622ca98759209d8db276e71797ae5f25e3e16e8912dde`. The application image scan reported zero findings. Separate database, cache and tooling image findings remain tracked outside this application release.
+
+Production Deployment Readiness passed at 17:00:21 UTC on December 4. The saved GRU explanation rendered the elementwise product and all three subscripts. The production UI graded the response correctly and showed one saved turn after resuming. The current-account history download completed, and Wiki World Maps displayed its Malta stimulus. Both staging hosts retained the current application release and its immediate rollback.
+
+The protected production V2 receipt returned `observed / MATCH` for `prod-74af72b225ec`, record SHA-256 `1061a7ff827515dc31c4688d42662ca6f2d84afdb50f1e0b7ddcc453f1a85d4c`. The previous production rollback unit is `prod-567bde11f657`.

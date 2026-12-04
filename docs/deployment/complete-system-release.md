@@ -1,0 +1,122 @@
+# Complete production security release
+
+This procedure extends the promotion standard in [AGENTS.md](../../AGENTS.md)
+and the existing operator deployment sheets in the canonical
+`C:\dev\mofacts_config` repository. The operator owns its execution and
+retains private evidence with the existing Desktop release evidence.
+
+## Release contents
+
+Record the exact application source commit and immutable image already
+qualified on staging2 and regular staging. Record the deployment-source
+commit separately when deployment files change without application changes.
+Preserve the application security changes, authenticated MongoDB replica set,
+strict Change Streams, authenticated Redis, least-privilege MCP database user,
+loopback MCP bindings, proxy configuration and protected receipt mounts.
+
+Inventory all running and restartable containers on each target using
+metadata-only Docker inspection. For each service record its Compose project
+and configuration owner, immutable registry digest, Linux platform digest,
+configuration digest, version, scan time and report path. Include completed
+initialization jobs because the next deployment can execute them.
+
+The production inventory includes the application, MongoDB,
+`mongodb-replica-init` and Redis. On December 4 the operator authorized
+retirement of both production MCP services. Their containers and listeners
+were removed and their private configuration archived for recovery.
+Verify their continued absence during production acceptance. Any additional
+deployed service must appear in the release inventory and security review.
+
+## Prepare and qualify
+
+1. Reconcile every finding with the exact deployed image or host package.
+   Preserve scanner results at all severities and their database timestamps.
+   An available replacement, local scan or zero application findings does not
+   close a finding on an older deployed service.
+2. Fix dependencies in maintained Dockerfiles or source manifests, using
+   vendor-supported versions and signed package repositories. Build once,
+   scan the resulting image, publish it and resolve its immutable digest.
+   Retain complete reports, including findings without a vendor fix. Those
+   remain open until repaired or explicitly adjudicated with supporting
+   evidence and user acceptance. Do not suppress findings to obtain a pass.
+   Verify scanner support for the image's distribution and advisory feed.
+   In particular, Docker documents that Trivy does not support images using
+   the DHI advisory feed. Retain the supported vendor scan and attestation
+   evidence when evaluating those images. A result from an unsupported
+   scanner cannot qualify a candidate.
+3. Put the tested immutable service image references in the canonical Compose
+   definition. Pin MongoDB and its initialization job to the same image.
+   Use the same immutable images on each target. Preserve the qualified
+   application reference and private environment/settings.
+4. Check database patch compatibility, authentication, replica-set identity,
+   Change Streams and backup/restore using synthetic data. Check Redis
+   authentication and persistence. Check enabled diagnostic services through
+   their existing endpoints and enforce their existing access restrictions.
+5. Complete the required source checks and four operator Security checks.
+   Reuse accepted application CI for its unchanged image. A changed
+   application candidate requires the normal authorized Meteor run.
+   Security-sensitive deployment changes require fresh applicable host,
+   repository and full-audit measurements before production promotion.
+
+## Deploy and verify
+
+1. Retain each target's previous image references, private configuration and
+   receipts together. Before replacing a persistent service, verify the
+   existing backup and a supported recovery path for its data version.
+   Never assume an older database binary can open data after an upgrade.
+2. Apply the complete candidate to staging2 through its canonical Compose
+   owner. Verify health, readiness, authentication, service versions,
+   exact image identities and protected application receipt.
+3. Apply the identical image set to regular staging. Verify ordinary learner
+   use, saved SPARC math, save/resume, media and personal export, plus the
+   affected persistent-service and MCP checks.
+4. With production release authorization, apply the identical image set
+   through the existing production Compose owners. Retain the accepted
+   application image while updating its supporting services.
+5. Repeat the required production acceptance and read the protected receipt
+   back from the host. Compare every live service image with its tested
+   candidate and scan evidence. Reconcile the entire finding register
+   against that observed inventory.
+
+## Completion
+
+Collect each target's metadata with
+`deploy/security-audit/observe-service-images.sh`. Prepare its release JSON
+array with one entry per Compose `project/service`, containing `service`,
+`image` as the registry digest reference, `publishedImage` from the existing
+`observePublishedImage.mjs` owner, and `scanFile` as a filename in the private
+evidence directory. Scan the resolved Linux platform reference using Trivy
+with `UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL` and no vulnerability exclusions.
+
+The production runbook consumes `release-services.staging2.json`,
+`release-services.staging.json` and `release-services.production.json` in the
+selected candidate evidence directory. On the two staging hosts, qualify the
+production service set through its owning Compose project (`staging2` and
+`mofacts-staging`, respectively), using the observer's `--project` option.
+Keep staging-only diagnostic services in their own security inventory;
+their presence does not put their images into the production release.
+Production observation is always unfiltered and must account for every
+container, including completed initialization jobs.
+
+Run the following with the repository-pinned Node runtime for complete-release
+acceptance against the accepted staging inventory and after production
+deployment against a fresh production inventory. Keep the successful output
+with the application receipt. The command rejects extra or missing services,
+identity mismatches, incomplete scan coverage and findings at any severity.
+
+An authorized remediation can replace one affected service after its own
+staging, security and compatibility checks pass. Record that component's
+actual result and retain every outstanding finding. Complete-release
+acceptance remains pending while another production component is unresolved.
+
+```powershell
+node deploy/security-audit/verify-service-images.mjs release-services.json observed-services.json evidence-directory
+```
+
+The release is complete only when the intended recent application source is
+running, each production service matches its qualified immutable image,
+host checks pass, data and learner behavior pass, and every security finding
+has a supported final disposition. Record the actual results in the
+[existing execution ledger](../../docs-developer/security-audit-durable-redesign-status.md).
+Keep failed attempts and open findings visible. Keep the application receipt,
+full audit, service scans and host observations bound to their actual scope.
