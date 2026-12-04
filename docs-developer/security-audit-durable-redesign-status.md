@@ -100,6 +100,12 @@ deployment. Approval for the new Docker base is pending because MongoDB's
 own supported-platform list does not name Wolfi. No remaining finding was
 waived and production MongoDB has not changed.
 
+After reviewing the base choice and remaining production work, the operator
+instructed "finish". Execution therefore proceeds with the tested Wolfi base,
+the documented full image replacement and host-private rollback backup, then
+staging2, regular-staging and production acceptance. The application image and
+its accepted Meteor evidence remain unchanged. No new Meteor run is invoked.
+
 The new complete-service inventory verifier passed its focused regressions.
 On the existing Linux toolchain, both source-security suites passed 698 tests
 with four Windows-only skips; all seven Windows supplementary tests passed.
