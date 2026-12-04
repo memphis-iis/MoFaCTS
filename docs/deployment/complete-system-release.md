@@ -165,6 +165,27 @@ old image and data archive for explicit recovery; never discard or rewrite
 the Redis volume to make an upgrade start. Perform these steps on staging2,
 regular staging and production in that order.
 
+For a MongoDB replacement, first verify disk capacity and the exact existing
+Compose-owned data volume. Pull the qualified image before interrupting the
+application. Retain the base Compose file, overlays, private environment and
+mounted settings/keyfile, application receipt, and both database image
+identities in a root-private recovery directory. Stop the application, then
+MongoDB, and archive the entire existing data volume while the database is
+stopped. Verify the archive and its checksum before installing the committed
+Compose definition. Keep the volume and its ownership unchanged.
+
+Start MongoDB and its initialization service from the same qualified digest.
+Verify health, version, replica-set identity, the unchanged feature-compatibility
+version, existing app-role authentication and anonymous denial before restarting
+the unchanged application container. Verify application health and authenticated
+readiness afterward. Keep database contents on their original host. If database
+acceptance fails before application writes resume, stop the candidate and
+preserve its volume contents separately before restoring the complete cold
+backup and prior configuration/image. After application writes resume, recovery
+must also preserve those newer writes; never silently restore an older snapshot.
+Retain the recovery unit and repeat these steps on both staging hosts before
+production. Record service evidence separately from the unchanged app receipt.
+
 ```powershell
 node deploy/security-audit/verify-service-images.mjs release-services.json observed-services.json evidence-directory
 ```

@@ -107,6 +107,16 @@ staging2, regular-staging and production acceptance. The application image and
 its accepted Meteor evidence remain unchanged. No new Meteor run is invoked.
 
 The new complete-service inventory verifier passed its focused regressions.
+The approved MongoDB source is frozen at `73e96560`. Its canonical image was
+built once and published as
+`sha256:2f7ef4f9cf0be6f6baf58f65f25a0126af10cde1f9e03bcac06677c3d3081440`.
+The frozen image's local all-severity scan reports zero findings across 11
+targets. Its exact-production-version upgrade passed with existing records,
+indexes, authentication, replica-set operation and Change Streams. Canonical
+Compose pins both MongoDB and its initializer to that digest. Registry scan,
+deployment-source Security checks and live qualification remain separate gates;
+this publication does not establish deployment or close production findings.
+
 On the existing Linux toolchain, both source-security suites passed 698 tests
 with four Windows-only skips; all seven Windows supplementary tests passed.
 An earlier plain Node container lacked jq and failed five tests; that failed
