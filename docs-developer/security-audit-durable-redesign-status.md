@@ -2393,7 +2393,7 @@ new observation is gated on the planned next catalog version.
 
 ## Standing execution ledger (2026-11-11)
 
-December 4 corrective release: the operator authorized one full Meteor CI invocation on the isolated Linux worker after the candidate is frozen and its prerequisite checks pass. Reserved, unused. Record the exact commit and result here when invoked.
+December 4 corrective release: the operator authorized one full Meteor CI invocation on the isolated Linux worker after the candidate is frozen and its prerequisite checks pass. Consumed on exact source `5e712c3b8c6bb0650adce9b641b526db78e3f39b` from 13:02:20 through 13:04:30 UTC. Server 1182 passed and 15 pending. Chromium 1273 passed and 7 pending. Both environments recorded zero failures and hook failures. All four operator Security checks passed on that source. Receipt retained in /var/tmp/mofacts-integration.WcLIfEBV/results/native-verification.json. Staging2 subsequently rolled this image back after a packaged-server startup failure. The operator authorized one further invocation for the corrected frozen revision after the packaged server starts locally. The second authorization is reserved and unused.
 
 Phil approved completion of the remaining written plan with intentional commits/
 pushes, agreed staging2 build/deploy/rollback work and up to ten full Meteor

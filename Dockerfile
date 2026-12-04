@@ -25,6 +25,14 @@ RUN --mount=type=secret,id=mofacts_verification_bundle node /captured-source/mof
     /source-observation.json /captured-source/mofacts/.meteor/release /run/secrets/mofacts_verification_bundle \
     /verification-artifacts "$MOFACTS_VERIFICATION_BUNDLE_SHA256"
 
+# Meteor records physical npm entry points while compiling server packages.
+# Supply the locked UUID package at compilation so the emitted loader and
+# the packaged module use the same entry point.
+FROM node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS compiler_npm
+WORKDIR /compiler-npm
+COPY --from=source_observation /captured-source/deploy/docker/runtime-npm/ ./
+RUN npm ci --install-strategy=nested --omit=dev --ignore-scripts --no-audit --no-fund
+
 # This digest-pinned image bootstraps the Meteor CLI. From the application
 # directory, the CLI springboards to the exact release in .meteor/release;
 # assert that toolchain below rather than using the bootstrap release to build.
@@ -78,8 +86,13 @@ RUN cd $APP_SOURCE_FOLDER && \
     METEOR_ALLOW_SUPERUSER=1 meteor update --npm && \
     sha256sum --check /tmp/mofacts-toolchain.sha256
 
-# Function: build Meteor server bundle with retries and focused diagnostics.
-RUN cd $APP_SOURCE_FOLDER && \
+# Review the Meteor-owned versions if an upstream package layout changes.
+RUN node -e 'for (const owner of ["ddp-server/3.6.2", "inter-process-messaging/0.1.4"]) { if (require("/root/.meteor/packages/" + owner + "/npm/node_modules/uuid/package.json").version !== "8.3.2") throw Error("Review Meteor UUID package " + owner) }'
+
+# The read-only compiler inputs last only for this build instruction.
+RUN --mount=type=bind,from=compiler_npm,source=/compiler-npm/node_modules/uuid,target=/root/.meteor/packages/ddp-server/3.6.2/npm/node_modules/uuid \
+    --mount=type=bind,from=compiler_npm,source=/compiler-npm/node_modules/uuid,target=/root/.meteor/packages/inter-process-messaging/0.1.4/npm/node_modules/uuid \
+    cd $APP_SOURCE_FOLDER && \
     mkdir -p $APP_BUNDLE_FOLDER && \
     BUILD_LOG=/tmp/meteor-build.log && \
     for i in 1 2 3; do \

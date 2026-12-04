@@ -39,3 +39,8 @@ An upstream layout or version change stops the build for review.
 `ostrio:files@3.0.1` depends only on `eventemitter3` through npm; its obsolete
 `lodash` replacement was removed. Do not recreate that dependency or skip
 required checks conditionally to accommodate a changed bundle.
+
+The Meteor compiler binds the locked UUID dependency for DDP and inter-process
+messaging during compilation. Meteor records the physical Node entry point in
+its server loader. The image build verifies that both package owners ship the
+version used for compilation.

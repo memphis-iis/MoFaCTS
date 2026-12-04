@@ -73,7 +73,7 @@ for owner in logging ecmascript ecmascript-runtime; do
   assert_package_version "$SERVER_NPM_ROOT/$owner/node_modules/@babel/runtime/package.json" '7.20.7'
 done
 for owner in ddp-server inter-process-messaging; do
-  assert_package_version "$SERVER_NPM_ROOT/$owner/node_modules/uuid/package.json" '8.3.2'
+  assert_package_version "$SERVER_NPM_ROOT/$owner/node_modules/uuid/package.json" '11.1.1'
 done
 assert_package_version "$MINIFIER_CSS_NPM_ROOT/colord/package.json" '2.9.3'
 assert_package_version "$MINIFIER_CSS_NPM_ROOT/postcss-selector-parser/package.json" '6.1.4'
@@ -90,9 +90,6 @@ replace_package "$SOCKJS_NPM_ROOT" websocket-driver
 replace_package "$WEBAPP_NPM_ROOT" cookie
 for owner in logging ecmascript ecmascript-runtime; do
   replace_package "$SERVER_NPM_ROOT/$owner/node_modules" @babel/runtime
-done
-for owner in ddp-server inter-process-messaging; do
-  replace_package "$SERVER_NPM_ROOT/$owner/node_modules" uuid
 done
 for package in colord postcss-selector-parser; do
   replace_package "$MINIFIER_CSS_NPM_ROOT" "$package"
