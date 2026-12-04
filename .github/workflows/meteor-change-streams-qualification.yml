@@ -1,4 +1,4 @@
-name: Meteor 3.6.1 Change Streams qualification
+name: Meteor 3.6.2 Change Streams qualification
 
 on:
   workflow_dispatch:
@@ -21,12 +21,12 @@ jobs:
           cache: npm
           cache-dependency-path: mofacts/package-lock.json
 
-      - name: Install stable Meteor 3.6.1
-        run: curl https://install.meteor.com/?release=3.6.1 | sh
+      - name: Install stable Meteor 3.6.2
+        run: curl https://install.meteor.com/?release=3.6.2 | sh
 
       - name: Assert stable framework toolchain
         run: |
-          test "$(meteor --version)" = "Meteor 3.6.1"
+          test "$(meteor --version)" = "Meteor 3.6.2"
           test "$(meteor node --version)" = "v26.13.1"
           test "$(meteor npm --version)" = "11.20.0"
           test "$(meteor node -p 'process.versions.undici')" = "8.12.4"

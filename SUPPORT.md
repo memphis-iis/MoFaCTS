@@ -6,7 +6,7 @@ MoFaCTS is actively used and stable enough for evaluation, research collaboratio
 
 - Node.js: `26.13.1` (bundled Undici `8.12.4`)
 - npm: `11.20.0`
-- Meteor: `3.6.1`
+- Meteor: `3.6.2`
 
 These versions are the contributor and CI baseline.
 

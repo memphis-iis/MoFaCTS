@@ -61,8 +61,8 @@ RUN echo "[Function] Clean Meteor local cache" && \
 RUN cd $APP_SOURCE_FOLDER && \
     echo "[Function] Select project Meteor toolchain" && \
     sha256sum .meteor/release .meteor/packages .meteor/versions package.json package-lock.json > /tmp/mofacts-toolchain.sha256 && \
-    test "$(tr -d '\r' < .meteor/release)" = "METEOR@3.6.1" && \
-    test "$(meteor --version)" = "Meteor 3.6.1" && \
+    test "$(tr -d '\r' < .meteor/release)" = "METEOR@3.6.2" && \
+    test "$(meteor --version)" = "Meteor 3.6.2" && \
     test "$(meteor node --version)" = "v26.13.1" && \
     test "$(meteor npm --version)" = "11.20.0" && \
     test "$(meteor node -p 'process.versions.undici')" = "8.12.4" && \
@@ -104,7 +104,7 @@ RUN cd $APP_SOURCE_FOLDER && \
     exit 1
 
 
-# Use the exact Node release bundled by Meteor 3.6.1.
+# Use the exact Node release bundled by Meteor 3.6.2.
 FROM node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS bundle_deps_builder
 
 ENV APP_BUNDLE_FOLDER /opt/bundle
@@ -135,10 +135,12 @@ COPY --from=meteor_builder $SCRIPTS_FOLDER $SCRIPTS_FOLDER/
 # Function: copy compiled app bundle from Meteor builder stage.
 COPY --from=meteor_builder $APP_BUNDLE_FOLDER/bundle $APP_BUNDLE_FOLDER/bundle/
 
-# Function: pin vulnerable transitive packages before dependency install.
+# Keep the Meteor native rebuild tools in the build stage. The server's
+# install script uses their executables before its production dependencies ship.
 RUN cd $APP_BUNDLE_FOLDER/bundle/programs/server && \
-    echo "[Function] Pin transitive dependency overrides" && \
-    npm pkg set "dependencies.node-gyp=12.2.0" && \
+    node -e 'const { dependencies: d } = require("./package.json"); if (d["node-gyp"] !== "10.2.0" || d["@mapbox/node-pre-gyp"] !== "2.0.3") throw Error("Review native rebuild dependency ownership")' && \
+    npm pkg set "devDependencies.node-gyp=12.2.0" "devDependencies.@mapbox/node-pre-gyp=2.0.3" && \
+    npm pkg delete "dependencies.node-gyp" "dependencies.@mapbox/node-pre-gyp" && \
     npm pkg set "dependencies.underscore=1.13.8"
 
 # Function: install server npm deps and run high-severity npm audit.
@@ -146,11 +148,13 @@ RUN cd $APP_BUNDLE_FOLDER/bundle/programs/server && \
 # can use prebuilt binaries, while source rebuilds make the image build depend
 # on external Node header downloads.
 RUN bash $SCRIPTS_FOLDER/build-meteor-npm-dependencies.sh && \
+    cd $APP_BUNDLE_FOLDER/bundle/programs/server && npm prune --omit=dev --ignore-scripts && \
+    test ! -e node_modules/node-gyp && test ! -e node_modules/@mapbox/node-pre-gyp && \
     bash $SCRIPTS_FOLDER/harden-runtime-npm-dependencies.sh && \
     rm -rf "$SCRIPTS_FOLDER/runtime-npm" && \
     echo "[Function] Install bundle npm dependencies and audit" && \
     cd $APP_BUNDLE_FOLDER/bundle/programs/server && \
-    npm audit --audit-level=high
+    npm audit --omit=dev --audit-level=high
 
 
 # Start another Docker stage, so that the final image doesn't contain the layer with the build dependencies

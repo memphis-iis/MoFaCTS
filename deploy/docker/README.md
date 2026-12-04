@@ -31,6 +31,11 @@ repository-pinned npm and
 The build uses `npm ci` and removes the build manifest before copying scripts
 into the application image.
 
+Meteor 3.6.2 supplies WebSocket driver 0.8.3 to Faye and ships another
+copy under SockJS. The hardener verifies both upstream versions, replaces
+the 0.7.5 nested copy and checks module resolution from each consumer.
+An upstream layout or version change stops the build for review.
+
 `ostrio:files@3.0.1` depends only on `eventemitter3` through npm; its obsolete
 `lodash` replacement was removed. Do not recreate that dependency or skip
 required checks conditionally to accommodate a changed bundle.

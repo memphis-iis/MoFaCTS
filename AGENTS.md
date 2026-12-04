@@ -141,6 +141,12 @@ The CI runner cleans transient test-generated `meteortesting:*` resolutions from
 - Promote the identical tested image digest to production only with explicit
   production-release authorization. Never rebuild a separate production image,
   patch the live server or substitute a newer unqualified commit.
+- Before registry promotion, compare the candidate with the live regular
+  staging container, its embedded source, the protected staging2 receipt and
+  the published platform manifest. A mismatch stops promotion. For a release
+  requiring the full audit, verify the exact staging2 receiver readback and
+  the image scan for this qualification window. The operator procedure reads
+  the staging2 release owner's record and tag-specific evidence directory.
 - Before production promotion, retain the current production image,
   configuration and release receipt as one rollback unit. After promotion,
   verify readiness, HTTPS, login, ordinary learner operation, changed features,

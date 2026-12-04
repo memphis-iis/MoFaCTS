@@ -19,7 +19,7 @@ fi
 
 cd "$APP_DIR"
 
-test "$(meteor --version)" = "Meteor 3.6.1"
+test "$(meteor --version)" = "Meteor 3.6.2"
 test "$(meteor node --version)" = "v26.13.1"
 test "$(meteor npm --version)" = "11.20.0"
 test "$(meteor node -p 'process.versions.undici')" = "8.12.4"

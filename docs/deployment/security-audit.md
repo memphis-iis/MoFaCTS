@@ -5,9 +5,41 @@ exposure and repository security. Audit findings do not stop services, change
 permissions/firewalls, deploy code or alter real accounts. Backup/recovery and
 application availability remain separate responsibilities.
 
-## Current accepted production baseline (2026-11-28)
+## Correction to the November 30 production record (2026-12-04)
 
-Production runs exact source `248858525c0cd78d67a9c257c1584bc868c2cf90`
+Regular staging had accepted source `054fdf8f` at registry index
+`sha256:8d99fa066ecaabbf8ddbd0a9eb2aa00cf9cd0e1b3e73e72fd4e1528a00affabd`
+before the production cutover. Production instead received source `567bde11`
+at index `sha256:180b97152e27acc4084c821ddd13389cf93912d2f97d0ad719aeabd867d43528`
+from an older Desktop handoff. The November 30 production receipt identifies
+that older image. The original receipt and archive remain historical evidence.
+
+The production report `production-reproducible-closeout-567bde11-meteor361-20261130`
+recorded 70 passes. Its V3 assembly carried forward 55 control results, including
+both runtime image vulnerability tiers. The operator assembly script supplied
+literal pass values for authentication executions. Report readback and archive
+verification established byte integrity. Release-specific control measurements
+must be verified independently before relying on those claims.
+
+December 4 all-severity Trivy scans of the published Linux application manifests
+reported 3 critical, 37 high, 16 medium and 7 low occurrences in each image.
+Production qualification for a replacement remains open.
+
+For a security-sensitive production promotion, keep the release-specific
+Trivy JSON as `trivy-published.json` and the independent readback receipt as
+`receiver-readback-receipt.json` in the staging2 tag's evidence directory.
+Obtain a fresh copy of the same administrator download as
+`receiver-readback.json` for preflight. Treat that download as private audit
+material and remove it through the established retention procedure after
+verification. The release verifier checks report integrity, catalog, target,
+source, platform manifest, all 70 results, readback bytes and image findings.
+An empty scanner result set or a report from another candidate stops promotion.
+Set `MOFACTS_PRODUCTION_CANDIDATE_REVISION` from the approved build manifest.
+Production independently compares that SHA with staging2 and regular staging.
+
+## Historical production baseline (2026-11-28)
+
+The November 28 production deployment ran exact source `248858525c0cd78d67a9c257c1584bc868c2cf90`
 from the same immutable image accepted on staging2; production promotion did not
 rebuild it. Registry root:
 `sha256:4e158fce2124c0cc0696577527be8ef263fde16b16c01e2791545fa44e9dff95`;
@@ -58,7 +90,7 @@ authentication, image identity and embedded source proof. Run learner practice,
 changed-feature browser checks and the functional suite on regular staging;
 do not duplicate them on staging2 for routine releases.
 
-The latest accepted staging2/production application source is `24885852`; the
+The November 28 staging2/production application source was `24885852`; the
 active signed receiver accepts catalog V3. Its live evidence, signed storage,
 independent download and archive verification are tracked in
 the [staging2 operating procedure](../../deploy/security-audit/staging2-v2-operations.md#catalog-v2-full-report-qualification)

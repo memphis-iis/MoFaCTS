@@ -58,14 +58,14 @@ jobs:
           node mofacts/scripts/security-audit/qualification/sealCapture.mjs seal \
             '${{ steps.capture.outputs.workspace }}' "$GITHUB_WORKSPACE"
 
-      - name: Install Meteor 3.6.1
+      - name: Install Meteor 3.6.2
         working-directory: ${{ steps.capture.outputs.test_app }}
-        run: curl https://install.meteor.com/?release=3.6.1 | sh
+        run: curl https://install.meteor.com/?release=3.6.2 | sh
 
       - name: Assert framework toolchain
         working-directory: ${{ steps.capture.outputs.test_app }}
         run: |
-          test "$(meteor --version)" = "Meteor 3.6.1"
+          test "$(meteor --version)" = "Meteor 3.6.2"
           test "$(meteor node --version)" = "v26.13.1"
           test "$(meteor npm --version)" = "11.20.0"
           test "$(meteor node -p 'process.versions.undici')" = "8.12.4"

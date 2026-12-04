@@ -9,6 +9,10 @@ import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { AUDIT_VERIFICATIONS } from '../../../common/securityAudit/verificationCatalog.ts';
 import { auditDigest, canonicalAuditJson } from '../../../common/securityAudit/canonicalReport.ts';
+import { assembleReproducibleCloseoutReportV3 } from '../qualification/reproducibleCloseoutV3.mjs';
+import { assembleAuditReportV2 } from '../core/assembleV2.mjs';
+import { verifyProductionCandidate } from '../qualification/verifyProductionCandidate.mjs';
+import { completeEvidenceForContract } from './helpers/completeEvidenceForContract.mjs';
 import { AUDIT_CATALOG_V2, AUDIT_SECTION_IDS, AUTHENTICATION_QUALIFICATION_CATALOG, profileControls } from '../../../common/securityAudit/catalogRegistry.ts';
 import { finalizeAuditReport } from '../../../common/securityAudit/reportV2.ts';
 import { requireMatchingSourceVerification } from '../../../common/securityAudit/verificationBundle.ts';
@@ -218,6 +222,53 @@ async function runtimeObservation(amendInventory = () => {}) {
   };
   return { observation, expected: { buildIdentity, profile: expectedRegistry.profile, inventorySha256, bundleDigestSha256 } };
 }
+
+test('promotion binds the full receiver readback, source proof, and exact image scan', async () => {
+  const { observation, expected } = await runtimeObservation();
+  const target = 'https://staging2.optimallearning.org';
+  const image = `registry.example/mofacts@sha256:${'a'.repeat(64)}`;
+  const revision = expected.buildIdentity.baseCommit;
+  const scanBytes = Buffer.from(JSON.stringify({ ArtifactName: image, CreatedAt: '2026-12-04T11:30:00Z',
+    Results: [{ Class: 'os-pkgs', Target: 'Alpine' }, { Class: 'lang-pkgs', Target: 'Node.js' }] }));
+  const byProducer = new Map();
+  for (const definition of AUTHENTICATION_QUALIFICATION_CATALOG.controls) {
+    if (!byProducer.has(definition.producerId)) byProducer.set(definition.producerId, {
+      artifactSchema: 'MoFaCTSSecurityAuditProducerArtifactV1', producerId: definition.producerId,
+      sectionId: definition.sectionId, controls: [],
+    });
+    byProducer.get(definition.producerId).controls.push({ controlId: definition.controlId, status: 'PASS',
+      evidence: completeEvidenceForContract(definition.evidenceContract) });
+  }
+  const reportEnvelope = {
+    reportId: 'qualification-binding-test', reportType: 'full', startedAt: '2026-12-04T11:00:00.000Z',
+    completedAt: '2026-12-04T11:40:00.000Z', target, scannerSourceRevision: revision, toolVersions: { node: process.version },
+    deployedApplicationRevision: { state: 'observed', value: revision }, deployedImageDigest: { state: 'observed', value: image } };
+  const producerReport = await assembleAuditReportV2({ ...reportEnvelope,
+    artifacts: [...byProducer.values()].map(artifact => ({ producerId: artifact.producerId, artifact })) }, AUDIT_CATALOG_V2);
+  const closeoutInputs = { producerReport,
+    runtimeObservation: observation, buildExpectation: expected, imageScanBytes: scanBytes,
+    authenticationSmoke: { ordinaryLoginSmokePassed: true, resetSmokePassed: true, passwordlessSmokePassed: true },
+    network: { cloudUnexpectedAllowRuleCount: 0, hostUnexpectedAllowRuleCount: 0, unexpectedListenerCount: 0,
+      unexpectedDockerPublicationCount: 0, httpReachable: true, httpsReachable: true },
+    mongodb: { disposableUnauthenticatedReadRejected: true, disposableAuthenticatedReadSucceeded: true,
+      authEnabled: true, privateBinding: true, unexpectedDockerPublicationCount: 0, authenticatedHealthPassed: true },
+    ...reportEnvelope };
+  const report = await assembleReproducibleCloseoutReportV3(closeoutInputs);
+  await assert.rejects(assembleReproducibleCloseoutReportV3({
+    ...closeoutInputs, startedAt: '2026-12-04T11:01:00.000Z',
+  }), /audit window/);
+  const readbackBytes = Buffer.from(canonicalAuditJson(report));
+  const inputs = { revision, image, readbackBytes, scanBytes, receipt: { ingestedReportMatched: true,
+    target, reportId: report.reportId, digestSha256: report.digestSha256,
+    reportBytesSha256: createHash('sha256').update(readbackBytes).digest('hex') } };
+  assert.equal((await verifyProductionCandidate(inputs)).reportId, report.reportId);
+  const medium = JSON.parse(scanBytes);
+  medium.Results[0].Vulnerabilities = [{ Severity: 'MEDIUM', VulnerabilityID: 'CVE-example', PkgName: 'example' }];
+  await assert.rejects(verifyProductionCandidate({ ...inputs, scanBytes: Buffer.from(JSON.stringify(medium)) }),
+    /unresolved vulnerability findings/);
+  await assert.rejects(verifyProductionCandidate({ ...inputs, revision: 'f'.repeat(40) }), /identity/);
+  await assert.rejects(verifyProductionCandidate({ ...inputs, receipt: { ...inputs.receipt, digestSha256: '0'.repeat(64) } }), /receipt/);
+});
 
 test('matches the runtime response to the independent proof and recomputes all hashes', async () => {
   const { observation, expected } = await runtimeObservation();

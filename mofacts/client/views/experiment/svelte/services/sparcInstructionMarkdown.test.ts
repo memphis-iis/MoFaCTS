@@ -27,6 +27,15 @@ The interval is \([50-6,\;50+6]=[44,\;56]\).`;
       assert.match(root.textContent!, /Margin of error/);
     }
   });
+  it('renders the componentwise product from a reloaded SPARC explanation', () => {
+    const equation = String.raw`(g\odot h)_i=g_i h_i`;
+    const saved = JSON.stringify('value to the matching state component: \\(' + equation + '\\).');
+    const root = fragment(JSON.parse(saved));
+    assert.equal(root.querySelectorAll('.katex').length, 1);
+    assert.match(root.querySelector('math')?.textContent ?? '', /\u2299/);
+    assert.equal(root.querySelectorAll('math msub').length, 3);
+    assert.match(root.textContent!, /matching state component/);
+  });
   it('handles math in GFM tables, emphasis, lists and multiline display blocks', () => {
     const root = fragment(String.raw`| Quantity | Formula |
 | --- | --- |

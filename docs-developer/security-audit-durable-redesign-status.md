@@ -1,6 +1,27 @@
 # Security Audit Durable Redesign Status
 
-The current routine staging candidate is `b444741cfbb6c089ce6263e3275faa5b7b3752fc`.
+## December 4 corrective release
+
+Regular staging and staging2 were verified on source `054fdf8f`. Production
+was verified on `567bde11`. The November 30 production cutover used a previous
+staging handoff. Its original report and archive remain intact. See the
+[corrected production record](../docs/deployment/security-audit.md#correction-to-the-november-30-production-record-2026-12-04)
+for the evidence limitations and December 4 findings. The corrective
+production release is pending.
+
+December 4 local diagnostic image scans covered all Trivy severities. The
+application image had zero OS or Node package findings, the Mongo MCP sidecar
+had zero findings, and the Redis replacement had zero findings. Redis 7.4.12
+also preserved a disposable append-only value across restart. The Playwright
+sidecar retained 48 medium and 17 low OS findings. The same-major MongoDB
+server vendor image retained 151 findings, including a critical Go standard
+library advisory in its privilege-drop helper. These scans concern local
+replacement candidates. The published release image, staging deployments,
+production qualification and production promotion are pending.
+
+## Historical staging qualification
+
+The routine staging candidate at this point was `b444741cfbb6c089ce6263e3275faa5b7b3752fc`.
 Its clean-commit Meteor and four operator Security checks passed, and the same
 image was deployed through staging2 to regular staging on 2026-11-30 UTC. The
 targeted student Next KC browser regression and history reconciliation passed.
@@ -10,7 +31,7 @@ and the two remaining full-suite coverage limitations. This routine staging
 release does not supersede production's full-audit qualification or authorize
 production promotion.
 
-Current production source remains
+On November 28 production source was
 `248858525c0cd78d67a9c257c1584bc868c2cf90`. Its single qualified image was
 built once, accepted on staging2 and regular staging, and promoted unchanged to
 production. Registry root:
@@ -22,7 +43,7 @@ configuration:
 Staging2 and production retain separate rollback directories, release records,
 host observations and signed reports.
 
-The current Meteor 3.6.1 dependency-maintenance candidate is exact source
+The subsequent Meteor 3.6.1 dependency-maintenance candidate was exact source
 `567bde11f65784d5acbca7c40370145a23ca1796`. It has passed source, Meteor,
 immutable-image, staging2 and regular-staging qualification. Its registry root is
 `sha256:180b97152e27acc4084c821ddd13389cf93912d2f97d0ad719aeabd867d43528`;
@@ -30,8 +51,7 @@ Linux/amd64 manifest
 `sha256:6017667299f53299083ec0fac251c7a3fb7e683634042f7624bda61d451decd3`;
 configuration
 `sha256:7883176aa5d6b8f365d350169cddf85218f822191ede9217d605e1bd3be734a9`.
-Production remains on the prior accepted image until a separate production
-promotion is explicitly authorized. Earlier deployment identities below are
+Production subsequently received this image on November 30. See the December 4 correction above. Earlier deployment identities below are
 historical evidence, not current work.
 
 **Checklist interpretation:** the current completion sections at the top of
@@ -2372,6 +2392,8 @@ closed. The old catalog's literal flag claim is not silently reinterpreted; the
 new observation is gated on the planned next catalog version.
 
 ## Standing execution ledger (2026-11-11)
+
+December 4 corrective release: the operator authorized one full Meteor CI invocation on the isolated Linux worker after the candidate is frozen and its prerequisite checks pass. Reserved, unused. Record the exact commit and result here when invoked.
 
 Phil approved completion of the remaining written plan with intentional commits/
 pushes, agreed staging2 build/deploy/rollback work and up to ten full Meteor

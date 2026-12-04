@@ -63,7 +63,7 @@ export async function acquireRepositoryToolObservationsV2({ repositoryDirectory,
     catch { observations['runtime-image'] = unavailable('identity-unavailable'); return observations; }
     const imageReport = path.join(temporary, 'trivy.json');
     const image = await run('trivy', ['image', '--quiet', '--scanners', 'vuln', '--format', 'json',
-      '--output', imageReport, '--severity', 'HIGH,CRITICAL', runtimeImage], root, 30 * 60 * 1000);
+      '--output', imageReport, '--severity', 'UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL', runtimeImage], root, 30 * 60 * 1000);
     observations['runtime-image'] = failed(image)
       || parseTrivyRepositoryObservationV2(await reportResult(image, imageReport), runtimeImage);
     return observations;

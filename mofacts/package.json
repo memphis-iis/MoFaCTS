@@ -92,7 +92,7 @@
     "acorn": "8.15.0",
     "connect": "^3.7.0",
     "deep-chat": "^2.4.2",
-    "dompurify": "^3.4.17",
+    "dompurify": "3.5.1",
     "double-metaphone": "^2.0.0",
     "fast-xml-parser": "^5.12.1",
     "highs": "1.15.4",

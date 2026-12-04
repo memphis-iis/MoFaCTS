@@ -683,8 +683,9 @@ test('production hardening assets preserve reviewed findings and remove unnecess
   assert.match(runtimeNpmHardening, /assert_package_version "\$ACCOUNTS_NPM_ROOT\/node-gyp-build\/package\.json" '4\.8\.4'/);
   assert.doesNotMatch(runtimeNpmHardening, /rm -rf "\$ACCOUNTS_NPM_ROOT"/);
   assert.deepEqual(Object.keys(replacementManifest.dependencies).sort(), [
-    'baseline-browser-mapping', 'browserslist', 'caniuse-lite', 'electron-to-chromium', 'nanoid',
-    'node-releases', 'openpgp', 'postcss', 'source-map-js', 'svgo', 'tmp', 'update-browserslist-db',
+    '@babel/runtime', 'baseline-browser-mapping', 'browserslist', 'caniuse-lite', 'colord', 'cookie',
+    'electron-to-chromium', 'nanoid', 'node-releases', 'openpgp', 'postcss', 'postcss-selector-parser',
+    'source-map-js', 'svgo', 'tmp', 'update-browserslist-db', 'uuid', 'websocket-driver',
   ]);
   assert.deepEqual(replacementLock.packages[''].dependencies, replacementManifest.dependencies);
   for (const [name, version] of Object.entries(replacementManifest.dependencies)) {

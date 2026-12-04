@@ -7,7 +7,7 @@ This folder contains executable deployment examples and scripts for MoFaCTS. Hum
 - `docker-compose.yml`: canonical Self-Hosted MoFaCTS app, authenticated MongoDB, and Redis runtime.
 - `docker-compose.local.yml`: local supporting-service overrides, including the
   MongoDB host port used by the source watcher.
-- `docker-compose.change-streams-qualification.yml`: test-only stable-3.6.1
+- `docker-compose.change-streams-qualification.yml`: test-only stable-3.6.2
   Change Streams recovery qualification override; it is not part of the
   production path.
 - `.env.self-hosted.example`: shareable self-hosted environment template. Copy it to ignored `.env.self-hosted`.
@@ -36,7 +36,7 @@ deployment does not execute it or copy learner records.
 
 Run Docker Compose from this folder.
 
-The current toolchain is Meteor `3.6.1`, Node `26.13.1`, npm `11.20.0` and
+The current toolchain is Meteor `3.6.2`, Node `26.13.1`, npm `11.20.0` and
 built-in Undici `8.12.4`. The Dockerfile uses the digest-pinned
 `geoffreybooth/meteor-base:3.6` image only as a CLI bootstrap. In the application directory the official CLI
 selects the project's exact `.meteor/release`, and the build asserts all four
@@ -178,8 +178,8 @@ Compose command unless the qualification gate passes and the production change
 is separately authorized.
 
 The opt-in client/server regression matrix is exercised by the manually
-triggered `Meteor 3.6.1 Change Streams qualification` GitHub Actions workflow.
-That workflow installs stable Meteor 3.6.1, starts a disposable MongoDB 8
+triggered `Meteor 3.6.2 Change Streams qualification` GitHub Actions workflow.
+That workflow installs stable Meteor 3.6.2, starts a disposable MongoDB 8
 one-member replica set, selects the qualification overlay's exact environment
 contract, and runs the existing supported Linux Meteor/Playwright test path.
 It is intentionally separate from ordinary CI because its purpose is to
@@ -268,7 +268,7 @@ This workflow is local verification, not production release confidence.
 
 ## Security Notes
 
-- Meteor 3.6.1 reads MongoDB's default consistency settings. After primary
+- Meteor 3.6.2 reads MongoDB's default consistency settings. After primary
   election, the replica-set initializer idempotently grants the configured app
   user the admin-scoped `mofactsReadDefaultConcern` role. Its only privilege is
   `getDefaultRWConcern` on the cluster resource; it has no inherited roles and

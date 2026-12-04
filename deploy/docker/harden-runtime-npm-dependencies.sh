@@ -39,7 +39,7 @@ replace_package() {
   assert_package_version "$source/package.json" "$version"
   test -f "$destination/package.json"
   rm -rf -- "$destination"
-  mv -- "$source" "$destination"
+  cp -a -- "$source" "$destination"
   assert_package_version "$destination/package.json" "$version"
 }
 
@@ -63,6 +63,21 @@ assert_package_version "$MINIFIER_CSS_NPM_ROOT/nanoid/package.json" '3.3.15'
 assert_package_version "$MINIFIER_CSS_NPM_ROOT/source-map-js/package.json" '1.2.1'
 assert_package_version "$MINIFIER_CSS_NPM_ROOT/svgo/package.json" '2.8.2'
 assert_package_version "$MINIFIER_CSS_NPM_ROOT/browserslist/package.json" '4.28.4'
+DDP_NPM_ROOT="$SERVER_NPM_ROOT/ddp-server/node_modules"
+SOCKJS_NPM_ROOT="$DDP_NPM_ROOT/sockjs/node_modules"
+assert_package_version "$DDP_NPM_ROOT/sockjs/package.json" '0.3.24'
+assert_package_version "$DDP_NPM_ROOT/websocket-driver/package.json" '0.8.3'
+assert_package_version "$SOCKJS_NPM_ROOT/websocket-driver/package.json" '0.7.5'
+assert_package_version "$ACCOUNTS_NPM_ROOT/cross-spawn/package.json" '7.1.2'
+for owner in logging ecmascript ecmascript-runtime; do
+  assert_package_version "$SERVER_NPM_ROOT/$owner/node_modules/@babel/runtime/package.json" '7.20.7'
+done
+for owner in ddp-server inter-process-messaging; do
+  assert_package_version "$SERVER_NPM_ROOT/$owner/node_modules/uuid/package.json" '8.3.2'
+done
+assert_package_version "$MINIFIER_CSS_NPM_ROOT/colord/package.json" '2.9.3'
+assert_package_version "$MINIFIER_CSS_NPM_ROOT/postcss-selector-parser/package.json" '6.1.4'
+assert_package_version "$WEBAPP_NPM_ROOT/cookie/package.json" '0.4.1'
 
 echo '[Function] Install the locked runtime replacements with their own dependencies'
 cp -- "$REPLACEMENT_MANIFEST/package.json" "$REPLACEMENT_MANIFEST/package-lock.json" "$HARDENING_WORKDIR/"
@@ -71,11 +86,40 @@ npm ci --prefix "$HARDENING_WORKDIR" --install-strategy=nested --omit=dev \
 
 replace_package "$EMAIL_NPM_ROOT" openpgp
 replace_package "$WEBAPP_NPM_ROOT" tmp
+replace_package "$SOCKJS_NPM_ROOT" websocket-driver
+replace_package "$WEBAPP_NPM_ROOT" cookie
+for owner in logging ecmascript ecmascript-runtime; do
+  replace_package "$SERVER_NPM_ROOT/$owner/node_modules" @babel/runtime
+done
+for owner in ddp-server inter-process-messaging; do
+  replace_package "$SERVER_NPM_ROOT/$owner/node_modules" uuid
+done
+for package in colord postcss-selector-parser; do
+  replace_package "$MINIFIER_CSS_NPM_ROOT" "$package"
+done
 for package in postcss nanoid source-map-js svgo browserslist baseline-browser-mapping \
   caniuse-lite electron-to-chromium node-releases update-browserslist-db
 do
   replace_package "$MINIFIER_CSS_NPM_ROOT" "$package"
 done
+
+node - "$DDP_NPM_ROOT" "$WEBAPP_NPM_ROOT" "$MINIFIER_CSS_NPM_ROOT" <<'NODE'
+const assert = require('node:assert/strict');
+const { createRequire } = require('node:module');
+const [ddp, webapp, minifier] = process.argv.slice(2);
+const sockjs = createRequire(ddp + '/sockjs/package.json');
+const faye = createRequire(sockjs.resolve('faye-websocket/package.json'));
+for (const resolveFrom of [sockjs, faye]) {
+  assert.equal(resolveFrom('websocket-driver/package.json').version, '0.8.3');
+  assert.equal(typeof resolveFrom('websocket-driver').http, 'function');
+}
+assert.equal(typeof sockjs('faye-websocket').isWebSocket, 'function');
+assert.equal(typeof require(ddp + '/sockjs').createServer().installHandlers, 'function');
+assert.ok(sockjs('uuid').validate(sockjs('uuid').v4()));
+assert.equal(require(webapp + '/cookie').parse('lesson=ready').lesson, 'ready');
+assert.equal(require(minifier + '/colord').colord('#fff').toHex(), '#ffffff');
+assert.equal(require(minifier + '/postcss-selector-parser')().processSync('.lesson'), '.lesson');
+NODE
 
 node - "$WEBAPP_NPM_ROOT" "$MINIFIER_CSS_NPM_ROOT" "$EMAIL_NPM_ROOT" <<'NODE'
 const [webappRoot, minifierRoot, emailRoot] = process.argv.slice(2);

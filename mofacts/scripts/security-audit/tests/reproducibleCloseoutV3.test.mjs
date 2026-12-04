@@ -3,7 +3,7 @@ import test from 'node:test';
 import { REPRODUCIBLE_QUALIFICATION_CATALOG } from '../../../common/securityAudit/catalogRegistry.ts';
 import { parseAuditEvidence } from '../../../common/securityAudit/evidenceContracts.ts';
 import { REPRODUCIBLE_AUTHENTICATION_CONTROL_CASES } from '../../../common/securityAudit/verificationCatalog.ts';
-import { assembleReproducibleCloseoutReportV3, composeReproducibleCloseoutArtifactsV3,
+import { assembleReproducibleCloseoutReportV3, closeoutImageControls, composeReproducibleCloseoutArtifactsV3,
   reproducibleReplacementRowsV3 } from '../qualification/reproducibleCloseoutV3.mjs';
 
 const authenticationExecutions = () => [...new Set(Object.values(REPRODUCIBLE_AUTHENTICATION_CONTROL_CASES).flat())]
@@ -85,11 +85,13 @@ test('the five reviewed producers compose one strict 70-control V3 report', asyn
     const definition = REPRODUCIBLE_QUALIFICATION_CATALOG.controls.find(row => row.controlId === control.controlId);
     control.evidence = completeEvidenceForContract(definition.evidenceContract, 'PASS');
   }
-  const composed = composeReproducibleCloseoutArtifactsV3({ retainedArtifacts: artifacts,
+  const imageRows = artifacts.flatMap(artifact => artifact.controls).filter(control =>
+    control.controlId.startsWith('repository.runtime-image-vulnerabilities.'));
+  const composed = composeReproducibleCloseoutArtifactsV3({ retainedArtifacts: artifacts, imageRows,
     authenticationExecutions: authenticationExecutions(), authenticationSmoke, network, mongodb });
   assert.equal(composed.length, 5);
   assert.equal(composed.flatMap(artifact => artifact.controls).length, 70);
-  const report = await assembleReproducibleCloseoutReportV3({ retainedArtifacts: artifacts,
+  await assert.rejects(assembleReproducibleCloseoutReportV3({ retainedArtifacts: artifacts,
     authenticationExecutions: authenticationExecutions(), authenticationSmoke, network, mongodb,
     reportId: 'staging2-reproducible-closeout', reportType: 'full',
     startedAt: '2026-11-27T12:00:00.000Z', completedAt: '2026-11-27T12:01:00.000Z',
@@ -97,8 +99,22 @@ test('the five reviewed producers compose one strict 70-control V3 report', asyn
     deployedApplicationRevision: { state: 'observed', value: '8e3a0a484d146ce85b9733d6065a9d2806296e82' },
     deployedImageDigest: { state: 'observed', value: `registry.example/mofacts@sha256:${'a'.repeat(64)}` },
     toolVersions: { node: process.version },
-  });
-  assert.equal(report.catalogVersion, 3);
-  assert.deepEqual(report.counts, { pass: 70, fail: 0, error: 0, notApplicable: 0,
-    info: 0, low: 0, medium: 0, high: 0, critical: 0 });
+  }), /runtime bundle evidence/);
+});
+
+test('release image tiers require in-window scan bytes for the observed image', () => {
+  const image = `registry.example/mofacts@sha256:${'a'.repeat(64)}`;
+  const envelope = { startedAt: '2026-12-04T11:00:00Z', completedAt: '2026-12-04T12:00:00Z',
+    deployedImageDigest: { state: 'observed', value: image } };
+  const raw = { ArtifactName: image, CreatedAt: '2026-12-04T11:30:00Z', Results: [
+    { Class: 'os-pkgs', Target: 'Alpine' },
+    { Class: 'lang-pkgs', Target: 'Node.js', Vulnerabilities: [
+      { Severity: 'CRITICAL', VulnerabilityID: 'CVE-example', PkgName: 'example' },
+    ] },
+  ] };
+  const classify = input => closeoutImageControls(Buffer.from(JSON.stringify(input)), envelope);
+  assert.equal(classify(raw).find(row => row.controlId.endsWith('.critical')).status, 'FAIL');
+  assert.throws(() => classify({ ...raw, CreatedAt: '2026-11-30T11:30:00Z' }), /window/);
+  assert.throws(() => classify({ ...raw, ArtifactName: image.replace('registry.example', 'other.example') }), /image/);
+  assert.throws(() => classify({ ...raw, Results: [] }), /coverage/);
 });

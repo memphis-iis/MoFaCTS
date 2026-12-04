@@ -48,10 +48,13 @@ the staging2 report cannot be relabeled for another target.
 4. Image/release observers under `qualification/` independently bind the source
    snapshot, published Linux/amd64 manifest, running image, protected release
    receipt and deployed registry.
-5. `qualification/reproducibleCloseoutV3.mjs` replaces exactly the fifteen V3
-   evidence rows in the five reviewed producer artifacts. It rejects incomplete
-   producers, non-passing unchanged rows, duplicate/missing controls and any
-   result other than exactly seventy unique controls.
+5. `qualification/reproducibleCloseoutV3.mjs` reads the full catalog V2 producer
+   report for the same target, scanner, application revision, platform digest
+   and measurement window. It carries observed outcomes into the V3 contracts,
+   derives the fifteen replacement rows and remeasures both image tiers from
+   the original image scan. Authentication executions come from the deployed
+   verification bundle matched against the independent build expectation.
+   Nonpassing controls remain visible and block production acceptance.
 6. `report/uploadV2.mjs` sends one bounded signed request. The receiver validates
    the signature, target, time, catalog, digest and replay constraints before
    storage. Administrator list/get/download reads the stored bytes back.
