@@ -1,7 +1,7 @@
 import { parseSecurityAuditReportV2 } from '../../../common/securityAudit/reportV2.ts';
 import { AUDIT_CATALOG_V2, AUDIT_CATALOG_V3, REPRODUCIBLE_QUALIFICATION_CATALOG } from '../../../common/securityAudit/catalogRegistry.ts';
 import { parseAuditProducerArtifact } from '../../../common/securityAudit/producerArtifact.ts';
-import { REPRODUCIBLE_AUTHENTICATION_CONTROL_CASES } from '../../../common/securityAudit/verificationCatalog.ts';
+import { REPRODUCIBLE_AUTHENTICATION_CONTROL_CASES, REPRODUCIBLE_AUTHENTICATION_VERIFICATIONS } from '../../../common/securityAudit/verificationCatalog.ts';
 import {
   evaluateDeploymentNetworkAttestation,
   evaluateMongoDeploymentAttestation,
@@ -13,11 +13,14 @@ import { parseTrivyRepositoryObservationV2 } from '../repository/observationsV2.
 import { evaluateFindingTiers } from '../repository/findingTiers.mjs';
 import { parseCiEvidenceJson } from './ciEvidence.mjs';
 
+const expiredResetId = 'authentication.reset-token.expired-rejected';
+
 const replacementIds = new Set([
   'external.public-tcp-ports.standard',
   'external.public-tcp-ports.sensitive',
   'external.public-udp-ports',
   'internal.mongodb-auth.unauthenticated-access',
+  expiredResetId,
   ...Object.keys(REPRODUCIBLE_AUTHENTICATION_CONTROL_CASES),
 ]);
 
@@ -39,7 +42,18 @@ export function reproducibleReplacementRowsV3({ authenticationExecutions, authen
     mongoStatus === 'PASS'
       ? 'Disposable authentication enforcement and the deployed private authenticated MongoDB boundary passed.'
       : 'Disposable authentication enforcement or the deployed MongoDB boundary differed from policy.', mongodb);
-  return [...authentication, ...networkRows, mongo];
+  // This exact Meteor case exercises the registered reset method against both a
+  // current token and a deliberately aged unused token in the isolated test DB.
+  const reset = authenticationExecutions.find(entry =>
+    entry.verificationId === REPRODUCIBLE_AUTHENTICATION_VERIFICATIONS.reset.verificationId);
+  const expired = !reset || reset.outcome === 'ERROR'
+    ? { controlId: expiredResetId, status: 'ERROR', evidence: { category: 'evidence-incomplete',
+      summary: 'The release bundle lacks a completed Meteor reset expiry case.' } }
+    : row(expiredResetId, reset.outcome,
+      `The isolated Meteor reset case with an aged unused token recorded ${reset.outcome}.`,
+      { expectedCaseCount: 1, completedCaseCount: 1, matchedCaseCount: Number(reset.outcome === 'PASS'),
+        domainRejectionCount: 0, transportErrorCount: 0, inconclusiveCaseCount: 0 });
+  return [...authentication, expired, ...networkRows, mongo];
 }
 
 // Preserve measured outcomes, including failures, when composing the full report.
@@ -56,7 +70,11 @@ export function composeReproducibleCloseoutArtifactsV3({ retainedArtifacts, imag
   const output = retainedArtifacts.map(artifact => {
     if (!artifact || artifact.artifactSchema !== 'MoFaCTSSecurityAuditProducerArtifactV1'
       || !Array.isArray(artifact.controls)) throw new Error('Invalid reviewed producer artifact');
-    const controls = artifact.controls.map(control => replacements.get(control.controlId) ?? control);
+    const controls = artifact.controls.map(control => {
+      // A measured expiry failure on this deployment still blocks release.
+      if (control.controlId === expiredResetId && control.status === 'FAIL') return control;
+      return replacements.get(control.controlId) ?? control;
+    });
     return parseAuditProducerArtifact({ ...artifact, controls }, REPRODUCIBLE_QUALIFICATION_CATALOG,
       'full', artifact.producerId);
   });

@@ -53,17 +53,28 @@ const retainedArtifacts = () => [...new Set(REPRODUCIBLE_QUALIFICATION_CATALOG.c
       })) };
   });
 
-test('the reproducible closeout emits exactly fifteen passing replacement rows', () => {
+test('the reproducible closeout emits exactly sixteen passing replacement rows', () => {
   const rows = reproducibleReplacementRowsV3({ authenticationExecutions: authenticationExecutions(),
     authenticationSmoke, network, mongodb });
-  assert.equal(rows.length, 15);
-  assert.equal(new Set(rows.map(row => row.controlId)).size, 15);
+  assert.equal(rows.length, 16);
+  assert.equal(new Set(rows.map(row => row.controlId)).size, 16);
   assert.ok(rows.every(row => row.status === 'PASS'));
   for (const row of rows) {
-    const contract = row.controlId.startsWith('authentication.') ? 'reproducible-authentication-v1'
-      : row.controlId === 'internal.mongodb-auth.unauthenticated-access' ? 'mongodb-deployment-attestation-v1'
-        : 'deployment-network-attestation-v1';
+    const contract = REPRODUCIBLE_QUALIFICATION_CATALOG.controls.find(definition =>
+      definition.controlId === row.controlId).evidenceContract;
     parseAuditEvidence(contract, row.status, row.evidence);
+  }
+});
+
+test('expiry follows the executed reset case and missing proof stays incomplete', () => {
+  const id = 'reproducible.authn.reset-and-session-revocation';
+  const others = authenticationExecutions().filter(entry => entry.verificationId !== id);
+  for (const outcome of [undefined, 'ERROR', 'FAIL', 'PASS']) {
+    const executions = outcome ? [...others, { verificationId: id, outcome }] : others;
+    const rows = reproducibleReplacementRowsV3({ authenticationExecutions: executions, authenticationSmoke, network, mongodb });
+    const expiry = rows.find(entry => entry.controlId === 'authentication.reset-token.expired-rejected');
+    assert.equal(expiry.status, outcome ?? 'ERROR');
+    parseAuditEvidence('verification-observations-v1', expiry.status, expiry.evidence);
   }
 });
 
@@ -87,8 +98,14 @@ test('the five reviewed producers compose one strict 70-control V3 report', asyn
   }
   const imageRows = artifacts.flatMap(artifact => artifact.controls).filter(control =>
     control.controlId.startsWith('repository.runtime-image-vulnerabilities.'));
+  const expiry = artifacts.flatMap(artifact => artifact.controls).find(control =>
+    control.controlId === 'authentication.reset-token.expired-rejected');
+  expiry.status = 'FAIL';
+  expiry.evidence.metrics.matchedCaseCount = 0;
   const composed = composeReproducibleCloseoutArtifactsV3({ retainedArtifacts: artifacts, imageRows,
     authenticationExecutions: authenticationExecutions(), authenticationSmoke, network, mongodb });
+  assert.equal(composed.flatMap(artifact => artifact.controls).find(control =>
+    control.controlId === expiry.controlId).status, 'FAIL');
   assert.equal(composed.length, 5);
   assert.equal(composed.flatMap(artifact => artifact.controls).length, 70);
   await assert.rejects(assembleReproducibleCloseoutReportV3({ retainedArtifacts: artifacts,

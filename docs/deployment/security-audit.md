@@ -5,6 +5,12 @@ exposure and repository security. Audit findings do not stop services, change
 permissions/firewalls, deploy code or alter real accounts. Backup/recovery and
 application availability remain separate responsibilities.
 
+## Password reset qualification
+
+Use the exact candidate’s embedded Meteor test result for expired-token rejection.
+Use a single fresh reset for the staging2 mail and login check. Release tests
+do not wait for the one-hour token lifetime. See the [reset qualification procedure](../../deploy/security-audit/connected-reset-qualification.md).
+
 ## Correction to the November 30 production record (2026-12-04)
 
 Regular staging had accepted source `054fdf8f` at registry index

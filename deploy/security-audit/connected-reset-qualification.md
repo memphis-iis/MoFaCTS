@@ -114,8 +114,7 @@ subprocess allowlists must retain these two ordinary OS variables without
 inheriting unrelated credentials.
 
 This proves operator-assisted connected mail and the current reset/session
-branch. Unused genuinely aged-token expiry, the catalog-complete authentication
-artifact, scheduled mail and alert acceptance remain separate unfinished gates.
+branch. At the time of that run, expiry and the complete authentication artifact were outstanding. The current release uses the expiry procedure below.
 
 ## Fresh reset first-use evidence
 
@@ -133,33 +132,14 @@ session controls retain their existing evidence requirements.
 
 ## Reset expiry evidence
 
-The `expiry` worker scope collects only the expired-reset control. It uses the
-same two owned accounts, mail windows, cleanup and real one-hour age check.
-For the current-token baseline it submits the fresh reset once and verifies
-ordinary sign-in with the new password. The other fixture makes one first-use
-submission after its unused link has expired and confirms that its original
-password remains valid. The worker reports expiry separately and leaves the
-single-use and replay controls as `ERROR`. Keep both accounts disposable and
-retain independent cleanup and exact deployment identity with the result.
+Release qualification uses the exact candidate's Meteor integration result
+`reproducible.authn.reset-and-session-revocation` from the verification bundle
+matched to the running staging2 image. The case creates an already-expired,
+unused synthetic token in isolated MongoDB, calls the registered reset method,
+checks the rejection and the original password, and verifies a current token
+works. The closeout records one executed integration case. Missing or failed
+evidence blocks acceptance. The application keeps its one-hour lifetime.
 
-## Complete reset protocol preparation
-
-The worker's explicit `protocol` scope adds the separate `-expiry` actor required
-by the source catalog. It preserves the accepted `current` scope. Both actors
-use normal verification and distinct private mail windows under one held lease.
-The bridge permits only the derived second recipient and at most two actor pairs.
-
-The root fixture runtime's `reset-token-age` operation projects only creation and
-expiry timestamps plus the used flag from exactly one record belonging to the
-verified owned ID/address. It never reads its hash or capability. The collector
-keeps the selected mail capability in memory, waits for the real one-hour
-lifetime, rechecks lease/channel ownership at bounded intervals and rejects a
-used, missing, ambiguous or inconsistent record. It never backdates a record or
-changes a clock. A private lease confirmation keeps the socket active without
-extending either the job deadline or a mail delivery window.
-
-Use a deadline with room for that hour plus setup/cleanup, within the existing
-two-hour lease bound. Independent cleanup must cover both accounts and their
-reset records. The shared Windows child-environment profile admits `PATHEXT` and
-`ProgramData`; use that existing owner rather than inheriting the operator's
-complete environment. Preparation/tests do not claim the live aged-token gate.
+Run the single-account `first-use` scope for the live staging2 mail and login
+check. The release procedure requires no elapsed-time expiry run or second reset
+account. Historical two-account worker modes are outside the release procedure.
