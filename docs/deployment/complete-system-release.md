@@ -109,6 +109,20 @@ staging, security and compatibility checks pass. Record that component's
 actual result and retain every outstanding finding. Complete-release
 acceptance remains pending while another production component is unresolved.
 
+For a Redis image replacement, preserve the previous canonical Compose files,
+private environment/settings, application receipt and Redis image identity as
+one host-private rollback unit. Pull the pinned image after checking free
+space. Save Redis, stop only its container, and archive its complete `/data`
+directory before replacement. Install the committed canonical Compose file,
+then use the target's existing Compose project and overlays with
+`up -d --no-deps --no-build --pull never --wait redis`. Confirm that the app and
+MongoDB container identities did not change, that Redis rejects anonymous
+access and accepts the configured password, and that its health and image
+match the candidate. Recheck application health and readiness. Retain the
+old image and data archive for explicit recovery; never discard or rewrite
+the Redis volume to make an upgrade start. Perform these steps on staging2,
+regular staging and production in that order.
+
 ```powershell
 node deploy/security-audit/verify-service-images.mjs release-services.json observed-services.json evidence-directory
 ```
