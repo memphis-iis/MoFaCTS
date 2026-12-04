@@ -117,6 +117,16 @@ Compose pins both MongoDB and its initializer to that digest. Registry scan,
 deployment-source Security checks and live qualification remain separate gates;
 this publication does not establish deployment or close production findings.
 
+Deployment source `4ac8669e` passed secrets and both dependency jobs, but both
+copies of the host fixture timed out at 90 seconds. The operator runner was
+invoking the original suite and the V2 aggregate that already imports it.
+The canonical operator and optional hosted commands now invoke the complete
+V2 aggregate once. No test, assertion or timeout was removed or relaxed.
+The failed run remains retained; a new source freeze and all four checks are
+required before deployment. The application and frozen MongoDB image do not
+change. The disposable MongoDB test project and its synthetic volume were
+removed after its complete evidence was retained.
+
 On the existing Linux toolchain, both source-security suites passed 698 tests
 with four Windows-only skips; all seven Windows supplementary tests passed.
 An earlier plain Node container lacked jq and failed five tests; that failed

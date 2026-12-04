@@ -53,5 +53,8 @@ The GitHub evidence-acquisition adapter continues to reject missing hosted proof
 do not relabel this result as a hosted push run. Image/source qualification and
 staging2 deployment acceptance retain their existing owners and requirements.
 No Meteor invocation occurs, and this command consumes no Meteor allowance.
+The source job invokes the V2 aggregate once; it already imports the complete
+original suite. Do not pass both entry points to Node, which duplicates the
+original tests and runs their expensive host fixtures concurrently.
 Run it for changed security inputs and before the relevant release milestone;
 reuse exact unchanged evidence instead of repeating it for documentation edits.

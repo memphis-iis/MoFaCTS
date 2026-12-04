@@ -31,7 +31,9 @@ export function runSecurityLanes(source, evidence, execute) {
   lane('source-contracts', () => {
     command('source-install', 'npm', ['ci', '--ignore-scripts'], app);
     command('source-surfaces', process.execPath, ['scripts/security-audit/checkRegistrationBypasses.mjs'], app);
-    command('source-tests', process.execPath, ['--test', 'scripts/security-audit/source-security.test.mjs',
+    // V2 imports the complete original suite. Running both entry points repeats
+    // every original test and makes their host fixtures compete for worker CPU.
+    command('source-tests', process.execPath, ['--test',
       'scripts/security-audit/source-security-v2.test.mjs'], app);
   });
   for (const [name, directory] of [

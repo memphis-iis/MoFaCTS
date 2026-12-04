@@ -49,7 +49,7 @@ jobs:
 
       - name: Test sanitized report and scanner contracts
         working-directory: mofacts
-        run: node --test scripts/security-audit/source-security.test.mjs scripts/security-audit/source-security-v2.test.mjs
+        run: node --test scripts/security-audit/source-security-v2.test.mjs
 
   dependency-audits:
     name: Dependency audit (${{ matrix.name }})
