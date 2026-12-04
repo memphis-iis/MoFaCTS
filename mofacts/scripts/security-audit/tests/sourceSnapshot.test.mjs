@@ -210,6 +210,10 @@ test('capture rejects undeclared input families and executable capture instructi
     recipe.replace('COPY ./Dockerfile ./.dockerignore /', 'RUN echo unsafe'),
     `${recipe}\nCOPY ./other /other`, `${recipe}\nADD https://example.test/source /source`,
     `${recipe}\nRUN --mount=type=bind,target=/source true`,
+    recipe.replace('from=compiler_npm,source=', 'from=external,source='),
+    recipe.replace('source=/compiler-npm/node_modules/uuid,target=', 'source=/unreviewed,target='),
+    recipe.replace('target=/root/.meteor/packages/ddp-server/3.6.2/npm/node_modules/uuid',
+      'target=/root/.meteor/packages/ddp-server/3.6.2/npm/node_modules/uuid,rw'),
   ]) assert.throws(() => captureRoots(changed), /validation failed/);
 });
 test('capture inventory cannot include undeclared context files', () => {

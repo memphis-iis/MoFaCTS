@@ -18,6 +18,12 @@ const verificationSecret = 'mofacts_verification_bundle';
 const verificationHashArg = 'MOFACTS_VERIFICATION_BUNDLE_SHA256';
 const carryVerification = 'RUN --mount=type=secret,id=mofacts_verification_bundle node /captured-source/mofacts/scripts/security-audit/qualification/imageVerificationBundle.mjs /source-observation.json /captured-source/mofacts/.meteor/release /run/secrets/mofacts_verification_bundle /verification-artifacts "$MOFACTS_VERIFICATION_BUNDLE_SHA256"';
 
+// Only previously declared, read-only stage inputs are admitted for the
+// two Meteor packages whose compiled loaders bind physical UUID paths.
+const compilerUuidMounts = ['ddp-server/3.6.2', 'inter-process-messaging/0.1.4'].map(owner =>
+  `--mount=type=bind,from=compiler_npm,source=/compiler-npm/node_modules/uuid,target=/root/.meteor/packages/${owner}/npm/node_modules/uuid`);
+const compilerUuidPrefix = `RUN ${compilerUuidMounts.join(' ')} cd $APP_SOURCE_FOLDER && `;
+
 /** Bounded relative-path metadata only; never source contents or absolute paths. */
 export function capturedSourceDifferences(before, after) {
   const index = entries => new Map(entries.map(entry => [snapshotPath(entry[0]), entry]));
@@ -60,7 +66,14 @@ export function captureRoots(recipe) {
       stages.add(stage);
       continue;
     }
-    if (/^ADD\b/i.test(line) || (/--mount[= ]/i.test(line) && !(stage === 'source_observation' && line.replace(/\s+/g, ' ') === carryVerification))) invalidSnapshot();
+    if (/^ADD\b/i.test(line)) invalidSnapshot();
+    if (/--mount[= ]/i.test(line)) {
+      const instruction = line.replace(/\s+/g, ' ');
+      const verification = stage === 'source_observation' && instruction === carryVerification;
+      const compilerInputs = stage === 'meteor_builder' && stages.has('compiler_npm')
+        && instruction.startsWith(compilerUuidPrefix) && !/--mount[= ]/i.test(instruction.slice(compilerUuidPrefix.length));
+      if (!verification && !compilerInputs) invalidSnapshot();
+    }
     if (stage === 'source_inputs') {
       if (line === 'COPY ./Dockerfile ./.dockerignore /') {
         if (captureMetadata) invalidSnapshot();
