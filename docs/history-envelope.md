@@ -32,6 +32,12 @@ Every persisted history row must include:
 
 The row must also include either `userId` or `anonStudentId`.
 
+History exports resolve an ordinary account's username for rows that carry only
+`userId`, using the existing bounded export batch. Existing recorded labels are
+preserved. Study and Prolific pseudonyms take precedence; study-only accounts
+never acquire an identifying username through this resolution. Exporting does
+not rewrite stored histories or change the TSV schema.
+
 `sessionID` identifies the research/history attempt that produced a row. It is
 not the durable continuation identity. SPARC continuation is scoped by the
 authenticated `userId`, `TDFId`, `levelUnit`, and the canonical page identity,

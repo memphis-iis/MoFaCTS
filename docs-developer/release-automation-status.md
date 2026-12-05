@@ -5,7 +5,36 @@ through production verification. This is the completion-report owner for that
 work. The prior production release remains separately accepted in the
 [security execution ledger](security-audit-durable-redesign-status.md).
 
-## Current preparation checkpoint (December 5)
+## Timed execution checkpoint (December 5)
+
+The operator started the end-to-end run at **2026-12-05 20:59:37.020 UTC**.
+Keep this original start through repairs, verification, waiting and retries.
+Production has not yet changed. The original qualified image passed the timed
+staging2 preflight and technical deployment at 21:01:04 UTC. Existing exact
+application CI/build evidence was reused. Fresh learner checks passed saved
+responses, reload/resume, ten saved math elements after reload and video playback.
+Fresh AWS observation retained the expected three rules; host controls and the
+application image scan passed.
+
+The actual personal export then failed the strict account-identity check:
+23 rows had the expected label and 22 SPARC rows had a blank label; no row had
+another account label. Source tracing confirmed that the authenticated export
+query remains bound to the requesting user, but the history envelope permits
+`userId` without `anonStudentId` and the exporter did not resolve that form for
+ordinary accounts. This is an application defect, not a passing export or a
+reason to weaken the acceptance verifier. Raw histories remain private.
+
+The correction resolves ordinary usernames within the existing bounded export
+batch, preserving recorded labels and study/Prolific pseudonyms. It changes no
+stored history, download authorization or TSV columns. A Mongo integration
+regression covers these identities and privacy boundaries. Full local typecheck
+and lint passed (the same 19 existing vendored-email warnings). Corrected frozen
+source, its newly authorized Meteor integration, image build, staging2 audit and
+production acceptance are still required. No additional Meteor run has been
+authorized or invoked. Timer candidate supersession retains old immutable
+operations and failed checkpoints without resetting the original start.
+
+## Prior preparation checkpoint (December 5)
 
 Controller `eebe49be93dff37368fb93f35d358eb6f5e6a6a4` is frozen and verified.
 All four operator Linux Security jobs and all four Windows source checks passed.

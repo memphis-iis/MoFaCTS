@@ -164,8 +164,13 @@ qualification honestly: measuring its verification is not a measurement of a
 new build or CI run. Any new Meteor invocation still needs its own authorization.
 Keep waiting and retries in the total. Checkpoint intervals include intervening
 work and are not CPU-time measurements. Use one operator to update the timer.
-Changed operation bytes require a separate timing run; retain the interrupted
-record. A clock moving backwards fails rather than inventing a duration.
+Never change frozen operation bytes. If a failure requires a corrected candidate,
+prepare new immutable staging2 and production operations, then run
+`node deploy/release/timing.mjs supersede <private-timing-directory> <new-staging2-operation.json> <new-production-operation.json> "nonsecret reason"`.
+This retains the original start, failed checkpoints and prior hashed operation
+references. All repair, verification and waiting time remains included. Old
+acceptance cannot finish the replacement operation. No release gate is waived.
+A clock moving backwards fails rather than inventing a duration.
 
 `finish` requires this run's matching, hash-verified production acceptance in
 the existing release journal. Timing metadata cannot issue qualification,

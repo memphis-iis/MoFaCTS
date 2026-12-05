@@ -2,11 +2,15 @@ import { createHmac } from 'node:crypto';
 import { Meteor } from 'meteor/meteor';
 import { GlobalExperimentStates, Tdfs } from '../../common/Collections';
 import { ProlificParticipations } from './prolificCollections';
+import { studyOnlyAccount } from '../../common/participantPrivacy';
 
 export async function loadParticipantExportKeys(rows: any[]) {
   const userIds = [...new Set(rows.map(row => row.userId))];
   const lessonIds = [...new Set(rows.map(row => row.TDFId))];
-  const [participants, roots, states] = await Promise.all([
+  // The history envelope permits userId without anonStudentId (including SPARC).
+  // Resolve those ordinary rows in the same bounded batch as study pseudonyms.
+  const missingLabelUserIds = [...new Set(rows.filter(row => !row.anonStudentId && typeof row.userId === 'string').map(row => row.userId))];
+  const [participants, roots, states, users] = await Promise.all([
     ProlificParticipations.find({ userId: { $in: userIds } }, { fields: { userId: 1 } }).fetchAsync(),
     Tdfs.find({ 'content.tdfs.tutor.setspec.experimentTarget': { $type: 'string', $ne: '' },
       $or: [{ _id: { $in: lessonIds } }, { 'content.tdfs.tutor.setspec.conditionTdfIds': { $in: lessonIds } }] },
@@ -15,7 +19,10 @@ export async function loadParticipantExportKeys(rows: any[]) {
       $or: [{ TDFId: { $in: lessonIds } }, { 'experimentState.conditionTdfId': { $in: lessonIds } },
         { 'experimentState.currentTdfId': { $in: lessonIds } }] },
     { fields: { userId: 1, TDFId: 1, 'experimentState.conditionTdfId': 1, 'experimentState.currentTdfId': 1 } }).fetchAsync(),
+    missingLabelUserIds.length ? Meteor.users.find({ _id: { $in: missingLabelUserIds } },
+      { fields: { username: 1, 'profile.experiment': 1, 'profile.createdBy': 1 } }).fetchAsync() : [],
   ]);
+  const ordinaryLabels = new Map(users.filter(user => !studyOnlyAccount(user)).map(user => [user._id, user.username]));
   const byUser = new Map(participants.map(p => [p.userId, p._id]));
   const savedRoots = new Map<string, string>();
   for (const state of states as any[]) {
@@ -36,5 +43,6 @@ export async function loadParticipantExportKeys(rows: any[]) {
     const rootId = row.currentRootTdfId ?? savedRoots.get(JSON.stringify([row.userId, row.TDFId])) ?? lessonRoots.get(row.TDFId);
     if (rootId === '') throw new Error('Ambiguous experiment root for historical row');
     if (rootId) return createHmac('sha256', key).update(JSON.stringify([rootId, row.userId])).digest('hex');
+    if (!row.anonStudentId) return ordinaryLabels.get(row.userId);
   };
 }

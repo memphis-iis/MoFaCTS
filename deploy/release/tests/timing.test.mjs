@@ -35,3 +35,48 @@ test('timer remains unstarted during setup, includes waiting and requires actual
   await assert.rejects(timing('status', root), /operation changed/);
   assert.throws(() => elapsed({ startedAt: '2026-12-05T12:00:00Z' }, Date.parse('2026-12-05T11:00:00Z')), /backwards/);
 });
+
+test('candidate repair preserves total elapsed time, old manifests and failed checkpoints', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'mofacts-timing-repair-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const sets = [];
+  for (const candidate of ['original', 'corrected']) {
+    await fs.mkdir(path.join(root, candidate));
+    const files = [];
+    for (const target of ['staging2', 'production']) {
+      const file = path.join(root, `${candidate}-${target}.json`);
+      await fs.writeFile(file, JSON.stringify({ target, runId: `${candidate}-${target}`, evidenceDirectory: path.join(root, candidate),
+        application: { revision: candidate === 'original' ? 'a'.repeat(40) : 'b'.repeat(40) } }));
+      files.push(file);
+    }
+    sets.push(files);
+  }
+  let time = new Date(Date.now() - 600000).toISOString(); const start = time, clock = () => time;
+  await timing('prepare', root, sets[0], clock);
+  await assert.rejects(timing('supersede', root, [...sets[1], 'export correction'], clock), /running timer/);
+  await timing('start', root, [], clock);
+  await timing('checkpoint', root, ['acceptance', 'failed'], clock);
+  time = new Date(Date.parse(start) + 300000).toISOString();
+  await assert.rejects(timing('supersede', root, [...sets[0], 'export correction'], clock), /new immutable/);
+  const replaced = await timing('supersede', root, [...sets[1], 'export correction'], clock);
+  assert.equal(replaced.startedAt, start);
+  assert.equal(replaced.elapsedMs, 300000);
+  const status = await timing('status', root);
+  assert.equal(status.checkpoints[0].outcome, 'failed');
+  assert.equal(status.superseded[0].operations[0].file, sets[0][0]);
+  const originalAcceptance = Buffer.from(JSON.stringify({ state: 'operator-acceptance-verified', target: 'production', applicationRevision: 'a'.repeat(40) }));
+  await fs.writeFile(path.join(root, 'original', 'production-acceptance.json'), originalAcceptance);
+  await appendStep(path.join(root, 'original'), sha256(await fs.readFile(sets[0][1])), 'accepted', { acceptanceSha256: sha256(originalAcceptance) });
+  await assert.rejects(timing('finish', root, [], clock));
+  // The obsolete acceptance cannot qualify the replacement operation.
+  const correctedAcceptance = Buffer.from(JSON.stringify({ state: 'operator-acceptance-verified', target: 'production', applicationRevision: 'b'.repeat(40) }));
+  await fs.writeFile(path.join(root, 'corrected', 'production-acceptance.json'), correctedAcceptance);
+  await appendStep(path.join(root, 'corrected'), sha256(await fs.readFile(sets[1][1])), 'accepted', { acceptanceSha256: sha256(correctedAcceptance) });
+  time = new Date(Date.parse(start) + 700000).toISOString();
+  const completed = await timing('finish', root, [], clock);
+  assert.equal(completed.elapsedMs, 700000);
+  assert.equal(completed.startedAt, start);
+  await assert.rejects(timing('supersede', root, [...sets[0], 'another repair'], clock), /running timer/);
+  await fs.appendFile(sets[0][0], ' ');
+  await assert.rejects(timing('status', root), /operation changed/);
+});
