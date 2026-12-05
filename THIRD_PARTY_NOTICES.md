@@ -16,10 +16,10 @@ npm run license:audit:all
 Equivalent direct commands:
 
 ```bash
-npx license-checker --production --summary
-npx license-checker --production --csv --out ../dependency-licenses.csv
-npx license-checker --summary
-npx license-checker --csv --out ../dependency-licenses-all.csv
+npm exec --no -- license-checker-rseidelsohn --production --summary
+npm exec --no -- license-checker-rseidelsohn --production --csv --out ../dependency-licenses.csv
+npm exec --no -- license-checker-rseidelsohn --summary
+npm exec --no -- license-checker-rseidelsohn --csv --out ../dependency-licenses-all.csv
 ```
 
 Dependency package license files and license metadata must be preserved in distributed dependency bundles. If `node_modules` is distributed, include the dependency package notices and license files. If only lockfiles are distributed, dependency packages remain obtainable from npm with their notices.

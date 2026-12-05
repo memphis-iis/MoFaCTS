@@ -28,9 +28,21 @@
       "ajv": "^6.14.0"
     },
     "minimatch@^3.0.0": "^3.1.5",
+    "minimatch@^10.0.0": "^11.0.10",
+    "minimatch@^11.0.0": "^11.0.10",
+    "glob@^13.0.0": "^14.0.6",
+    "@tensorflow-models/face-detection": {
+      "rimraf": "^6.1.4"
+    },
+    "@tensorflow-models/face-landmarks-detection": {
+      "rimraf": "^6.1.4"
+    },
+    "license-checker-rseidelsohn": {
+      "tar": "^8.1.3"
+    },
     "test-exclude": {
       "glob": "^14.0.6",
-      "minimatch": "^11.0.9"
+      "minimatch": "^11.0.10"
     },
     "shell-quote": "^1.11.0",
     "serialize-javascript": "^7.0.4",
@@ -139,7 +151,7 @@
     "husky": "^9.1.7",
     "jsdom": "^29.1.1",
     "knip": "^6.49.0",
-    "license-checker": "^25.0.1",
+    "license-checker-rseidelsohn": "5.0.1",
     "lint-staged": "^16.4.0",
     "playwright": "^1.60.0",
     "postcss-load-config": "^5.1.0",
@@ -180,8 +192,8 @@
     "check:sparc-rich-html": "node scripts/checkSparcRichHtml.cjs",
     "lint": "cd .. && node mofacts/node_modules/eslint/bin/eslint.js -c eslint.config.mjs mofacts \"learning-components/**/*.ts\" \"examples/**/*.ts\" \"packages/**/*.ts\" --no-error-on-unmatched-pattern && node mofacts/scripts/checkServerAlgorithmBoundary.cjs && node mofacts/scripts/checkMeteorTestVersionArtifacts.cjs && node mofacts/scripts/security-audit/checkRegistrationBypasses.mjs",
     "lint:fix": "cd .. && node mofacts/node_modules/eslint/bin/eslint.js -c eslint.config.mjs mofacts \"learning-components/**/*.ts\" \"examples/**/*.ts\" \"packages/**/*.ts\" --no-error-on-unmatched-pattern --fix",
-    "license:audit": "npx license-checker --production --summary && npx license-checker --production --csv --out ../dependency-licenses.csv",
-    "license:audit:all": "npx license-checker --summary && npx license-checker --csv --out ../dependency-licenses-all.csv",
+    "license:audit": "license-checker-rseidelsohn --production --summary && license-checker-rseidelsohn --production --csv --out ../dependency-licenses.csv",
+    "license:audit:all": "license-checker-rseidelsohn --summary && license-checker-rseidelsohn --csv --out ../dependency-licenses-all.csv",
     "audit:fields": "node --experimental-strip-types scripts/auditFields.ts",
     "audit:menu-theme": "node scripts/auditMenuTheme.mjs",
     "convert:config-delivery-settings": "node --experimental-strip-types scripts/convertConfigDeliverySettings.ts",

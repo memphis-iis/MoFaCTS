@@ -59,10 +59,10 @@ Record any test limitations explicitly. If maintainers want release-confidence b
 From `mofacts/`:
 
 ```bash
-npx license-checker --production --summary
-npx license-checker --production --csv --out ../dependency-licenses.csv
-npx license-checker --summary
-npx license-checker --csv --out ../dependency-licenses-all.csv
+npm exec --no -- license-checker-rseidelsohn --production --summary
+npm exec --no -- license-checker-rseidelsohn --production --csv --out ../dependency-licenses.csv
+npm exec --no -- license-checker-rseidelsohn --summary
+npm exec --no -- license-checker-rseidelsohn --csv --out ../dependency-licenses-all.csv
 ```
 
 Final stale-license and provenance scans:

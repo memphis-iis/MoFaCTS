@@ -110,6 +110,27 @@ all balance, count, cursor and atomicity assertions. Mongo is limited to
 The correction still needs full Meteor verification; timeout diagnosis alone
 does not establish correctness. The single-use authorization is exhausted.
 
+The timeout correction was published as `82227de2`. Its authorized retry was
+not invoked: GitHub reported two newly indexed advisories, and a refreshed npm
+audit also detected them. The operator explicitly approved replacing the old
+license-report tool with `license-checker-rseidelsohn@5.0.1` and transferred the
+unused authorization to one final frozen candidate containing the security
+corrections. Both the failed `6485d7f1` run and the uninvoked `82227de2` preparation
+are retained separately. The new candidate includes official fixed minimatch,
+glob and tar resolutions, scoped TensorFlow build-tool updates, and the
+maintained license-report replacement. Final checks and the one newly authorized
+integration run remain required before deployment.
+
+Local checks on the corrected dependency tree passed full typecheck and lint
+(the same 19 vendored-email warnings), npm dependency-tree consistency, and the
+full npm audit with zero findings. Both license commands completed; an independent
+lockfile/installed-package comparison found all 385 distinct installed production
+packages and all 863 distinct installed packages in their respective CSVs, with
+the original three-column schema. Dependency compatibility checks passed for
+minimatch cache isolation, glob exclusions beneath ordinary and brace-containing
+paths, and both TensorFlow packages' exact cleanup CLI contract. These are local
+checks, not substitutes for the frozen-source Linux or deployed gates.
+
 Still pending: corrected-candidate qualification with fresh authorized Meteor
 CI, image build/scans, staging2 full qualification
 and production execution/acceptance. All six completion reports remain open

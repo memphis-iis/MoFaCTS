@@ -34,6 +34,21 @@ npm run license:audit
 npm run license:audit:all
 ```
 
+These commands use the pinned `license-checker-rseidelsohn` development tool.
+It replaces the unmaintained `license-checker` dependency while preserving the
+production/all-dependency summaries and the three-column CSV reports. Invoke the
+scripts after installing the release lockfile; do not download a different tool
+with an unpinned `npx` command. Review package coverage and changed license rows
+when regenerating the reports.
+
+The lockfile uses official patched `glob`, `minimatch` and `tar` packages in
+this tool's dependency tree. Version-scoped overrides preserve ESLint's separate
+`minimatch` 3 API. The two TensorFlow model packages use `rimraf` only in their
+upstream `rimraf dist` build commands; their scoped update preserves that CLI
+contract. MoFaCTS loads the published WebGazer browser bundle. Verify these
+boundaries again when upgrading the parent packages, and remove overrides when
+their declared dependencies incorporate the same fixes.
+
 Before release, also scan for stale license terms and third-party provenance:
 
 ```bash
