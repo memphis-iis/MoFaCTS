@@ -7,6 +7,13 @@ work. The prior production release remains separately accepted in the
 
 ## Timed execution checkpoint (December 5)
 
+The operator subsequently clarified and confirmed the standing procedure:
+**one authorization at the beginning of an end-to-end release**, covering its
+required checks and routine candidate corrections/retries through production
+verification. The root guide, release procedure, Meteor worker guide and wiki
+now state this policy. Do not repeat permission questions inside the approved
+release. Individual invocations and failures remain recorded.
+
 The operator started the end-to-end run at **2026-12-05 20:59:37.020 UTC**.
 Keep this original start through repairs, verification, waiting and retries.
 Production has not yet changed. The original qualified image passed the timed

@@ -107,7 +107,9 @@ Use the path matching the change:
 | Meteor integration or client contracts | CI or another supported Meteor environment; do not routinely run `npm run test:ci` on local Windows. |
 | Docker build, push, deploy, or release confidence | Only when explicitly requested. |
 
-Every `npm run test:ci` invocation requires fresh, explicit, single-use user authorization, including repeated invocations in the same task, unless an explicit bounded project allowance applies. The security-audit authorization of 2026-11-11 supplies up to ten invocations including retries on the existing isolated 6 GiB/two-CPU Linux worker. Reserve and reconcile each invocation in its sole run ledger; ask again only after that allowance is exhausted or a material execution boundary changes.
+An explicitly authorized end-to-end release uses **one authorization at the beginning**, covering its required verification (including full Meteor CI), routine candidate corrections and necessary retries, image publication, staging2 qualification and the requested production promotion/verification. Do not interrupt that release with per-step or per-invocation approval questions. This rule was explicitly approved on 2026-12-05. Reserve and reconcile each Meteor invocation in the release ledger; preserve failed evidence and rerun only checks invalidated by changed inputs or a failure. This permission is scoped to that release and the already approved infrastructure, access, cost and data boundaries.
+
+Outside an authorized end-to-end release, each `npm run test:ci` invocation requires fresh, explicit, single-use authorization unless another explicit bounded allowance applies. The historical security-audit authorization of 2026-11-11 supplied ten invocations on the existing isolated 6 GiB/two-CPU Linux worker; its sole run ledger remains the authority for that allowance.
 
 The CI runner cleans transient test-generated `meteortesting:*` resolutions from `.meteor/versions`. Lint and pre-commit checks must reject their persistence in the application manifest.
 

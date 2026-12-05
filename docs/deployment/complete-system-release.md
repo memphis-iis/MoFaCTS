@@ -54,9 +54,12 @@ self-declare a smaller checklist. Follow the
 measuring a release, starting before preflight and ending after production
 acceptance. Finish setup before starting; count waits and retries in elapsed time.
 
-1. **Preflight before mutation.** Select the release type, target, exact source
-   revisions and immutable images. Confirm target access, the required CI
-   authorization, audit receiver/admin access, connected reset-mail access when
+1. **Authorize once, then preflight before mutation.** Select the release type,
+   target, exact source revisions and immutable images. Obtain one authorization
+   for the complete release, including required checks, routine corrections and
+   retries through production verification. Do not insert further per-step or
+   Meteor approval prompts within that approved scope. Confirm target access,
+   audit receiver/admin access, connected reset-mail access when
    needed, private configuration paths, free disk space and recovery capacity.
    Resolve missing permissions before a maintenance window. Production approval
    does not authorize regular-staging work or new infrastructure access.
@@ -96,7 +99,7 @@ acceptance. Finish setup before starting; count waits and retries in elapsed tim
 | Evidence | Owner | Reuse and invalidation |
 | --- | --- | --- |
 | Source typecheck/lint/schema checks | Application scripts and root verification matrix | Match changed source and required check scope. Documentation edits do not invalidate unchanged app CI. |
-| Meteor integration | [Isolated Linux worker](../../deploy/meteor-integration/README.md) | Exact app candidate; each invocation needs its applicable single-use or bounded authorization. Changed app/build inputs invalidate reuse. |
+| Meteor integration | [Isolated Linux worker](../../deploy/meteor-integration/README.md) | Exact app candidate; the initial end-to-end release authorization covers required runs and corrective retries. Record each invocation. Standalone runs retain the root guide's single-use rule. Changed app/build inputs invalidate reuse. |
 | Repository Security jobs | [Operator executor](../../deploy/security-audit/operator-security-checks.md) | Preserve four separate results and exact source/tool identities. These are not hosted-CI or runtime-image results. |
 | Image security and service identity | `observe-service-images.sh`, `observePublishedImage.mjs`, `verify-service-images.mjs` | Bind scans to immutable platform/configuration digests and advisory timestamps. Changed images, coverage, feeds or applicable freshness require new evidence. |
 | Full audit and host evidence | [Audit guide](security-audit.md) and its acquisition/binding owners | Match scanner, receiver, catalog, app, host and deployment window. A matching report hash does not make incomplete controls pass. |

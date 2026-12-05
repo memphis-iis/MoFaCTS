@@ -14,6 +14,13 @@ a second release receipt or an attestation that tests passed.
 
 ## Commands
 
+Obtain one authorization for the selected end-to-end release before execution.
+It covers the required checks, routine candidate corrections and necessary
+retries, build/publication, staging2 qualification and requested production
+promotion/verification within the approved operating boundaries. Record each
+Meteor invocation; do not ask again at each stage. This is the root guide's
+December 5 authorization policy, not a waiver of any verification gate.
+
 Use the pinned Node version from `mofacts/package.json`. On Windows use
 `Invoke-MofactsRelease.ps1 -NodeExecutable <absolute-pinned-node>` with
 `-Manifest <private-operation.json>` and one `-Action`:
@@ -161,7 +168,8 @@ Checkpoint stages are `preflight`, `source-verification`, `meteor`, `image`,
 `staging2`, `security-audit`, `production`, and `acceptance`. Outcomes are
 `completed`, `reused`, `not-required`, `blocked`, or `failed`. Record reused
 qualification honestly: measuring its verification is not a measurement of a
-new build or CI run. Any new Meteor invocation still needs its own authorization.
+new build or CI run. Required Meteor invocations and corrective retries are
+covered by the release's initial authorization and remain individually recorded.
 Keep waiting and retries in the total. Checkpoint intervals include intervening
 work and are not CPU-time measurements. Use one operator to update the timer.
 Never change frozen operation bytes. If a failure requires a corrected candidate,
@@ -183,7 +191,8 @@ Run Node tests under `deploy/release/tests/*.test.mjs` and Linux Python tests
 using `python3 -B -m unittest discover -s deploy/release/tests -p '*_test.py'`.
 The Node tests are included once in the existing source-security aggregate.
 Use the approved isolated Linux/Docker lane for real recovery rehearsals and
-the frozen Meteor candidate. Full Meteor invocations retain their explicit
-single-use authorization requirement. The full end-to-end report must identify
+the frozen Meteor candidate. The initial end-to-end release authorization covers
+its required Meteor invocations; standalone test requests follow the root guide's
+single-use rule. The full end-to-end report must identify
 the actual staging2 and production execution; mocked rejection tests alone do
 not establish deployment acceptance.

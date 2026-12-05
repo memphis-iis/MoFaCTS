@@ -10,8 +10,11 @@ This is one tested capacity profile, not a measured minimum or standing permissi
 to use an operator's PC. See the [acceptance record](../../docs-developer/security-audit-durable-redesign-status.md#local-linux-full-suite-acceptance-2026-11-06).
 
 This operator-run lane executes the existing complete `npm run test:ci` suite
-without GitHub scheduling. It requires explicit authorization for the tooling
-image and each Meteor invocation. It is not a deployment, GitHub check result or
+without GitHub scheduling. Within an explicitly authorized end-to-end release,
+the initial authorization covers its required Meteor invocations and routine
+corrective retries; record each invocation without another permission prompt.
+Standalone runs and new tooling dependencies follow the root guide's permission
+rules. It is not a deployment, GitHub check result or
 release/image qualification. Use only on an explicitly approved isolated host.
 
 Use a new private (0700) `/var/tmp/mofacts-integration.<unique-id>` directory
