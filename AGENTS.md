@@ -204,6 +204,7 @@ The CI runner cleans transient test-generated `meteortesting:*` resolutions from
 
 - Never expose credentials, tokens, connection strings, local settings, learner data, or raw database records in logs, screenshots, artifacts, commits, or handoffs. Keep secrets in approved ignored settings/environment mechanisms, never tracked defaults/examples.
 - Learner histories and usage exports are sensitive. Minimize diagnostic fields/records and redact identifiers in retained evidence.
+- The operator authorized downloading the designated functional test student's own history for export verification on 2026-12-05, including future repetitions. Use that test account's normal personal-history export, retain downloads privately, and keep identifiers and raw rows out of logs and public evidence. This does not authorize exporting other learners' histories or broader database access.
 - Enforce authentication/authorization at Meteor method, publication, route, and server boundaries; client visibility is not authorization.
 - Production-data copies and broader database access require explicit approval. Prefer synthetic or minimized records.
 

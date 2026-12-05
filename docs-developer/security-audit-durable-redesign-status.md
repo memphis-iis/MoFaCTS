@@ -2,6 +2,20 @@
 
 ## December 4 corrective release
 
+### December 5 export verification follow-up
+
+The operator explicitly authorized downloading the designated functional test
+student's own history for this and future export-verification checks. That
+standing permission is recorded in the root guide and does not extend to other
+learners or broader database access. The additional post-service-replacement
+export check remains pending: browser automation could not start on December 5
+because the Windows process launcher failed (`CreateProcessWithLogonW`, error
+1920), including after a browser-tool reset. No export was downloaded or marked
+as passed in this follow-up. The December 4 acceptance and its evidence remain
+unchanged; this explicitly requested repeat must still be completed.
+
+### December 4 accepted release evidence
+
 The operator clarified the server roles during this release: staging2 owns
 agent testing and qualification; regular staging is the user's preview server
 and is updated only on explicit request. Production promotion goes directly
