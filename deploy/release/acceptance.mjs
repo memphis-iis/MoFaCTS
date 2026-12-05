@@ -25,7 +25,11 @@ export function verifyPersonalExport(bytes, headers, expected) {
   if (!Buffer.isBuffer(bytes) || bytes.length === 0 || bytes.length > 16 * 1024 ** 2 || !expected
     || typeof expected.identity !== 'string' || !expected.identity || !Number.isSafeInteger(expected.minimumRows)
     || expected.minimumRows < 1 || !Array.isArray(expected.requiredEvents) || !expected.requiredEvents.length) throw Error('Private export expectation required');
-  const parsed = Papa.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes), { delimiter: '\t', skipEmptyLines: true });
+  // Match the personal-history download contract. Hash the original bytes.
+  if (bytes.length < 2 || bytes.length % 2 !== 0 || bytes[0] !== 0xff || bytes[1] !== 0xfe) {
+    throw Error('Personal export must be BOM-marked UTF-16 little-endian TSV');
+  }
+  const parsed = Papa.parse(new TextDecoder('utf-16le', { fatal: true }).decode(bytes), { delimiter: '\t', skipEmptyLines: true });
   const [observed, ...rows] = parsed.data;
   if (parsed.errors.length || JSON.stringify(observed) !== JSON.stringify(headers) || rows.length < expected.minimumRows
     || rows.some(row => row.length !== headers.length)) throw Error('Export schema or records do not match the released contract');

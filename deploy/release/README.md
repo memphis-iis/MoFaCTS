@@ -118,6 +118,7 @@ These are operator observations; a file is not a substitute for performing them.
 The private export expectation contains the authorized functional test student's
 `identity`, `minimumRows`, and observed `requiredEvents` (`outcome`, `input`,
 `atOrAfter`). The parser derives the column order from the released source,
+requires the download's UTF-16 little-endian BOM, rejects malformed encoding,
 handles quoted TSV cells, requires every row to belong to that account and
 matches the observed trial. Public evidence retains only hash, byte/row/column
 counts and match counts. Do not put the expectation or export in Git.

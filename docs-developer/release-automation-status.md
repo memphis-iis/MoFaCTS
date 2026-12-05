@@ -131,8 +131,34 @@ minimatch cache isolation, glob exclusions beneath ordinary and brace-containing
 paths, and both TensorFlow packages' exact cleanup CLI contract. These are local
 checks, not substitutes for the frozen-source Linux or deployed gates.
 
-Still pending: corrected-candidate qualification with fresh authorized Meteor
-CI, image build/scans, staging2 full qualification
-and production execution/acceptance. All six completion reports remain open
-until their stated verification milestones are met. Preserve unrelated
-`pedagogical-agent-plan.md`; it is outside this release.
+Candidate `ae015027` passed its one authorized Meteor invocation: 1,182 server
+tests passed with 15 pending and zero failures; 1,273 client tests passed with
+seven pending and zero failures. All four operator Security jobs and the
+Windows source supplement passed. Its canonical application image was built
+once and published at index digest
+`sha256:e8de4a51b2770d420bb5ff4c03a12762b7daf8fce3942d5e2251855f01e0892e`.
+Fresh platform scans of the application, MongoDB and Redis reported zero
+findings across all severities. No further Meteor invocation is authorized.
+
+The release controller completed staging2 recovery capture and technical
+deployment on December 5 at 16:52 UTC. The real functional student signed in,
+saved a correct response, retained progress after reload, played the synthetic
+video lesson and downloaded personal history. The actual download exposed an
+acceptance-verifier defect: it expected UTF-8, although the maintained download
+contract is BOM-marked UTF-16 little-endian TSV. The controller correction now
+requires that exact encoding and rejects absent BOMs, odd byte counts and
+malformed Unicode. The real export passed all 65 columns, account scoping and
+the newly observed response. No export bytes were transcoded.
+
+This correction changes only the deployment verifier and its tests/docs.
+Retain the qualified `ae015027` application digest and native CI evidence;
+freeze and verify the corrected deployment/scanner source independently with
+the source and security owners. It does not require rebuilding the application
+or invoking Meteor again. Preserve the initial deployment journal and failed
+export-verification outcome; use a new operation identity for corrected source.
+
+Still pending: corrected-controller staging2 acceptance, saved-math and host
+checks, full security qualification and production execution/acceptance.
+All six completion reports remain open until their stated verification
+milestones are met. Preserve unrelated `pedagogical-agent-plan.md`; it is
+outside this release.

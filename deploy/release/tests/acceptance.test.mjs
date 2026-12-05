@@ -4,13 +4,18 @@ import { verifyPersonalExport, verifyAcceptance, ACCEPTANCE_CHECKS } from '../ac
 
 test('export verification checks the downloaded records and account without emitting their contents', () => {
   const headers = ['Anon Student Id', 'Outcome', 'Input', 'Time'];
-  const bytes = Buffer.from(headers.join('\t') + '\nsynthetic\tCORRECT\t"quoted\tanswer"\t1000\n');
+  const text = '\ufeff' + headers.join('\t') + '\nsynthetic\tCORRECT\t"quoted\tanswer \u03b1 \ud83d\ude80"\t1000\n';
+  const bytes = Buffer.from(text, 'utf16le');
   const expected = { identity: 'synthetic', minimumRows: 1,
-    requiredEvents: [{ outcome: 'CORRECT', input: 'quoted\tanswer', atOrAfter: '1970-01-01T00:00:00.500Z' }] };
+    requiredEvents: [{ outcome: 'CORRECT', input: 'quoted\tanswer \u03b1 \ud83d\ude80', atOrAfter: '1970-01-01T00:00:00.500Z' }] };
   const result = verifyPersonalExport(bytes, headers, expected);
   assert.equal(result.records, 1); assert.equal(JSON.stringify(result).includes('synthetic'), false);
   assert.throws(() => verifyPersonalExport(bytes, headers, { ...expected, identity: 'another' }), /scope/);
   assert.throws(() => verifyPersonalExport(Buffer.alloc(0), headers, expected));
+  assert.throws(() => verifyPersonalExport(Buffer.from(text, 'utf8'), headers, expected), /UTF-16/);
+  assert.throws(() => verifyPersonalExport(bytes.subarray(2), headers, expected), /UTF-16/);
+  assert.throws(() => verifyPersonalExport(bytes.subarray(0, bytes.length - 1), headers, expected), /UTF-16/);
+  assert.throws(() => verifyPersonalExport(Buffer.from([0xff, 0xfe, 0x00, 0xd8]), headers, expected), /encoding/);
   assert.throws(() => verifyPersonalExport(bytes, headers, { ...expected, minimumRows: 2 }));
   assert.throws(() => verifyPersonalExport(bytes, headers, { ...expected, requiredEvents: [{ ...expected.requiredEvents[0], input: 'absent' }] }));
 });
