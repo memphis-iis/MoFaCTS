@@ -2350,6 +2350,11 @@ describe('system method authorization', function() {
 });
 
 describe('not-max condition allocation transactions', function() {
+  // These real, majority-committed transactions contend on the same root.
+  // Allow the bounded operator Mongo worker time to retry write conflicts;
+  // Mocha's two-second unit-test default is not an integration-time budget.
+  this.timeout(30_000);
+
   async function seed(countcompletion = 'end') {
     await TdfsAny.insertAsync({ _id: 'block-root', ownerId: 'block-owner', conditionCounts: [0, 0, 0],
       content: { fileName: 'block-root.json', tdfs: { tutor: { setspec: { lessonname: 'Blocks',

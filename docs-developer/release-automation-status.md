@@ -79,7 +79,7 @@ are not relabeled as new evidence. No numerical time saving is claimed yet.
 On December 5 the user explicitly approved committing/pushing the six changes
 and documentation in the three canonical repositories, plus one full Meteor CI
 invocation on the resulting frozen candidate after prerequisite checks pass.
-That single invocation is reserved and has not yet been started. Staging2 and
+That single invocation was consumed on published candidate `6485d7f1`. Staging2 and
 production execution remain authorized; regular staging is outside this work.
 
 Local lint passed with 19 pre-existing warnings in the vendored email package;
@@ -92,9 +92,26 @@ review remains unverified because the browser rejected the local file URL.
 The read-only observers found
 both hosts running application source `74af72b225ec8c3d581dfc1883c943967e4280e9`.
 
-Still pending: final source review/checks, exact frozen revision, applicable
-publication, one explicitly authorized Meteor run, four frozen-source operator
-Security jobs, image build/scans, staging2 full qualification
+The application automation and documentation were published as `6485d7f1`,
+config guidance as `09c8865`, and wiki guidance as `cd5bacc`. The four operator
+Security jobs and four Windows source-evidence checks passed for that candidate.
+The full Meteor run finished on December 5 with 1,181 server tests passing,
+15 server tests pending, and one server failure; all 1,273 client tests passed,
+with seven pending. Its retained native result is a failure, not qualification.
+The sole failure was the real-Mongo concurrent condition-allocation test
+exceeding Mocha's inherited two-second timeout. Worker cleanup completed.
+The evidence remains at the isolated worker job
+`/var/tmp/mofacts-integration.AUTO6485D7F1B/results`.
+
+The correction gives that real-transaction test group the existing integration
+convention of a 30-second timeout, retaining all 12 concurrent participants and
+all balance, count, cursor and atomicity assertions. Mongo is limited to
+0.25 CPU by the supported worker. No application runtime code is changed.
+The correction still needs full Meteor verification; timeout diagnosis alone
+does not establish correctness. The single-use authorization is exhausted.
+
+Still pending: corrected-candidate qualification with fresh authorized Meteor
+CI, image build/scans, staging2 full qualification
 and production execution/acceptance. All six completion reports remain open
 until their stated verification milestones are met. Preserve unrelated
 `pedagogical-agent-plan.md`; it is outside this release.
