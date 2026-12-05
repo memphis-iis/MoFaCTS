@@ -8,11 +8,33 @@ The operator explicitly authorized downloading the designated functional test
 student's own history for this and future export-verification checks. That
 standing permission is recorded in the root guide and does not extend to other
 learners or broader database access. The additional post-service-replacement
-export check remains pending: browser automation could not start on December 5
-because the Windows process launcher failed (`CreateProcessWithLogonW`, error
-1920), including after a browser-tool reset. No export was downloaded or marked
-as passed in this follow-up. The December 4 acceptance and its evidence remain
-unchanged; this explicitly requested repeat must still be completed.
+export check passed on December 5. The normal production learner UI downloaded
+the authorized account's own-history TSV at `2026-12-05T13:17:12.1319262Z`.
+The 4,484-byte file has 65 columns matching the exact `74af72b2` export schema
+and three consistently sized records: one instruction event and two scored
+trials, one correct and one incorrect. The submitted answer, event timestamps,
+single nonempty student identity and 50-percent dashboard accuracy were
+verified. Repeated condition headers are intentional in the released formatter;
+validation preserved their column positions. The raw download remains private.
+
+The earlier Windows process-launch failure (`CreateProcessWithLogonW`, error
+1920) was resolved after an official desktop application update and remote
+restart. Installed version `26.1201.5006.0`, browser control, the normal learner
+sign-in/download flow and sandboxed shell execution were verified. No operator
+action at the host, security-setting change or production application change
+was needed. The existing Microsoft session restored the designated test student
+after the available Chrome session was found signed in as an administrator.
+
+Sanitized `production-export-acceptance.json` is retained in the existing private
+`services-6d6e12ca` evidence directory and separately at
+`/etc/mofacts/service-releases/mongodb-6d6e12ca/export-acceptance.json`.
+Protected-host readback matched the local receipt exactly; HTTPS health returned
+200. Receipt SHA-256:
+`5743787dc341972d40600036e15fc35325accb22932800f191f8b17403422a01`.
+The December 4 acceptance and earlier blocked-attempt evidence remain unchanged.
+The explicitly requested export follow-up is complete; no production acceptance
+check remains pending for this release. No new Meteor run, application rebuild,
+service replacement or regular-staging operation was required.
 
 ### December 4 accepted release evidence
 
