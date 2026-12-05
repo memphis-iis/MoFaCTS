@@ -20,9 +20,28 @@ MongoDB 8.0.38 and Redis 7.4.12 replacements. The complete four-container
 inventory matches the qualified image graphs, all service scans report zero
 findings at every severity, all 11 production host controls pass, and the
 protected application receipt remains MATCH. The finding register has no open
-production finding. Fresh authenticated production browser acceptance after
-these service changes is still pending; whole-release acceptance is not yet
-declared complete.
+production finding. Fresh production administrator readiness passed all 11
+checks at `2026-12-04T23:32:14.548Z`, including authenticated MongoDB 8.0.38,
+active Change Streams with zero rejected starts, Redis, storage and backups.
+Sanitized evidence is retained as `production-readiness-after-mongo.json` in
+the private release directory. Fresh ordinary-student browser acceptance after
+these service changes passed on December 4 (America/Chicago): lesson discovery,
+map media, submitted response, save/return, full reload retaining two trials
+and 50 percent accuracy, and resumed practice. The first item timed out during
+browser inspection; the next submitted answer was accepted and both trials
+persisted. The final production inventory again matched all four qualified
+images with zero recorded scan findings, and HTTPS health passed.
+
+Production release acceptance is complete. The separate
+`production-final-acceptance.json` preserves the earlier technical record and
+records the fresh student checks. Saved SPARC math and history export retain
+their earlier December 4 acceptance for the unchanged application image; they
+were not repeated in this student session. An additional full-history download
+was blocked by automatic approval review as a sensitive-data export beyond
+the save/reload/resume check. No export was completed or represented as passing.
+The test student's personal data page was accessible. No new Meteor run,
+application rebuild, service replacement or regular-staging operation was used
+for this closeout.
 
 MongoDB's frozen image source is `73e96560`, its Compose source is `4ac8669e`,
 and the final tested deployment/tooling source is `6d6e12ca`. All four operator
