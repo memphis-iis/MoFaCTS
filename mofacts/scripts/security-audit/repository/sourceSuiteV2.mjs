@@ -15,7 +15,7 @@ export const WINDOWS_SOURCE_TEST_CASES_V2 = Object.freeze([
   'standard recorder resolves the exact running pinned Node executable and rejects relative paths',
   'standard runtime preflight rejects an installed executable reporting the wrong version',
   'standard recording cannot invoke the runtime or SSH before explicit participant acceptance',
-  'Windows SSH starts with the observer explicit configuration and restricted environment without network access',
+  'Windows SSH can expand local configuration in the observer restricted environment without network access',
 ]);
 const windowsFiles = [
   'mofacts/scripts/security-audit/tests/standardRecordingRuntime.test.mjs',

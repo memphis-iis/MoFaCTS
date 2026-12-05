@@ -232,10 +232,15 @@ of constructing a different command that masked this discrepancy.
 The four focused observer tests and full lint passed after this correction
 (the same 19 existing vendored-email warnings). The corrected observer then
 read the actual staging2 image archive and matched the registry graph without
-changing the host. The Windows supplement rejected an outdated test-name
-selector after the regression was renamed; the selector now names that test
-exactly, and all eleven repository-evidence tests passed. Final frozen-source
-qualification remains pending at this checkpoint. Preserve
+changing the host. A temporary test rename also changed a retained evidence
+identifier. The final correction preserves that original identifier while
+strengthening the test's executed command; the current parser successfully
+read the qualified application's unchanged Windows supplement. All fifteen
+observer/repository tests passed. Windows acquisition also needed the isolated
+checkout's original line-ending setting made explicit locally, because the
+evidence owner intentionally disables system/global Git configuration. Source
+bytes were unchanged. Final frozen-source qualification remains pending at this
+checkpoint. Preserve
 the failed acceptance attempts and prior prepared timer; do not relabel them as
 accepted or modify their frozen operation inputs. Prepare a new operation and
 timer for the corrected controller, retaining the already qualified application

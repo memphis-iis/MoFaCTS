@@ -57,7 +57,9 @@ test('option injection, relative credentials and substituted files fail before S
   assert.equal(value.calls.length, 0);
 });
 
-test('Windows SSH starts with the observer explicit configuration and restricted environment without network access', { skip: process.platform !== 'win32' }, async t => {
+// This name is part of retained cross-platform evidence for separately frozen
+// application releases. Keep it stable while strengthening the actual command.
+test('Windows SSH can expand local configuration in the observer restricted environment without network access', { skip: process.platform !== 'win32' }, async t => {
   const value = await fixture(t), original = value.dependencies.command;
   let checked = false;
   value.dependencies.command = async (binary, args, maximum, environment) => {
