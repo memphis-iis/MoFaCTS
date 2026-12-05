@@ -5,6 +5,32 @@ through production verification. This is the completion-report owner for that
 work. The prior production release remains separately accepted in the
 [security execution ledger](security-audit-durable-redesign-status.md).
 
+## Current preparation checkpoint (December 5)
+
+Controller `eebe49be93dff37368fb93f35d358eb6f5e6a6a4` is frozen and verified.
+All four operator Linux Security jobs and all four Windows source checks passed.
+The read-only staging2 preflight passed against its exact source evidence,
+registry graphs, complete four-service inventory, protected prior authority and
+recovery capacity. It selected the security path with ten acceptance checks.
+The application remains qualified source `ae015027` and its original immutable
+image; no extra Meteor run or application rebuild was performed.
+
+The corrected recorder independently observed the real staging2 image archive
+and matching published registry graph. Current authenticated AWS console
+inspection passed without rule changes. The selected GPT 6.1 Sol / medium test
+configuration and saved-math fixture are ready. The canonical wiki deployment
+entry point and SSH guidance are published at wiki `fd8a1da`; the published
+Deployment Guide was inspected in Chrome. All 893 checked file/anchor links
+passed across the wiki and related maintained guidance.
+
+Separate immutable staging2/production operations and a timer are prepared for
+`eebe49be`; the timer is unstarted with zero elapsed time. Earlier operation
+journals, unsuccessful acceptance attempts and unstarted timers are preserved.
+The final controller has not yet deployed or issued acceptance. Complete
+staging2 audit/receiver readback and production promotion/acceptance remain the
+subsequent timed end-to-end phase. Preparation and source qualification do not
+close recommendations 1-4 or 6 at their production verification boundary.
+
 ## Recommendation 1: complete recovery
 
 Status: implemented, published and exercised on staging2; production execution pending.
@@ -68,7 +94,7 @@ still select both. Production independently rechecks the selected coverage.
 ## Recommendation 5: obsolete hosted workflow
 
 Status: complete. Retirement is published; all four replacement operator
-Security jobs passed on application `ae015027` and controller `ab2ee9c0`.
+Security jobs passed on application `ae015027` and final controller `eebe49be`.
 The incompatible V1 `production-security-audit.yml` workflow was deleted and
 its test-input inventory/selection regression updated. Three retirement tests
 passed. The operator Linux executor and staging2 V2 receiver remain active
@@ -77,8 +103,8 @@ owners; this change does not create a recurring hosted audit service.
 ## Recommendation 6: consolidated acceptance and reporting
 
 Status: implemented; all ten staging2 checks observed on the existing image;
-final acceptance recording and production acceptance pending. The subsequent
-controller refinement still needs its frozen-source qualification.
+final acceptance recording and production acceptance pending. The final
+controller refinement passed its frozen-source qualification and preflight.
 One acceptance session retains distinct HTTPS/readiness/learner/save/resume/
 math/media/export/host outcomes. The export verifier checks actual downloaded
 bytes against the released schema, authorized account and observed trial.
@@ -239,8 +265,8 @@ read the qualified application's unchanged Windows supplement. All fifteen
 observer/repository tests passed. Windows acquisition also needed the isolated
 checkout's original line-ending setting made explicit locally, because the
 evidence owner intentionally disables system/global Git configuration. Source
-bytes were unchanged. Final frozen-source qualification remains pending at this
-checkpoint. Preserve
+bytes were unchanged. Final frozen-source qualification subsequently passed as
+recorded in the current preparation checkpoint. Preserve
 the failed acceptance attempts and prior prepared timer; do not relabel them as
 accepted or modify their frozen operation inputs. Prepare a new operation and
 timer for the corrected controller, retaining the already qualified application
