@@ -28,11 +28,24 @@ The correction resolves ordinary usernames within the existing bounded export
 batch, preserving recorded labels and study/Prolific pseudonyms. It changes no
 stored history, download authorization or TSV columns. A Mongo integration
 regression covers these identities and privacy boundaries. Full local typecheck
-and lint passed (the same 19 existing vendored-email warnings). Corrected frozen
-source, its newly authorized Meteor integration, image build, staging2 audit and
-production acceptance are still required. No additional Meteor run has been
-authorized or invoked. Timer candidate supersession retains old immutable
-operations and failed checkpoints without resetting the original start.
+and lint passed (the same 19 existing vendored-email warnings). The correction
+is frozen and published as `5a21a50bcdac2574c228b56bec9041b15e14bc5d`.
+All four operator Linux Security jobs passed at 21:21:59 UTC; the source
+aggregate passed 509 tests, with four Windows-specific skips covered by all
+four passing Windows checks. Full and runtime application/sidecar dependency
+audits each reported zero findings. Both timer regression tests passed.
+Wiki `fcb2f46` publishes the export identity and uninterrupted timing contracts.
+
+The isolated worker and exact public audit packet are prepared. One fresh
+Meteor invocation was requested explicitly. Approval review subsequently
+confirmed that the operator authorized this run; the attempted stale
+approval-blocked checkpoint was rejected and was not published. The single
+invocation is now running in the standard isolated Linux worker; its new export
+identity/privacy regression has passed. The final integration result, one corrected image build,
+staging2 audit and production acceptance remain required. Timer candidate
+supersession retains old immutable operations and failed checkpoints without
+resetting the original start. Supporting MongoDB/Redis scans are reused byte
+for byte with their original timestamps; those services did not change.
 
 ## Prior preparation checkpoint (December 5)
 
