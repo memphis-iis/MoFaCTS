@@ -1,0 +1,134 @@
+# Maintained release operations
+
+This owner implements the accepted six-recommendation release automation plan.
+Its rollout and verification status is in the
+[implementation report](../../docs-developer/release-automation-status.md).
+Do not interpret source tests as completed staging2 or production acceptance.
+
+The [complete-system procedure](../../docs/deployment/complete-system-release.md)
+defines policy. This command orchestrates its existing service-image verifier,
+source verification bundle, full-audit verifier, deployment image observer and
+release-record writer. The existing `release-services.<target>.json` remains
+the image inventory. The operation JSON below selects files and work; it is not
+a second release receipt or an attestation that tests passed.
+
+## Commands
+
+Use the pinned Node version from `mofacts/package.json`. On Windows use
+`Invoke-MofactsRelease.ps1 -NodeExecutable <absolute-pinned-node>` with
+`-Manifest <private-operation.json>` and one `-Action`:
+
+| Action | Behavior |
+| --- | --- |
+| `preflight` | Read-only source/evidence, SSH, target, private input and capacity checks. No settings edits, registry writes, pulls or host files. |
+| `deploy` | Recheck prerequisites; capture and verify the complete affected configuration; pull immutable images; perform the selected application, service or settings operation; retain technical evidence. |
+| `status` | Read host state and retained stages after interruption. Never assumes that a lost connection means success or failure. |
+| `rollback` | Validate the complete recovery unit before restoration. Restore configuration and retained images together. Persistent snapshots cannot overwrite data after possible resumed learner writes. |
+| `accept` | Verify current complete inventory, fresh operator observations and actual personal-export bytes; invoke the existing release-record owner; install/read back the protected receipt; retain/read back content-free acceptance. |
+
+`accept` additionally requires `-Acceptance`, `-PersonalExport` and
+`-ExportExpectation`. Node/Linux operators use
+`node deploy/release/run.mjs ACTION MANIFEST [ACCEPTANCE EXPORT EXPECTATION]`.
+These commands do not grant permissions, run Meteor CI, build images or dispatch
+hosted workflows. Complete those required source/image qualifications first.
+
+## Operation inputs
+
+Store operation JSON and evidence privately outside the checkout. All paths are
+absolute. Keep source and evidence files immutable for one `runId`; altered
+inputs require a new run. Required fields are:
+
+| Field | Contract |
+| --- | --- |
+| `schema` | `MoFaCTSReleaseOperationV1` |
+| `runId`, `staging2RunId` | Unique bounded alphanumeric/hyphen/underscore names; the second identifies the actual staging2 acceptance directory. |
+| `target` | `staging2` or `production`. Regular staging is deliberately not a target. |
+| `operation` | `application`, `services` or `settings`. Service-only retains the qualified app; settings changes recreate the app using its retained image. |
+| `baseRevision`, `deploymentRevision`, `scannerRevision` | Exact commits; scanner and executing deployment checkout must match. The base is the previous accepted deployment source. |
+| `application` | `revision`, immutable `image`, existing `tag`, `publishedImage` graph, absolute `sourceObservation` and `verificationBundle` files, and `meteorRelease`. Reuse qualified app evidence only when its inputs remain valid. |
+| `recordPath` | Existing workstation deployment-release authority. No new parallel record. |
+| `evidenceDirectory` | Existing private directory for this run, complete image scans and stage journal. |
+| `serviceManifest` | Existing four-service inventory: app, MongoDB, initializer, Redis. MongoDB and initializer use the same digest. |
+| `securitySummary` | Exact-source four-job operator summary; all referenced artifact bytes must match. |
+| `ssh`, `staging2Ssh` | Existing approved `host`, absolute `key` and `knownHosts`; explicit `hostKeyAlias` where the retained trust uses one. No new credential, host or trust bypass. |
+| `updates` | Explicit destination inventory: absolute private `source`, approved remote `destination`, `sha256`, and `mode` (`0600`, `0644`, `0755`). `newFile: true` records intentional prior absence. No inferred secret copying. |
+| `changedServices` | Explicit selected services. MongoDB and initializer change together. Include `mofacts` for application/settings replacement. |
+| `requiredBytes` | Required free bytes for pulls and recovery, minimum 2 GiB; account for image and persistent snapshot sizes. |
+
+Retain the existing `source-and-evidence.json` index in the evidence directory.
+It names `applicationRevision`, `databaseImageSource`, `redisImageSource`,
+`composeSource`, `deploymentSource` and the hashed `inventory` of retained files.
+The driver checks every indexed file, every service scan and each image's source
+label. Supporting-service build sources remain separate from application source.
+The exact-source operator summary must include successful lint, typecheck,
+release lint, recovery tests and all four Security jobs with their retained logs.
+
+The driver uses the qualified tag only for the existing human-readable release
+record. Runtime image selection uses the immutable digest in a maintained
+`/etc/mofacts/release/images.compose.json` override. Every subsequent driver
+operation includes that override; never use an older standalone Compose command
+that omits it. Recovery preserves the override's previous contents or absence.
+
+Production preflight also independently observes staging2 and its protected
+receipt/acceptance. Copy the content-free `staging2-acceptance.json` into the
+production evidence directory. Security changes require the actual receiver
+readback `staging2-report-readback.json`, its independent retained
+`staging2-report-receipt.json`, and the matching in-window
+`staging2-report-image-scan.json`; the current catalog, selected scanner commit,
+application/image and deployment window must match. Presentation-only releases
+retain normal source, image, staging2 and production acceptance without inventing
+a full-audit result. Unknown impact takes the full audit path.
+
+## Recovery and interruption
+
+The root-private `/etc/mofacts/service-releases/<runId>` captures every declared
+overwrite, canonical Compose/env/settings, mounted file credentials, SAML asset
+configuration, proxy file and protected receipt. It preserves original hashes,
+paths, modes and ownership; symlinks, hard links, missing required files and
+changed sources fail. No credentials or learner rows enter public reports.
+The existing workstation release record is preserved separately in the private
+run directory and checked against the host receipt before mutation. Rollback
+restores it through its original atomic history owner after host recovery.
+Persistent-service replacement stops the app, verifies service authentication,
+retains a cold volume snapshot, and checks Mongo roles/replica/FCV or Redis auth
+before resuming the app. Major database migrations are outside this operation.
+
+Failures retain their evidence. Automatic recovery is attempted when restoration
+is safe; a failed attempt is still a failed release. Once a persistent-service
+candidate may have accepted new writes, snapshot restoration refuses. Preserve
+both states and obtain a reviewed reconciliation decision; do not erase new
+learner work. Interrupted completed stages may be reused only after observing
+the same host fingerprint and unchanged input/evidence hashes. An unresolved
+mutation is recovered, never blindly replayed.
+Acceptance recording can resume with identical private inputs after a transport
+interruption. The controller checks the unchanged runtime independently of the
+receipt being installed; the existing record owner reobserves image identity and
+rejects any conflicting retained observation. Existing evidence is not overwritten.
+
+## Acceptance inputs and privacy
+
+The acceptance file has `kind: operator-observed-release-acceptance`, target,
+`applicationRevision`, `technicalFingerprint`, `exportSha256` and distinct
+`checks` entries with `id`, `status: PASS` and actual `observedAt` timestamps.
+Required checks are HTTPS, administrator readiness, learner login, lesson
+discovery, response save, reload/resume, saved math, media, personal-history
+export and host security. Use the exact IDs exported by `acceptance.mjs`.
+These are operator observations; a file is not a substitute for performing them.
+
+The private export expectation contains the authorized functional test student's
+`identity`, `minimumRows`, and observed `requiredEvents` (`outcome`, `input`,
+`atOrAfter`). The parser derives the column order from the released source,
+handles quoted TSV cells, requires every row to belong to that account and
+matches the observed trial. Public evidence retains only hash, byte/row/column
+counts and match counts. Do not put the expectation or export in Git.
+
+## Verification owners
+
+Run Node tests under `deploy/release/tests/*.test.mjs` and Linux Python tests
+using `python3 -B -m unittest discover -s deploy/release/tests -p '*_test.py'`.
+The Node tests are included once in the existing source-security aggregate.
+Use the approved isolated Linux/Docker lane for real recovery rehearsals and
+the frozen Meteor candidate. Full Meteor invocations retain their explicit
+single-use authorization requirement. The full end-to-end report must identify
+the actual staging2 and production execution; mocked rejection tests alone do
+not establish deployment acceptance.

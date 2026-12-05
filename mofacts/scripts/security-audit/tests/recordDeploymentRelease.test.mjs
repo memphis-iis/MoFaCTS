@@ -31,4 +31,14 @@ test('post-acceptance hook records actual configuration, retains authority histo
   assert.equal(receipt.recordDigestSha256, result.recordDigestSha256); assert.deepEqual(receipt.publishedImage, publication);
   assert((await fs.readdir(recordPath + '.history')).some(name => name.endsWith('.json')));
   await assert.rejects(recordDeploymentRelease(options, dependencies));
+  const authorityBefore = await fs.readFile(recordPath);
+  await fs.unlink(path.join(evidenceDirectory, 'release-receipt.json'));
+  const resumed = await recordDeploymentRelease({ ...options, resumeInterrupted: true }, dependencies);
+  assert.equal(resumed.recordDigestSha256, result.recordDigestSha256);
+  assert.deepEqual(await fs.readFile(recordPath), authorityBefore);
+  await assert.rejects(recordDeploymentRelease({ ...options, resumeInterrupted: true }, {
+    ...dependencies, observe: async () => ({ ...running, configDigest: 'sha256:' + 'f'.repeat(64) }),
+    publication: async () => ({ ...publication, configDigest: 'sha256:' + 'f'.repeat(64) }),
+  }), /Retained deployment observation differs/);
+  assert.deepEqual(await fs.readFile(recordPath), authorityBefore);
 });

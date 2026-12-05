@@ -1,74 +1,54 @@
-# V2 application candidate and production scanner isolation
+# Scanner selection and receiver compatibility
 
-The application candidate accepts only `/internal/security-audits/v2`. The
-existing three `admin.securityAudits.*` method names and admin role requirement
-are unchanged. `/admin/security-audits` loads the V2 presentation. Its private
-`security_audit_reports_v2` collection is separate from retained V1 records;
-there is no V1 reader, collection registration or ingestion route in the
-candidate. No database migration or record deletion accompanies activation.
+The application accepts the V2 receiver contract. Select the exact scanner,
+catalog, runtime, host cohort and receiver together; a historical scanner does
+not become compatible because the application was upgraded. The
+[execution ledger](../../docs-developer/security-audit-durable-redesign-status.md)
+owns accepted release identities and dated results.
 
-This is source activation, not evidence that an image has been deployed or a
-scanner has completed against it. The status ledger separately tracks native
-Meteor proof, staging2 ingestion and candidate/previous/candidate qualification.
-The operator approved replacing the five unidentified publication selections
-with explicit progress-privacy cases. Their source-owned intent, successful
-own-user baselines and six registered real-Mongo publication cases are verified;
-live staging2 selected-case qualification still requires protected synthetic
-bindings. See [authorization verification](authorization-verification.md).
+## Active execution owner
 
-Staging2 subsequently qualified the 1c72734b V2 image, matching protected receipt
-and raw-measurement host wrapper on 2026-11-11. All 29 selected authorization
-cases pass; both disposable fixture attempts are independently cleaned. A real
-23-control exposure report was ingested and read/downloaded through the visible
-admin UI. It contains 22 PASS and one honest UDP evidence-incomplete ERROR.
-Live candidate/previous/candidate rollback preserved the exact accepted record
-and JSON/HTML hashes; the previous V1 app could not read the V2 record.
-Production and its scheduled scanner remain unchanged. See the
-[staging2 operating procedure](staging2-v2-operations.md).
+Use the [operator Linux executor](operator-security-checks.md), the
+[staging2 operating procedure](staging2-v2-operations.md) and the
+[complete-system release procedure](../../docs/deployment/complete-system-release.md).
+GitHub billing is unavailable. The incompatible V1
+`.github/workflows/production-security-audit.yml` was removed as part of the
+accepted automation plan. No recurring production audit service is established
+by that deletion. Do not dispatch a historical workflow or resurrect its schedule.
 
-The current checkout now contains only V2 producer/assembly/ingestion entry
-points. The ten superseded V1 scanner files and their duplicate control
-tables are removed. Shared parsing, recovery-binding validation and crypto
-utilities retain their actual V2/recovery owners; they are not V1 ingestion.
-Phase 0 defect witnesses load the exact immutable V1 Git source in private
-test-only temporary files. They cannot launch the old network/browser producers,
-and cleanup removes their synthetic assembler support. This preserves historical
-evidence without a maintained V1 runtime copy or old-report reader.
-The production workflow still checks out its full reviewed historical source;
-removing files from the current checkout does not alter that pinned execution.
+Current source contains only V2 producer/assembly/ingestion entry points. The
+application has no V1 ingestion route or report reader. Retained V1 records are
+not migrated or deleted. Historical defect tests read immutable Git source in
+private synthetic test directories; they cannot launch a V1 network producer.
 
-## Production selection
+## Selection and verification
 
-Production has not been upgraded to this receiver. Its scheduled workflow
-therefore checks out the reviewed V1 scanner commit
-`09f0c32fc2af6d220c699dd805133df3c0507c2e`, verifies the exact checkout, and
-identifies that checkout in its reports. Workflow commit identity and scanner
-source identity are deliberately distinct. The production schedule, protected
-environment, credentials and target are unchanged. Publishing this selection
-does not dispatch a production scan or authorize application deployment.
+The maintained release operation supplies the frozen scanner revision separately
+from the deployed application revision. The verifier independently checks both,
+the current catalog, exact image, protected deployment time, all 70 controls,
+complete image scan and receiver readback. Service-only work may retain an
+unchanged app image and its original CI while testing current deployment/scanner
+source. A caller cannot derive the expected scanner identity from the report
+that is being checked.
 
-The approved conditional scanner-isolation design owns this temporary pairing.
-Do not introduce a dual-ingestion mode, translate V1 results into V2, point the
-production scanner at staging2, or select the moving application branch.
+Run the source-owned regression from `mofacts/`:
 
-## Selection, update and rollback
+```sh
+node --test scripts/security-audit/tests/productionScannerIsolation.test.mjs
+```
 
-1. Retain the previous complete workflow and its exact scanner revision. Inspect
-   the proposed commit's uploader, assembler and receiver contract with
-   `git show <commit>:<path>` before selecting it. An existing Git object is not
-   evidence that its scanner is qualified for a different receiver.
-2. Update the checkout's full SHA and its runtime equality assertion together.
-   Preserve the assembler's explicit checked-out `GITHUB_SHA` binding. Run
-   `node --test scripts/security-audit/tests/productionScannerIsolation.test.mjs`
-   from `mofacts/`. The regression checks the retained commit's real V1 files,
-   rejects a moving reference, mismatched assertions and workflow-commit report
-   identity, and exercises complete selection replacement/reversal.
-3. Reverting a scanner selection restores the entire reviewed workflow change,
-   including the checkout, equality assertion and report identity binding.
-   Re-run the selection regression. Do not substitute the latest branch tip.
-4. An actual production scanner dispatch or receiver deployment still requires
-   production authorization. Coordinate their V2 switch only after staging2
-   qualification and the source-owned authentication evidence are complete.
+It checks retirement of active V1 execution and preserves current V2 acquisition
+and historical evidence ownership. Passing source tests does not establish a
+live accepted audit. Publication, staging2 qualification and production
+acceptance remain distinct in the
+[automation completion reports](../../docs-developer/release-automation-status.md).
 
-The regression proves selection and identity guards. It does not claim a live
-production run or a qualified new scanner merely because a SHA was edited.
+## Any future hosted execution
+
+Enabling a recurring hosted service is a separate explicit task. Qualify its
+immutable scanner/runtime/catalog/receiver pairing, least-privilege credentials,
+network reachability, accepted ingestion/readback and missed-run detection before
+claiming recurring coverage. Do not update a SHA alone, translate V1 results to
+V2, introduce dual ingestion, or repeatedly dispatch billing-blocked jobs.
+Earlier activation and temporary V1 pairing details remain in Git history and
+the dated execution ledger, not as current deployment steps.

@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { verifyPersonalExport, verifyAcceptance, ACCEPTANCE_CHECKS } from '../acceptance.mjs';
+
+test('export verification checks the downloaded records and account without emitting their contents', () => {
+  const headers = ['Anon Student Id', 'Outcome', 'Input', 'Time'];
+  const bytes = Buffer.from(headers.join('\t') + '\nsynthetic\tCORRECT\t"quoted\tanswer"\t1000\n');
+  const expected = { identity: 'synthetic', minimumRows: 1,
+    requiredEvents: [{ outcome: 'CORRECT', input: 'quoted\tanswer', atOrAfter: '1970-01-01T00:00:00.500Z' }] };
+  const result = verifyPersonalExport(bytes, headers, expected);
+  assert.equal(result.records, 1); assert.equal(JSON.stringify(result).includes('synthetic'), false);
+  assert.throws(() => verifyPersonalExport(bytes, headers, { ...expected, identity: 'another' }), /scope/);
+  assert.throws(() => verifyPersonalExport(Buffer.alloc(0), headers, expected));
+  assert.throws(() => verifyPersonalExport(bytes, headers, { ...expected, minimumRows: 2 }));
+  assert.throws(() => verifyPersonalExport(bytes, headers, { ...expected, requiredEvents: [{ ...expected.requiredEvents[0], input: 'absent' }] }));
+});
+
+test('health alone, stale browser checks and unverified exports cannot close acceptance', () => {
+  const context = { target: 'production', revision: 'a'.repeat(40), deployedAt: '2026-01-01T00:00:00Z',
+    fingerprint: 'b'.repeat(64), exportResult: { state: 'personal-export-verified', sha256: 'c'.repeat(64) } };
+  const value = { kind: 'operator-observed-release-acceptance', target: 'production', applicationRevision: context.revision,
+    technicalFingerprint: context.fingerprint, exportSha256: context.exportResult.sha256,
+    checks: ACCEPTANCE_CHECKS.map(id => ({ id, status: 'PASS', observedAt: '2026-01-01T01:00:00Z' })) };
+  assert.equal(verifyAcceptance(value, context).state, 'operator-acceptance-verified');
+  assert.throws(() => verifyAcceptance({ ...value, checks: value.checks.slice(0, 1) }, context));
+  assert.throws(() => verifyAcceptance(value, { ...context, exportResult: null }));
+  assert.throws(() => verifyAcceptance({ ...value, checks: value.checks.map(row => ({ ...row, observedAt: '2025-01-01T00:00:00Z' })) }, context));
+  assert.throws(() => verifyAcceptance({ ...value, checks: value.checks.map(row => ({ ...row, status: 'FAIL' })) }, context));
+});

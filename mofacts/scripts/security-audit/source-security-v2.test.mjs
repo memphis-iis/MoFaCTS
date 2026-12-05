@@ -1,5 +1,9 @@
-// V2 source gate. Production's historical scanner selection remains isolated;
-// staging2 exercises these shared producer and acquisition contracts.
+// Maintained V2 source gate. Staging2 qualifies the exact production candidate.
+import '../../../deploy/release/tests/policy.test.mjs';
+import '../../../deploy/release/tests/manifest.test.mjs';
+import '../../../deploy/release/tests/acceptance.test.mjs';
+import '../../../deploy/release/tests/evidence.test.mjs';
+import './tests/productionScannerIsolation.test.mjs';
 import './source-security.test.mjs';
 import '../../../deploy/security-audit/verify-service-images.test.mjs';
 import './tests/externalV2.test.mjs';

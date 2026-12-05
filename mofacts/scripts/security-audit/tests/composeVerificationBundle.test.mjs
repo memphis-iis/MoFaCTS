@@ -258,10 +258,22 @@ test('promotion binds the full receiver readback, source proof, and exact image 
     ...closeoutInputs, startedAt: '2026-12-04T11:01:00.000Z',
   }), /audit window/);
   const readbackBytes = Buffer.from(canonicalAuditJson(report));
-  const inputs = { revision, image, readbackBytes, scanBytes, receipt: { ingestedReportMatched: true,
+  const inputs = { revision, scannerRevision: revision, deployedAt: '2026-12-04T10:00:00.000Z', image, readbackBytes, scanBytes, receipt: { ingestedReportMatched: true,
     target, reportId: report.reportId, digestSha256: report.digestSha256,
     reportBytesSha256: createHash('sha256').update(readbackBytes).digest('hex') } };
   assert.equal((await verifyProductionCandidate(inputs)).reportId, report.reportId);
+  await assert.rejects(verifyProductionCandidate({ ...inputs, scannerRevision: 'b'.repeat(40) }), /identity/);
+  await assert.rejects(verifyProductionCandidate({ ...inputs, deployedAt: '2026-12-04T11:01:00.000Z' }), /window/);
+  await assert.rejects(verifyProductionCandidate({ ...inputs, scannerRevision: undefined }), /Explicit/);
+  const separated = await assembleReproducibleCloseoutReportV3({ ...closeoutInputs,
+    scannerSourceRevision: 'b'.repeat(40), producerReport: await assembleAuditReportV2({ ...reportEnvelope,
+      scannerSourceRevision: 'b'.repeat(40), artifacts: [...byProducer.values()].map(artifact => ({ producerId: artifact.producerId, artifact })) }, AUDIT_CATALOG_V2) });
+  const separatedBytes = Buffer.from(canonicalAuditJson(separated));
+  const separatedInputs = { ...inputs, scannerRevision: 'b'.repeat(40), readbackBytes: separatedBytes,
+    receipt: { ...inputs.receipt, digestSha256: separated.digestSha256,
+      reportBytesSha256: createHash('sha256').update(separatedBytes).digest('hex') } };
+  assert.equal((await verifyProductionCandidate(separatedInputs)).scannerRevision, 'b'.repeat(40));
+  await assert.rejects(verifyProductionCandidate({ ...separatedInputs, scannerRevision: revision }), /identity/);
   const medium = JSON.parse(scanBytes);
   medium.Results[0].Vulnerabilities = [{ Severity: 'MEDIUM', VulnerabilityID: 'CVE-example', PkgName: 'example' }];
   await assert.rejects(verifyProductionCandidate({ ...inputs, scanBytes: Buffer.from(JSON.stringify(medium)) }),

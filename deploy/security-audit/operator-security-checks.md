@@ -6,7 +6,7 @@ Actions session, paid plan, AWS service or always-on server is required.
 The optional GitHub Security workflow is manual-only; it is not the standard
 gate and should not be dispatched while the organization is locked.
 
-Use Linux with the Node/npm versions in `mofacts/package.json`, Git, `jq` 1.7
+Use Linux with the Node/npm versions in `mofacts/package.json`, Python 3, Git, `jq` 1.7
 and the existing Docker engine. The same gitleaks image as the workflow,
 `ghcr.io/gitleaks/gitleaks:v8.30.1`, must already be available. The runner never
 pulls or installs a missing scanner. A missing tool is a failed check, not a
@@ -32,8 +32,9 @@ The clone's private parent is 0700; checkout/test files use the normal Linux
 The four jobs run sequentially and keep independent outcomes:
 
 - Full-history gitleaks, with redaction and a read-only source mount.
-- Source dependency installation with scripts disabled, classified surface check,
-  and the existing complete source-security entry point.
+- One source dependency installation with scripts disabled, full lint and
+  typecheck, release-controller lint and Python recovery tests, classified
+  surface check, and the existing complete source-security entry point.
 - Application full/runtime locked dependency audits and the existing reviewed
   runtime/build-exposure policy.
 - Mongo sidecar full/runtime locked dependency audits and the same policy owner.

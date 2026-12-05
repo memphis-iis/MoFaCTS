@@ -5,6 +5,13 @@ exposure and repository security. Audit findings do not stop services, change
 permissions/firewalls, deploy code or alter real accounts. Backup/recovery and
 application availability remain separate responsibilities.
 
+Current release acceptance is recorded in the
+[execution ledger](../../docs-developer/security-audit-durable-redesign-status.md#december-4-corrective-release).
+The December 4 corrective release and December 5 export follow-up are complete
+in that record. This is dated acceptance, not a perpetual security guarantee.
+Use the [complete-system procedure](complete-system-release.md) for the next
+release; historical corrections below cannot qualify a different candidate.
+
 ## Password reset qualification
 
 Use the exact candidate’s embedded Meteor test result for expired-token rejection.
@@ -29,14 +36,16 @@ must be verified independently before relying on those claims.
 
 December 4 all-severity Trivy scans of the published Linux application manifests
 reported 3 critical, 37 high, 16 medium and 7 low occurrences in each image.
-Production qualification for a replacement remains open.
+At that point, production qualification for a replacement remained open.
 
 The December 4 application replacement `74af72b2` subsequently passed its
 application checks and reached production with a protected receipt match.
-MongoDB, Redis and both enabled MCP container images remained on older
-releases. Complete production security acceptance remains open until the
-[complete-system release procedure](complete-system-release.md) reconciles
-and resolves their findings and verifies their deployed replacements.
+MongoDB, Redis and both then-enabled MCP container images initially remained
+on older releases. The subsequent complete-system correction replaced MongoDB
+and Redis and retired both production MCP services. Its scans, production host
+checks, learner acceptance and export follow-up are recorded in the ledger
+linked above. Preserve older failed and superseded evidence without presenting
+it as the current production finding inventory.
 
 For a security-sensitive production promotion, keep the release-specific
 Trivy JSON as `trivy-published.json` and the independent readback receipt as
@@ -110,19 +119,20 @@ do not update it or conduct agent testing there as part of a production request.
 The November 28 staging2/production application source was `24885852`; the
 active signed receiver accepts catalog V3. Its live evidence, signed storage,
 independent download and archive verification are tracked in
-the [staging2 operating procedure](../../deploy/security-audit/staging2-v2-operations.md#catalog-v2-full-report-qualification)
+the [historical staging2 qualification](../../deploy/security-audit/staging2-v2-operations.md#historical-v3-receiver-qualification-2026-11-27)
 and [control register](../../docs-developer/security-audit-staging2-control-evidence.md).
 The [operator exposure workflow](../../deploy/security-audit/operator-exposure-v2.md)
 composes the same V2 producers, assembler, encryption, uploader and final
 assertion without GitHub scheduling or new server access.
 
-The accepted production Full report was assembled with catalog V3 and ingested
-through the active signed receiver. GitHub billing remains unavailable, so
-optional hosted scheduling is not evidence and is not a prerequisite for this
-accepted release. Future
-releases repeat exact-source verification, staging2 acceptance, immutable image
-promotion, production acceptance and a fresh production report; they do not
-reopen the completed redesign phases.
+The dated production Full report above used catalog V3 and the signed receiver.
+Current acceptance and its report boundaries are recorded in the ledger.
+GitHub billing remains unavailable; optional hosted scheduling is not evidence
+or a prerequisite for accepted operator qualification. Future releases follow
+the complete-system check matrix: exact-source verification, staging2
+acceptance, immutable image promotion, production acceptance and the applicable
+fresh audit/host evidence. They do not reopen completed redesign phases or
+require a full report solely for documentation or presentation changes.
 
 ## Reports and evidence semantics
 
@@ -143,8 +153,8 @@ existing records are not rewritten/deleted and no historical reader is added.
 A security FAIL is a finding, not an execution failure. Missing tools, malformed
 output and incomplete evidence remain ERROR. The workflow encrypts and submits
 the report before its final completeness assertion; accepted storage does not
-turn an ERROR report green. UDP silence alone is not clearance. The accepted
-staging2 exposure baseline contains 22 PASS and one evidence-incomplete UDP
+turn an ERROR report green. UDP silence alone is not clearance. The historical
+staging2 exposure baseline contained 22 PASS and one evidence-incomplete UDP
 ERROR. The separate Phase 2 authentication run passed all 22 controls on its
 recorded release. The latest Full report requires evidence for the current
 staging2 release. See the [audit ledger](../../docs-developer/security-audit-durable-redesign-status.md).
@@ -213,6 +223,6 @@ pairing using the recorded owner and retained configuration. Preserve MongoDB,
 Redis, learner records and both report generations. The staging2 live and sealed
 previous-image trials already proved their respective datasets; they need not
 be repeated for unchanged inputs. An operational release record is not a
-ReleaseQualification receipt. Production cutover remains unexecuted and outside
-the staging2 standing mandate. The [current checklist](../../docs-developer/security-audit-durable-redesign-status.md)
+ReleaseQualification receipt. Production actions require their own authorization;
+the staging2 standing mandate does not supply it. The [current checklist](../../docs-developer/security-audit-durable-redesign-status.md)
 is the authority for completed gates and remaining decisions.

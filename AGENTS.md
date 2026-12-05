@@ -117,6 +117,13 @@ The CI runner cleans transient test-generated `meteortesting:*` resolutions from
 
 ## Release Promotion Standard
 
+- Use the [maintained release operations](deploy/release/README.md) for
+  operation-specific preflight, recovery, deployment and acceptance. The existing
+  service manifest and release-record owner remain authoritative. Preflight must
+  finish before settings, registry or host mutation. Resume only after verifying
+  retained inputs and actual host state; never blindly replay a lost connection.
+  Persistent snapshots must not overwrite possible newer learner writes.
+
 - Staging2 is the agent's testing and qualification server. Regular staging is
   the user's preview/testing server: update it only when the user explicitly
   requests a regular-staging deployment, and do not use it for agent testing

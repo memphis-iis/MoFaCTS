@@ -11,10 +11,12 @@ promotion sequence. Follow the current root agent guide.
 
 The current staging2 application release and rollback revision are recorded in
 the [audit status](../../docs-developer/security-audit-durable-redesign-status.md).
-The image and receipt coordinates in the first section are current. The later
-V2 sections preserve the November 11 activation and rollback history.
+Use that ledger for current image, receipt and acceptance coordinates. Dated
+release sections below preserve earlier execution and must not select the next
+candidate. The [complete-system procedure](../../docs/deployment/complete-system-release.md)
+owns the current production path.
 
-## Current routine staging release (2026-11-30 UTC)
+## Historical routine staging release (2026-11-30 UTC)
 
 Staging2 and regular staging run application candidate
 `b444741cfbb6c089ce6263e3275faa5b7b3752fc`. This repairs student Next KC
@@ -327,7 +329,7 @@ For `Username already exists [403]` after returning from the provider, use the
 existing MoFaCTS account's established sign-in method. Do not create an
 unnecessary second identity or weaken account linking to obtain a passing test.
 
-## Current acceptance boundary
+## Historical November acceptance boundary
 
 The historical 22-PASS/one-UDP-ERROR exposure result and the separate 22-control
 authentication result remain valid only in their original scopes. They are not
@@ -335,8 +337,8 @@ the current completion claim. The 2026-11-27 V3 report supersedes the fifteen
 formerly open evidence requirements through the approved reproducible contracts
 and closes all seventy controls for the exact staging2 release recorded above.
 
-This is staging2 acceptance only. Production retains its separately coordinated
-receiver/scanner/host selection and has not been changed by this procedure. The
-final production cutover must use its own exact image, receipt, host observation,
-report, readback, archive and rollback record under explicit production
-authorization. Never present the staging2 report as production evidence.
+That record established staging2 acceptance only. Subsequent production
+acceptance is recorded separately in the current execution ledger. Each future
+production promotion requires its own exact image, receipt, host observation,
+applicable report, readback, archive and recovery record under explicit
+production authorization. Never present a staging2 result as production evidence.

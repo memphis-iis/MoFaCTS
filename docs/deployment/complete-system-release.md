@@ -5,6 +5,95 @@ and the existing operator deployment sheets in the canonical
 `C:\dev\mofacts_config` repository. The operator owns its execution and
 retains private evidence with the existing Desktop release evidence.
 
+## Choose the release path
+
+This is the canonical release sequence. The wiki introduces it; operator sheets
+provide environment-specific commands; the execution ledger retains dated
+results. Read the [root promotion rules](../../AGENTS.md#release-promotion-standard)
+before selecting checks. Current release status belongs in the
+[execution ledger](../../docs-developer/security-audit-durable-redesign-status.md),
+not in copied versions of this procedure.
+
+| Change | Required path and evidence reuse |
+| --- | --- |
+| Application | Freeze one clean candidate; source checks, authorized exact-candidate Meteor CI, four operator Security checks, one image build and scan, staging2 qualification, then authorized production promotion of that same digest. |
+| Supporting service only | Freeze service/deployment source separately; retain the qualified app digest and its exact source/CI evidence. Qualify changed services, persistence, compatibility and the complete service inventory on staging2, then production. |
+| Security boundary | Add the complete 70-control staging2 audit and applicable fresh host/network evidence. This includes sensitive dependencies, database/proxy/host configuration and audit evidence handling. |
+| Presentation only | Use normal source/image/staging2/production checks. The maintained classifier selects the full-audit exemption only for reviewed changes that cannot affect security; unknown or mixed impact takes the stronger gate. Never invent an audit receipt for an exempt change. |
+| Documentation only | Review content, links and examples. No app rebuild, Meteor run, deployment or full audit solely for a documentation change. |
+| Regular-staging preview | Only when explicitly requested: reuse the staging2-qualified image, verify health and identity, and leave it for the user's testing. |
+| Failed or interrupted release | Preserve the failed evidence; determine actual host state and the last completed boundary. Resume only steps whose prerequisites still match, or restore the complete previous unit. |
+
+## Operator sequence and evidence boundaries
+
+1. **Preflight before mutation.** Select the release type, target, exact source
+   revisions and immutable images. Confirm target access, the required CI
+   authorization, audit receiver/admin access, connected reset-mail access when
+   needed, private configuration paths, free disk space and recovery capacity.
+   Resolve missing permissions before a maintenance window. Production approval
+   does not authorize regular-staging work or new infrastructure access.
+2. **Freeze and qualify.** Use the pinned runtimes in `mofacts/.meteor/release`,
+   `mofacts/package.json`, the Dockerfile and the selected executor. Run focused
+   checks while developing; reserve full Meteor integration for the frozen app
+   candidate. Use the [four-job Linux executor](../../deploy/security-audit/operator-security-checks.md)
+   once per applicable source candidate; its aggregate already avoids duplicate
+   suite invocation. Build each changed image once and preserve its source,
+   registry index, platform manifest and configuration digest as distinct fields.
+3. **Accept staging2.** Bind technical and functional results, complete service
+   inventory, scans and any required full audit to the actual deployment window.
+   Verify independent receiver readback and the protected receipt. Regular
+   staging is not an intermediate step.
+4. **Preserve production recovery.** Before overwriting anything, retain every
+   affected image, Compose file/overlay, private env/settings file, mounted
+   key/certificate, proxy configuration and protected receipt as one root-private
+   recovery unit, with original paths and permissions. Include persistent-data
+   recovery appropriate to the changed service. Use the maintained release
+   operation's complete destination capture and integrity verification before
+   replacement. Apache validation alone does not establish release recovery.
+5. **Promote and accept.** Recheck staging2 identity immediately before promotion
+   and mutation; these checks protect against intervening changes. Deploy the
+   identical qualified digest set without rebuilding. Verify production health,
+   HTTPS, authenticated readiness, ordinary learner operation and changed
+   features, then compare the live inventory and protected receipts. Save
+   content-free acceptance separately from technical startup evidence.
+6. **Close out.** Reconcile findings against the observed production inventory,
+   retain the previous recovery unit and record acceptance in the ledger. After
+   successful staging deployments, retain the running app image and one local
+   rollback image; verify registry recovery and zero container references before
+   removing older local copies. Production cleanup requires its own applicable
+   authorization. A successful command or saved report alone is not acceptance.
+
+### Check ownership and invalidation
+
+| Evidence | Owner | Reuse and invalidation |
+| --- | --- | --- |
+| Source typecheck/lint/schema checks | Application scripts and root verification matrix | Match changed source and required check scope. Documentation edits do not invalidate unchanged app CI. |
+| Meteor integration | [Isolated Linux worker](../../deploy/meteor-integration/README.md) | Exact app candidate; each invocation needs its applicable single-use or bounded authorization. Changed app/build inputs invalidate reuse. |
+| Repository Security jobs | [Operator executor](../../deploy/security-audit/operator-security-checks.md) | Preserve four separate results and exact source/tool identities. These are not hosted-CI or runtime-image results. |
+| Image security and service identity | `observe-service-images.sh`, `observePublishedImage.mjs`, `verify-service-images.mjs` | Bind scans to immutable platform/configuration digests and advisory timestamps. Changed images, coverage, feeds or applicable freshness require new evidence. |
+| Full audit and host evidence | [Audit guide](security-audit.md) and its acquisition/binding owners | Match scanner, receiver, catalog, app, host and deployment window. A matching report hash does not make incomplete controls pass. |
+| Learner and administrator acceptance | Operator using normal deployed UI | Fresh checks at each required target after relevant changes; include saved math, save/reload/resume, media and export as applicable. Use only the authorized functional test student's personal export and retain it privately. |
+| Release receipt and recovery | [Release-record owner](../../deploy/security-audit/release-records.md) | Record only completed acceptance; independently read back the protected receipt. Service acceptance remains distinct from an unchanged app receipt. |
+
+Reset expiry uses the exact candidate's isolated Meteor proof plus a fresh
+staging2 mail/reset/login check, as specified by the
+[reset procedure](../../deploy/security-audit/connected-reset-qualification.md).
+No release check waits for the one-hour reset lifetime. Poll actual readiness
+with bounded failure handling; do not add fixed observation waits as release
+gates. Ongoing monitoring is a separate operational responsibility.
+
+Use the [maintained release commands](../../deploy/release/README.md) for
+preflight, deployment, status, recovery and acceptance. Their
+[completion reports](../../docs-developer/release-automation-status.md) distinguish
+source implementation from actual rollout verification.
+
+The maintained service replacement and recovery steps below are required even
+when an earlier release used local one-off scripts. Files under ignored `tmp/`
+are not supported release entry points. Automation gaps and proposed
+consolidation are tracked in the
+[procedure audit](../../docs-developer/deployment-procedure-audit.md), with
+implementation results in the completion reports linked above.
+
 ## Release contents
 
 Record the exact application source commit and immutable image already
@@ -13,8 +102,10 @@ updated only on their explicit request; it is not part of production promotion.
 Record the deployment-source
 commit separately when deployment files change without application changes.
 Preserve the application security changes, authenticated MongoDB replica set,
-strict Change Streams, authenticated Redis, least-privilege MCP database user,
-loopback MCP bindings, proxy configuration and protected receipt mounts.
+strict Change Streams, authenticated Redis, proxy configuration and protected
+receipt mounts. Preserve least-privilege MCP accounts and loopback bindings only
+on environments where those optional services remain intentionally enabled;
+production MCP services are retired.
 
 Inventory all running and restartable containers on each target using
 metadata-only Docker inspection. For each service record its Compose project

@@ -6,54 +6,34 @@ import { TEST_INPUTS } from '../qualification/testInputs.mjs';
 import test from 'node:test';
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
-const workflow = fs.readFileSync(new URL('../../../../.github/workflows/production-security-audit.yml', import.meta.url), 'utf8');
 const retained = '09f0c32fc2af6d220c699dd805133df3c0507c2e';
-function selected(text) {
-  const refs = [...text.matchAll(/^\s+ref: ([a-f0-9]{40})\s*$/gm)];
-  assert.equal(refs.length, 1, 'One immutable production scanner checkout is required');
-  const revision = refs[0][1];
-  assert.ok(text.includes(`test "$scanner_revision" = ${revision}`), 'Checkout and runtime assertion must agree');
-  assert.ok(text.includes('GITHUB_SHA="$AUDIT_SCANNER_REVISION" AUDIT_TOOL_VERSIONS_JSON='),
-    'V1 reports must identify the checked-out scanner rather than the workflow commit');
-  return revision;
-}
-function source(revision, path) {
-  assert.match(revision, /^[a-f0-9]{40}$/);
-  return execFileSync('git', ['-C', root, 'show', `${revision}:${path}`], { encoding: 'utf8', maxBuffer: 1024 * 1024 });
-}
-test('the configured production scanner resolves the immutable V1 uploader and its historical receiver contract', () => {
-  assert.equal(selected(workflow), retained);
-  assert.match(source(retained, 'mofacts/scripts/security-audit/upload-report.mjs'), /\/internal\/security-audits\/v1/);
-  assert.match(source(retained, 'mofacts/server/http/securityAudits.ts'), /use\('\/internal\/security-audits\/v1'/);
-  assert.match(source(retained, 'mofacts/scripts/security-audit/assemble-report.mjs'), /process\.env\.GITHUB_SHA/);
-});
-test('scanner update/rollback requires matching immutable selection and runtime assertion', () => {
-  assert.throws(() => selected(workflow.replace(`ref: ${retained}`, 'ref: main')));
-  assert.throws(() => selected(workflow.replace(`ref: ${retained}`, `ref: ${'a'.repeat(40)}`)));
-  assert.throws(() => selected(workflow.replace('GITHUB_SHA="$AUDIT_SCANNER_REVISION" ', '')));
-  // A coordinated update preserves the same contract; reverting the complete
-  // change restores the original exact selection rather than a moving branch.
-  const changed = workflow.replaceAll(retained, 'a'.repeat(40));
-  assert.equal(selected(changed), 'a'.repeat(40));
-  assert.equal(selected(changed.replaceAll('a'.repeat(40), retained)), retained);
+const source = name => execFileSync('git', ['-C', root, 'show', `${retained}:${name}`],
+  { encoding: 'utf8', maxBuffer: 1024 * 1024 });
+
+test('obsolete V1 workflow is absent from active triggers and captured test inputs', () => {
+  assert.equal(fs.existsSync(new URL('../../../../.github/workflows/production-security-audit.yml', import.meta.url)), false);
+  assert.equal(TEST_INPUTS.some(([name]) => name === '.github/workflows/production-security-audit.yml'), false);
+  const directory = new URL('../../../../.github/workflows/', import.meta.url);
+  for (const name of fs.readdirSync(directory).filter(name => /\.ya?ml$/.test(name))) {
+    const workflow = fs.readFileSync(new URL(name, directory), 'utf8');
+    assert.equal(workflow.includes(retained), false);
+    assert.doesNotMatch(workflow, /scripts\/security-audit\/production-auth-audit\.mjs|internal\/security-audits\/v1/);
+  }
 });
 
-test('current source has no V1 producer tables or report-ingestion executables; historical production still resolves its own files', () => {
-  const retired = ['external-audit.mjs', 'production-auth-audit.mjs', 'repository-audit.mjs', 'assemble-report.mjs',
+test('retired scanner source stays in immutable history without an active executable copy', () => {
+  for (const name of ['external-audit.mjs', 'production-auth-audit.mjs', 'repository-audit.mjs', 'assemble-report.mjs',
     'internal-audit-contract.mjs', 'composite-exposure.mjs', 'write-internal-execution-error.mjs',
-    'upload-report.mjs', 'encrypt-report.mjs', 'assert-execution-complete.mjs'];
-  for (const name of retired) {
-    assert.equal(fs.existsSync(new URL(`../${name}`, import.meta.url)), false, `Retired V1 entry point remains: ${name}`);
-    assert(source(retained, `mofacts/scripts/security-audit/${name}`).length > 0);
+    'upload-report.mjs', 'encrypt-report.mjs', 'assert-execution-complete.mjs']) {
+    assert.equal(fs.existsSync(new URL(`../${name}`, import.meta.url)), false);
+    assert(source(`mofacts/scripts/security-audit/${name}`).length > 0);
   }
-  const utility = fs.readFileSync(new URL('../audit-lib.mjs', import.meta.url), 'utf8');
-  assert.doesNotMatch(utility, /function (?:control|section|finalizeReport|calculateCounts)|SECTION_IDS/);
+  assert.match(source('mofacts/scripts/security-audit/upload-report.mjs'), /\/internal\/security-audits\/v1/);
 });
 
-test('supported source proof includes referenced V2 workflow/wrapper inputs and retains immutable Git fixture history', () => {
-  for (const required of ['.github/workflows/staging2-audit-access.yml', '.github/workflows/staging2-security-audit-v2.yml', 'deploy/security-audit/host-audit-v2.sh']) {
-    assert(TEST_INPUTS.some(([file, kind]) => file === required && kind === 'file'));
+test('supported capture retains current V2 owners and release orchestration', () => {
+  for (const required of ['.github/workflows/staging2-audit-access.yml', '.github/workflows/staging2-security-audit-v2.yml',
+    'deploy/security-audit/host-audit-v2.sh', 'deploy/release']) {
+    assert(TEST_INPUTS.some(([file]) => file === required));
   }
-  const ci = fs.readFileSync(new URL('../../../../.github/workflows/ci.yml', import.meta.url), 'utf8');
-  assert.match(ci, /name: Checkout[\s\S]*?fetch-depth: 0/);
 });

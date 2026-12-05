@@ -15,6 +15,19 @@ test('operator security lane preserves four jobs and the existing dependency pol
   assert.deepEqual(calls.find(row => row.name === 'source-surfaces').args, ['scripts/security-audit/checkRegistrationBypasses.mjs']);
   assert.deepEqual(calls.find(row => row.name === 'source-tests').args,
     ['--test', 'scripts/security-audit/source-security-v2.test.mjs']);
+  assert.deepEqual(calls.filter(row => ['source-lint', 'source-typecheck'].includes(row.name)).map(row => row.args),
+    [['run', 'lint'], ['run', 'typecheck']]);
+  assert.equal(calls.filter(row => row.name === 'source-install').length, 1);
+  assert.equal(calls.find(row => row.name === 'release-recovery-tests').executable, 'python3');
+});
+
+test('a required source check failure cannot pass the source lane or hide other jobs', () => {
+  for (const name of ['source-lint', 'source-typecheck', 'release-lint', 'release-recovery-tests']) {
+    const result = runSecurityLanes('/source', '/evidence', spec => spec.name === name ? 1 : 0);
+    assert.equal(result[1].status, 'FAIL');
+    assert.equal(result[2].status, 'PASS');
+    assert.equal(result[3].status, 'PASS');
+  }
 });
 
 test('an unavailable scanner fails its lane without hiding independent checks', () => {

@@ -482,21 +482,9 @@ test('host exposure audit inspects the active Apache HTTPS site rather than inac
   assert.doesNotMatch(source, /CADDY_CONFIG_FILE|internal\.caddy-routes|caddy adapt/);
 });
 
-test('production audit reaches the host through a pinned ephemeral Tailscale identity', () => {
-  const workflow = fs.readFileSync(new URL('../../../.github/workflows/production-security-audit.yml', import.meta.url), 'utf8');
-  assert.match(workflow, /tailscale\/github-action@306e68a486fd2350f2bfc3b19fcd143891a4a2d8 # v4/);
-  assert.match(workflow, /oauth-client-id: \$\{\{ secrets\.TS_OAUTH_CLIENT_ID \}\}/);
-  assert.match(workflow, /oauth-secret: \$\{\{ secrets\.TS_OAUTH_SECRET \}\}/);
-  assert.match(workflow, /tags: tag:ci/);
-  assert.match(workflow, /version: 1\.102\.3/);
-  assert.match(workflow, /ping: \$\{\{ secrets\.AUDIT_SSH_HOST \}\}/);
-  assert.doesNotMatch(workflow, /log-mode:/);
-  assert.match(workflow, /AUDIT_TAILNET_OUTCOME: \$\{\{ steps\.tailnet\.outcome \}\}/);
-  assert.match(workflow, /AUDIT_SSH_IDENTITY_OUTCOME: \$\{\{ steps\.ssh_identity\.outcome \}\}/);
-  assert.match(workflow, /write-internal-execution-error\.mjs/);
-  assert.doesNotMatch(workflow, /pull_request_target/);
+test('retired production V1 workflow has no active execution', () => {
+  assert.equal(fs.existsSync(new URL('../../../.github/workflows/production-security-audit.yml', import.meta.url)), false);
 });
-
 test('internal transport failures produce complete sanitized section evidence', () => {
   assert.deepEqual(INTERNAL_EXECUTION_CATEGORIES, [
     'tailnet-connection-failed',

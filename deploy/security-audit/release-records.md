@@ -13,7 +13,7 @@ See the [audit status](../../docs-developer/security-audit-durable-redesign-stat
 
 ## Authority and stored data
 
-### Standard post-acceptance command-sheet hook
+### Standard post-acceptance recording owner
 
 `qualification/recordDeploymentRelease.mjs` composes the existing record/history
 owner, immutable registry observer and a bounded running-image observer. It
@@ -49,26 +49,21 @@ explicitly selects that ten-minute budget; shared/local defaults and archive
 bounds remain unchanged. No production authority or receipt was written.
 See the [read-only observation acceptance](production-image-observation.md).
 
-The operator approved making this the standard production recording path on
-2026-11-12. The canonical `mofacts_config/deploy production.txt` checks the
-pinned runtime and existing SSH trust file before its first deployment/config
-update. It now consumes the accepted staging release record and publication
-observation, promotes that exact immutable graph into the production repository
-without rebuilding, saves a root-private rollback unit, and keeps the receipt
-overlay in every production Compose invocation. After readiness/participant
-checks, it writes the six-field candidate to a new private evidence directory
-and calls
-`deploy/record-deployment-release.ps1`. Direct overwrite of the authority and the
-native-engine-reference-as-config assignment are removed from that recording
-block. There is no optional or silent replacement recording branch.
+The operator approved this recording owner on 2026-11-12. The canonical
+`mofacts_config/deploy production.txt` now points to the
+[maintained release command](../release/README.md). That command verifies the
+complete staged image set, captures recovery, performs deployment and validates
+actual participant/export evidence before calling this same recording owner.
+The existing atomic authority/history and protected V2 receipt remain the only
+recording path. Explicit interrupted recording reobserves the deployment and
+registry and requires retained output to agree before completing missing files.
 
 The PowerShell entry point requires an explicit absolute `-NodeExecutable`.
 `deploy/resolve-node-runtime.ps1` verifies it against `mofacts/package.json`;
 missing, linked or wrong-version executables stop the procedure before deployment.
 For this Windows operator the project-local runtime is under
-`$env:LOCALAPPDATA\MoFaCTS\tools\node-v24.22.1-win-x64\node.exe`. It was installed
-from the official Node archive with published SHA-256 and a valid Windows
-Authenticode signature. Global PATH and other project runtimes are unchanged.
+`$env:LOCALAPPDATA\MoFaCTS\tools\node-v<PIN>-win-x64\node.exe`, with `PIN` read
+from `mofacts/package.json`. Global PATH and other project runtimes are unchanged.
 Other operators supply their explicitly installed pinned executable; the helper
 does not search coding-app caches or substitute the global Node version.
 

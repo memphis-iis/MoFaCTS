@@ -9,13 +9,19 @@ import { closeoutImageControls } from './reproducibleCloseoutV3.mjs';
 
 /** The readback comes from the authenticated staging2 receiver. Its archived
  * receipt is independent of the copy supplied to this promotion. */
-export async function verifyProductionCandidate({ revision, image, readbackBytes, receipt, scanBytes }) {
+export async function verifyProductionCandidate({ revision, scannerRevision, deployedAt, image, readbackBytes, receipt, scanBytes }) {
+  // The caller obtains these independently from the frozen scanner checkout and
+  // protected staging2 deployment receipt, not from the report being verified.
+  if (!/^[a-f0-9]{40}$/.test(revision) || !/^[a-f0-9]{40}$/.test(scannerRevision)
+      || !Number.isFinite(Date.parse(deployedAt))) throw Error('Explicit application, scanner and deployment identities required');
   const report = await parseSecurityAuditReportV2(parseAuditFileV2(readbackBytes), { purpose: 'retained' });
   if (report.target !== 'https://staging2.optimallearning.org' || report.reportType !== 'full' ||
       report.catalogDigestSha256 !== AUDIT_CATALOG_V3.catalogDigestSha256 ||
       report.deployedApplicationRevision.state !== 'observed' || report.deployedApplicationRevision.value !== revision ||
       report.deployedImageDigest.state !== 'observed' || report.deployedImageDigest.value !== image ||
-      report.scannerSourceRevision !== revision) throw Error('Staging2 report identity differs from the release candidate');
+      report.scannerSourceRevision !== scannerRevision || Date.parse(report.startedAt) < Date.parse(deployedAt)) {
+    throw Error('Staging2 report identity or deployment window differs from the release candidate');
+  }
   if (receipt.ingestedReportMatched !== true || receipt.target !== report.target ||
       receipt.reportId !== report.reportId || receipt.digestSha256 !== report.digestSha256 ||
       receipt.reportBytesSha256 !== createHash('sha256').update(readbackBytes).digest('hex')) {
@@ -36,16 +42,16 @@ export async function verifyProductionCandidate({ revision, image, readbackBytes
   if (inventory.Results.some(result => result.Vulnerabilities?.length)) {
     throw Error('Corrective release application image has unresolved vulnerability findings');
   }
-  return { reportId: report.reportId, revision, image, digestSha256: report.digestSha256 };
+  return { reportId: report.reportId, revision, scannerRevision, deployedAt, image, digestSha256: report.digestSha256 };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [revision, image, readbackFile, receiptFile, scanFile] = process.argv.slice(2);
-  if (process.argv.length !== 7) throw Error('Expected revision, image, receiver readback, receipt, and image scan paths');
+  const [revision, scannerRevision, deployedAt, image, readbackFile, receiptFile, scanFile] = process.argv.slice(2);
+  if (process.argv.length !== 9) throw Error('Expected application revision, frozen scanner revision, protected deployment time, image, receiver readback, receipt, and scan');
   const [readbackBytes, receiptBytes, scanBytes] = await Promise.all([
     readAuditFileV2(readbackFile), readAuditFileV2(receiptFile), readCiFile(scanFile, 8 * 1024 * 1024),
   ]);
   console.log(JSON.stringify(await verifyProductionCandidate({
-    revision, image, readbackBytes, receipt: parseCiEvidenceJson(receiptBytes, 65536), scanBytes,
+    revision, scannerRevision, deployedAt, image, readbackBytes, receipt: parseCiEvidenceJson(receiptBytes, 65536), scanBytes,
   })));
 }

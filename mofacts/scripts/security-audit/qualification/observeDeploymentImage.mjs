@@ -17,7 +17,7 @@ function container(bytes) {
   if (!/^[a-f0-9]{64}$/.test(value.containerId) || !/^sha256:[a-f0-9]{64}$/.test(value.engineImageReference) || value.running !== true) invalid();
   return value;
 }
-export async function observeDeploymentImage({ sshHost, sshKey, knownHosts, streamOptions = {} }, dependencies = {}) {
+export async function observeDeploymentImage({ sshHost, sshKey, knownHosts, hostKeyAlias, streamOptions = {} }, dependencies = {}) {
   const stream = imageStreamOptions(streamOptions);
   if (typeof sshHost !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.@:[\]-]{0,255}$/.test(sshHost)
     || [sshKey, knownHosts].some(file => typeof file !== 'string' || !path.isAbsolute(file))) invalid();
@@ -27,6 +27,10 @@ export async function observeDeploymentImage({ sshHost, sshKey, knownHosts, stre
   }
   const args = ['-T', '-i', sshKey, '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes', '-o', 'StrictHostKeyChecking=yes',
     '-o', `UserKnownHostsFile=${knownHosts}`, '-o', 'ConnectTimeout=20', '-o', 'ConnectionAttempts=1', sshHost];
+  if (hostKeyAlias !== undefined) {
+    if (typeof hostKeyAlias !== 'string' || !/^[A-Za-z0-9.-]{1,255}$/.test(hostKeyAlias)) invalid();
+    args.splice(args.length - 1, 0, '-o', `HostKeyAlias=${hostKeyAlias}`);
+  }
   // Windows OpenSSH exits silently even for local `ssh -G` without ProgramData.
   // Keep its OS configuration location, without inheriting application secrets.
   const environment = Object.fromEntries(['PATH', 'SystemRoot', 'ProgramData', 'USERPROFILE', 'HOME', 'TEMP', 'TMP'].filter(key => process.env[key] !== undefined).map(key => [key, process.env[key]]));

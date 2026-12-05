@@ -1,0 +1,100 @@
+# Six release-automation recommendations: implementation and verification
+
+The user accepted the December 5, 2026 plan and explicitly requested execution
+through production verification. This is the completion-report owner for that
+work. The prior production release remains separately accepted in the
+[security execution ledger](security-audit-durable-redesign-status.md).
+
+## Recommendation 1: complete recovery
+
+Status: implemented and locally rehearsed; staging2/production execution pending.
+`deploy/release/recovery.py` preserves original file paths, hashes, modes,
+ownership and prior absence. `host.py` covers declared overwrites and canonical
+runtime inputs, service snapshots, conservative write-resumption detection and
+complete-unit restoration. Seven Linux tests passed, including real file
+capture/restoration, corruption, links, insufficient capacity and refusal to
+overwrite possible newer learner writes. Five real isolated Docker scenarios
+passed: configuration restoration, MongoDB/Redis snapshot restoration, failed
+application startup recovery, preservation of a newer database write, and
+observation of a completed stage after interruption. The rehearsal preserved
+all three pre-existing containers and removed only its synthetic resources.
+Staging2 execution remains required before completion.
+
+## Recommendation 2: operation-specific preflight
+
+Status: implemented locally; frozen-candidate preflight pending.
+The maintained PowerShell/Node command selects application, services or settings
+and rejects regular staging. Read-only observation succeeded on production and
+staging2: all four expected services were present, app/MongoDB/Redis healthy and
+initializer exited zero. Production was still on kernel `6.8.0-1070-aws`.
+No deployment occurred during these observations. Rejection tests cover wrong
+target, source/runtime, absent inputs, insufficient capacity and incomplete
+evidence. Exact-candidate source/image/audit qualification remains pending.
+
+## Recommendation 3: evidence reuse and resume
+
+Status: implemented and locally rehearsed; deployed acceptance resume pending.
+The operation selector references the existing service manifest and release
+record. Existing source-bundle, service-image and audit verifiers remain the
+authority. Private hash-linked stage records reject changed manifests/evidence;
+resume reobserves the host. Source/CI, registry, staging2 and production evidence
+remain distinct. Tests passed for journal substitution, corruption and gaps,
+plus existing recording and audit-identity contracts. No ignored script is a
+runtime dependency of the new driver. The existing source/evidence index binds
+separate application, database, Redis, Compose and deployment provenance to
+hashed evidence. Recording-resume tests reobserve the image and reject changed
+retained observations; an interrupted receipt write can complete with identical
+inputs. The real Docker rehearsal verified completed-stage observation.
+
+## Recommendation 4: policy-selected gates
+
+Status: implemented locally; frozen-candidate full path pending.
+Classification derives from Git changes. Documentation has no deployment;
+narrow stylesheet presentation changes retain normal release checks; uncertain,
+mixed, dependency, server, host, database and evidence changes require full audit.
+The automation changes themselves select the full security path. Source examples
+and rejection tests passed. No audit result is manufactured for the lighter path.
+
+## Recommendation 5: obsolete hosted workflow
+
+Status: removed locally; publication and real operator qualification pending.
+The incompatible V1 `production-security-audit.yml` workflow was deleted and
+its test-input inventory/selection regression updated. Three retirement tests
+passed. The operator Linux executor and staging2 V2 receiver remain active
+owners; this change does not create a recurring hosted audit service.
+
+## Recommendation 6: consolidated acceptance and reporting
+
+Status: implemented locally; real deployed acceptance pending.
+One acceptance session retains distinct HTTPS/readiness/learner/save/resume/
+math/media/export/host outcomes. The export verifier checks actual downloaded
+bytes against the released schema, authorized account and observed trial.
+Synthetic quoted-TSV and rejection tests passed. The existing record writer and
+protected receipt owner handle final recording/readback. Fresh staging2 and
+production browser/export sessions remain required; historical observations
+are not relabeled as new evidence. No numerical time saving is claimed yet.
+
+## Combined verification and publication
+
+On December 5 the user explicitly approved committing/pushing the six changes
+and documentation in the three canonical repositories, plus one full Meteor CI
+invocation on the resulting frozen candidate after prerequisite checks pass.
+That single invocation is reserved and has not yet been started. Staging2 and
+production execution remain authorized; regular staging is outside this work.
+
+Local lint passed with 19 pre-existing warnings in the vendored email package;
+no lint errors. Full typecheck passed. Eight release Node tests, seven isolated
+Linux Python tests, four operator-lane tests, three workflow-retirement tests
+and the recording/resume regression passed. Release-controller lint and
+PowerShell parsing passed. All 889 checked documentation links passed across
+48 wiki pages and the related maintained guidance. Rendered documentation
+review remains unverified because the browser rejected the local file URL.
+The read-only observers found
+both hosts running application source `74af72b225ec8c3d581dfc1883c943967e4280e9`.
+
+Still pending: final source review/checks, exact frozen revision, applicable
+publication, one explicitly authorized Meteor run, four frozen-source operator
+Security jobs, image build/scans, staging2 full qualification
+and production execution/acceptance. All six completion reports remain open
+until their stated verification milestones are met. Preserve unrelated
+`pedagogical-agent-plan.md`; it is outside this release.

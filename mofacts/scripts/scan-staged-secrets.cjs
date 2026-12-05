@@ -17,6 +17,7 @@ const allowedMongoPlaceholderPasswords = new Map([
   ['mofacts-mcp-sidecar/.env.example', new Set(['replace-me'])],
   ['mofacts-mcp-sidecar/README.md', new Set(['password'])],
   ['mofacts/server/lib/mongoConnectionValidation.test.ts', new Set(['secret'])],
+  ['deploy/release/tests/rehearsal.py', new Set(['synthetic'])],
 ]);
 
 function isAllowedMongoPlaceholder(file, line) {

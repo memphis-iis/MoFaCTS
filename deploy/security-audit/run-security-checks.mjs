@@ -30,6 +30,10 @@ export function runSecurityLanes(source, evidence, execute) {
   ], source));
   lane('source-contracts', () => {
     command('source-install', 'npm', ['ci', '--ignore-scripts'], app);
+    command('source-lint', 'npm', ['run', 'lint'], app);
+    command('source-typecheck', 'npm', ['run', 'typecheck'], app);
+    command('release-lint', process.execPath, ['mofacts/node_modules/eslint/bin/eslint.js', 'deploy/release/**/*.mjs', 'deploy/security-audit/run-security-checks.mjs'], source);
+    command('release-recovery-tests', 'python3', ['-B', '-m', 'unittest', 'discover', '-s', 'deploy/release/tests', '-p', '*_test.py'], source);
     command('source-surfaces', process.execPath, ['scripts/security-audit/checkRegistrationBypasses.mjs'], app);
     // V2 imports the complete original suite. Running both entry points repeats
     // every original test and makes their host fixtures compete for worker CPU.
