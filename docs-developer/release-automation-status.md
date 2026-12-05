@@ -211,14 +211,33 @@ synthetic lesson for direct saved-content checks instead of regenerating it in
 each run. The observation belongs to the existing staging2 image/window; it is
 not future timed-run evidence.
 
-Current Lightsail firewall evidence still requires an
-authorized read session because the stored
-operator identity lacks `lightsail:GetInstancePortStates`. The expired console
-session and denied API calls (`GetInstancePortStates` and `GetInstance`) do not
-establish current cloud rules. No current
-full-audit receipt or staging2 acceptance is claimed. Once these inputs are
-resolved, finish the remaining audit producers, record acceptance, verify the
-receiver readback, and promote the identical image to production.
+The operator supplied an authenticated Lightsail console session. At
+20:21:48 UTC on December 5, the staging2 Networking page showed exactly three
+rules: public TCP 80 and 443 over IPv4/IPv6, and SSH restricted to one IPv4 /32.
+There were no UDP or unexpected allow rules. No firewall or IAM changes were
+made. This resolves the missing cloud-firewall observation; it does not itself
+constitute the complete audit or a release receipt.
+
+Controller `483f2458` passed all four operator Security jobs and all four
+Windows source checks. Its timer was prepared without starting. Final recording
+of the earlier staging2 operation then exposed a separate recorder defect:
+the image observer inherited personal SSH configuration, unlike the release
+driver's explicit `-F none` configuration. Windows rejected that configuration's
+permissions before connection; the registry observation succeeded. The recorder
+now uses the same explicit SSH policy, retaining its selected key, strict trust
+file and host alias. No SSH ACL or trust changes are needed. The Windows
+regression now executes the observer's actual arguments with `ssh -G`, instead
+of constructing a different command that masked this discrepancy.
+
+The four focused observer tests and full lint passed after this correction
+(the same 19 existing vendored-email warnings). Final frozen-source qualification
+and real-host observer verification remain pending at this checkpoint. Preserve
+the failed acceptance attempts and prior prepared timer; do not relabel them as
+accepted or modify their frozen operation inputs. Prepare a new operation and
+timer for the corrected controller, retaining the already qualified application
+image and Meteor evidence. No further Meteor run or application rebuild is
+needed for this controller-only correction. The remaining complete audit and
+production acceptance belong to the subsequent end-to-end run.
 
 Production was not changed by this automation release. Recommendations 1-4 and
 6 remain open at their end-to-end verification boundaries. Preserve unrelated

@@ -25,7 +25,9 @@ export async function observeDeploymentImage({ sshHost, sshKey, knownHosts, host
     const stat = await fs.lstat(file);
     if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.size > 65536) invalid();
   }
-  const args = ['-T', '-i', sshKey, '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes', '-o', 'StrictHostKeyChecking=yes',
+  // The explicit operation owns routing, identity and host trust. Personal SSH
+  // configuration must not redirect it or prevent OpenSSH from starting.
+  const args = ['-F', 'none', '-T', '-i', sshKey, '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes', '-o', 'StrictHostKeyChecking=yes',
     '-o', `UserKnownHostsFile=${knownHosts}`, '-o', 'ConnectTimeout=20', '-o', 'ConnectionAttempts=1', sshHost];
   if (hostKeyAlias !== undefined) {
     if (typeof hostKeyAlias !== 'string' || !/^[A-Za-z0-9.-]{1,255}$/.test(hostKeyAlias)) invalid();

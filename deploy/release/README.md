@@ -32,6 +32,11 @@ Use the pinned Node version from `mofacts/package.json`. On Windows use
 These commands do not grant permissions, run Meteor CI, build images or dispatch
 hosted workflows. Complete those required source/image qualifications first.
 
+Both host operations and final image recording use explicit SSH configuration
+(`-F none`), the selected key, strict host checking and the selected trust file.
+Personal SSH configuration is outside the operation contract; do not change its
+permissions or broaden host trust to make a release command work.
+
 ## Operation inputs
 
 Store operation JSON and evidence privately outside the checkout. All paths are

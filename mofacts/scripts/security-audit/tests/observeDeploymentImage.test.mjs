@@ -18,6 +18,7 @@ async function fixture(t, kind = 'index') {
   const dependencies = {
     async command(binary, args, maximum, environment) {
       assert.equal(binary, 'ssh'); assert.equal(maximum, 16384); assert(!Object.hasOwn(environment, 'AUDIT_REPORT_INGEST_SECRET'));
+      assert.deepEqual(args.slice(0, 2), ['-F', 'none']);
       assert(args.includes('StrictHostKeyChecking=yes')); calls.push(args.at(-1));
       if (args.at(-1).includes('docker inspect mofacts')) { probes++; return Buffer.from(JSON.stringify({ containerId: 'a'.repeat(64), engineImageReference: image.inspection.nativeId, running: true })); }
       return Buffer.from(JSON.stringify({ ...image.inspection, baseCommit: 'b'.repeat(40) }));
@@ -56,18 +57,20 @@ test('option injection, relative credentials and substituted files fail before S
   assert.equal(value.calls.length, 0);
 });
 
-test('Windows SSH can expand local configuration in the observer restricted environment without network access', { skip: process.platform !== 'win32' }, async t => {
+test('Windows SSH starts with the observer explicit configuration and restricted environment without network access', { skip: process.platform !== 'win32' }, async t => {
   const value = await fixture(t), original = value.dependencies.command;
   let checked = false;
   value.dependencies.command = async (binary, args, maximum, environment) => {
     if (!checked) {
       checked = true;
       assert.equal(environment.ProgramData, process.env.ProgramData);
-      const result = spawnSync('ssh', ['-G', '-F', 'none', '-o', 'CanonicalizeHostname=no', 'localhost'], {
+      const result = spawnSync('ssh', ['-G', ...args.slice(0, -1)], {
         env: environment, encoding: 'utf8', timeout: 10000, maxBuffer: 65536, windowsHide: true,
       });
       assert.equal(result.status, 0, 'Windows OpenSSH must start with the explicit OS environment');
-      assert.match(result.stdout, /hostname localhost/);
+      assert.match(result.stdout, /^hostname staging\.example\r?$/m);
+      assert.match(result.stdout, /^stricthostkeychecking (true|yes)\r?$/m);
+      assert.match(result.stdout, /^identitiesonly yes\r?$/m);
       assert.equal(Object.hasOwn(environment, 'AUDIT_REPORT_INGEST_SECRET'), false);
     }
     return original(binary, args, maximum, environment);
