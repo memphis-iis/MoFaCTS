@@ -7,7 +7,7 @@ work. The prior production release remains separately accepted in the
 
 ## Recommendation 1: complete recovery
 
-Status: implemented and locally rehearsed; staging2/production execution pending.
+Status: implemented, published and exercised on staging2; production execution pending.
 `deploy/release/recovery.py` preserves original file paths, hashes, modes,
 ownership and prior absence. `host.py` covers declared overwrites and canonical
 runtime inputs, service snapshots, conservative write-resumption detection and
@@ -18,22 +18,26 @@ passed: configuration restoration, MongoDB/Redis snapshot restoration, failed
 application startup recovery, preservation of a newer database write, and
 observation of a completed stage after interruption. The rehearsal preserved
 all three pre-existing containers and removed only its synthetic resources.
-Staging2 execution remains required before completion.
+Both December 5 staging2 operations retained complete recovery captures before
+application deployment. The corrected-controller operation is
+`automation-ab2ee9c0-staging2`; production recovery capture remains pending.
 
 ## Recommendation 2: operation-specific preflight
 
-Status: implemented locally; frozen-candidate preflight pending.
+Status: frozen-candidate staging2 preflight passed; production preflight pending.
 The maintained PowerShell/Node command selects application, services or settings
 and rejects regular staging. Read-only observation succeeded on production and
 staging2: all four expected services were present, app/MongoDB/Redis healthy and
 initializer exited zero. Production was still on kernel `6.8.0-1070-aws`.
 No deployment occurred during these observations. Rejection tests cover wrong
 target, source/runtime, absent inputs, insufficient capacity and incomplete
-evidence. Exact-candidate source/image/audit qualification remains pending.
+evidence. The frozen application and corrected controller passed staging2
+preflight. Full audit acceptance is still required before production preflight.
 
 ## Recommendation 3: evidence reuse and resume
 
-Status: implemented and locally rehearsed; deployed acceptance resume pending.
+Status: implemented and published; application evidence reused on staging2;
+deployed acceptance resume pending.
 The operation selector references the existing service manifest and release
 record. Existing source-bundle, service-image and audit verifiers remain the
 authority. Private hash-linked stage records reject changed manifests/evidence;
@@ -48,16 +52,23 @@ inputs. The real Docker rehearsal verified completed-stage observation.
 
 ## Recommendation 4: policy-selected gates
 
-Status: implemented locally; frozen-candidate full path pending.
+Status: implemented and published; the frozen candidate selected the full
+security path; final audit and production execution pending.
 Classification derives from Git changes. Documentation has no deployment;
 narrow stylesheet presentation changes retain normal release checks; uncertain,
 mixed, dependency, server, host, database and evidence changes require full audit.
 The automation changes themselves select the full security path. Source examples
 and rejection tests passed. No audit result is manufactured for the lighter path.
+The December 5 streamlining correction separates eight core acceptance checks
+from the saved-math/media checks. Known controller/audit-tooling-only paths can
+omit those two feature checks. Dependencies, application/build/settings changes
+and unknown paths retain them; this candidate's dependency updates therefore
+still select both. Production independently rechecks the selected coverage.
 
 ## Recommendation 5: obsolete hosted workflow
 
-Status: removed locally; publication and real operator qualification pending.
+Status: complete. Retirement is published; all four replacement operator
+Security jobs passed on application `ae015027` and controller `ab2ee9c0`.
 The incompatible V1 `production-security-audit.yml` workflow was deleted and
 its test-input inventory/selection regression updated. Three retirement tests
 passed. The operator Linux executor and staging2 V2 receiver remain active
@@ -65,7 +76,9 @@ owners; this change does not create a recurring hosted audit service.
 
 ## Recommendation 6: consolidated acceptance and reporting
 
-Status: implemented locally; real deployed acceptance pending.
+Status: implemented; all ten staging2 checks observed on the existing image;
+final acceptance recording and production acceptance pending. The subsequent
+controller refinement still needs its frozen-source qualification.
 One acceptance session retains distinct HTTPS/readiness/learner/save/resume/
 math/media/export/host outcomes. The export verifier checks actual downloaded
 bytes against the released schema, authorized account and observed trial.
@@ -73,6 +86,12 @@ Synthetic quoted-TSV and rejection tests passed. The existing record writer and
 protected receipt owner handle final recording/readback. Fresh staging2 and
 production browser/export sessions remain required; historical observations
 are not relabeled as new evidence. No numerical time saving is claimed yet.
+The maintained timer is implemented with prepared, running and completed states,
+live elapsed status and stage checkpoints. It does not start during setup, cannot
+pause/reset away waiting or retries, and requires matching production acceptance
+before finishing. Tests cover unchanged operation references, failed completion,
+clock reversal and keeping blocked time in the total. The actual benchmark has
+not started.
 
 ## Combined verification and publication
 
@@ -157,8 +176,68 @@ the source and security owners. It does not require rebuilding the application
 or invoking Meteor again. Preserve the initial deployment journal and failed
 export-verification outcome; use a new operation identity for corrected source.
 
-Still pending: corrected-controller staging2 acceptance, saved-math and host
-checks, full security qualification and production execution/acceptance.
-All six completion reports remain open until their stated verification
-milestones are met. Preserve unrelated `pedagogical-agent-plan.md`; it is
-outside this release.
+Corrected controller `ab2ee9c0` passed all four operator Security jobs and the
+Windows supplement. Its staging2 technical deployment completed at 17:02:53 UTC
+on December 5, retaining the exact qualified application image. Fresh observations
+passed HTTPS, administrator readiness and registry identity, learner login,
+lesson discovery, response save, reload/resume, video playback, private export
+and all 11 host-security controls. The actual export had 65 columns and ten rows;
+all rows were account-scoped and the new observed trial matched. Identifiers and
+raw rows remain private.
+
+The fresh connected-mail verification/reset workflow qualified and verified
+removal of its synthetic account/reset state. The exact MongoDB release image
+passed isolated authenticated access and unauthenticated-read rejection. A fresh
+learner session passed the 30-day lifetime policy and logout using the server's
+UTC observation; an initial workstation-clock comparison exceeded the boundary
+by about 1.65 seconds and is not counted as a passing observation. No policy or
+server clock was changed.
+
+The existing authorized OpenRouter key was subsequently located in the
+operator's Desktop `ORoute.odt`, without exposing its value. Asking the operator
+to identify it before completing that search was unnecessary. The selected
+AutoTutor upload introduced a live-generation dependency into a saved-rendering
+check; use a direct representative saved-content check where it covers the
+required behavior. The existing key is now configured through the normal
+staging2 admin API. The operator selected `openai/gpt-6.1-sol` with `medium`
+reasoning; the live catalog confirmed that exact selection and the saved
+configuration was independently read back. Earlier missing-key/model errors
+remain setup failures, not successful functional observations. No key value
+was written into tracked files or public evidence.
+At 20:12:19 UTC on December 5, the actual lesson displayed ten formatted math
+elements and restored identical saved text and all ten math elements after
+reload. Visual inspection confirmed equation layout. Keep this privately owned
+synthetic lesson for direct saved-content checks instead of regenerating it in
+each run. The observation belongs to the existing staging2 image/window; it is
+not future timed-run evidence.
+
+Current Lightsail firewall evidence still requires an
+authorized read session because the stored
+operator identity lacks `lightsail:GetInstancePortStates`. The expired console
+session and denied API calls (`GetInstancePortStates` and `GetInstance`) do not
+establish current cloud rules. No current
+full-audit receipt or staging2 acceptance is claimed. Once these inputs are
+resolved, finish the remaining audit producers, record acceptance, verify the
+receiver readback, and promote the identical image to production.
+
+Production was not changed by this automation release. Recommendations 1-4 and
+6 remain open at their end-to-end verification boundaries. Preserve unrelated
+`pedagogical-agent-plan.md`; it is outside this release.
+
+## Preparation and the subsequent timed run
+
+The operator explicitly separated finishing this procedure from the subsequent
+start-to-finish timing exercise. During preparation, finish source verification,
+publish coherent controller/docs/wiki changes, establish the exact private
+operations and required access/fixtures, and leave the timer prepared. Do not
+claim setup time as measured release time or imply production acceptance.
+
+The later timed run starts before release preflight and ends after production
+acceptance/readback. Its fixed sequence is preflight; validate reusable exact
+application CI/image evidence and current controller qualification; staging2
+deployment and selected acceptance; the required full audit/readback;
+production recovery capture/promotion; production acceptance and closeout.
+If a fresh app build or Meteor run becomes necessary, identify that change and
+obtain the required one-run permission instead of silently consuming another
+invocation. Report stage intervals, waits, retries and reused evidence alongside
+total elapsed time. The timer is descriptive, not an alternative release owner.

@@ -7,16 +7,13 @@ as the optional hosted workflow. No application deployment, account creation,
 new SSH permission, GitHub runner registration or Meteor invocation is needed.
 
 Use the pinned Node/npm runtime and an exact committed checkout. Keep evidence in
-a new operator-owned private directory. The Nov. 18 catalog v2 producer and
-receiver were paired at `93b7d444ba2216cf68c9b930a2e51052f7d022bb` on
-`codex/staging2-audit-catalog`. The currently accepted staging2 revision
-`dac554f2` selects catalog v1 for new ingestion, as did its immediate
-rollback revision `b319e0d4`. The archived catalog v2 producer is therefore
-incompatible with new ingestion on this release. The v2 catalog and its
-retained-report decoder are present. Keep the full catalog v2 reporting lane
-pending until the producer and receiver are paired on the accepted staging2
-release. The [audit status](../../docs-developer/security-audit-durable-redesign-status.md)
-owns that decision and the current exact revision.
+a new operator-owned private directory. Select the scanner and receiver using
+the [current compatibility procedure](scanner-cutover.md), then verify their
+catalog and exact source/image identities against the protected staging2
+receipt. Historical V1 deployments and archived branch checkouts do not define
+the current selection. The
+[audit status](../../docs-developer/security-audit-durable-redesign-status.md)
+owns dated acceptance evidence and the exact released revisions.
 
 Use the existing approved staging2
 restricted SSH identity to acquire the no-argument forced command described in

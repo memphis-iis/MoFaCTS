@@ -3,6 +3,7 @@ import '../../../deploy/release/tests/policy.test.mjs';
 import '../../../deploy/release/tests/manifest.test.mjs';
 import '../../../deploy/release/tests/acceptance.test.mjs';
 import '../../../deploy/release/tests/evidence.test.mjs';
+import '../../../deploy/release/tests/timing.test.mjs';
 import './tests/productionScannerIsolation.test.mjs';
 import './source-security.test.mjs';
 import '../../../deploy/security-audit/verify-service-images.test.mjs';

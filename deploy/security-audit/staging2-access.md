@@ -7,13 +7,13 @@ release. It requires an explicit accepted release-record digest for each run.
 
 ## Coordinated V2 replacement
 
-Staging2 passed its paired V2 application/host/receipt cutover and live rollback
-on 2026-11-11. Its manual checker selects immutable source
-`c79735ff91e2dcd9109d9dc389c03c6646104152`; checkout and equality assertions
-change together. Production retains its separate V1 selection. No new hosted
-tagged-runner execution is claimed: the unchanged network policy retains its
-earlier accepted proof; actual new forced-command acquisition and arbitrary
-command/PTY denial passed directly through the existing private operator path.
+Use the [scanner selection procedure](scanner-cutover.md) and the accepted
+release record to pair the application, host observer, receipt and catalog.
+The manual hosted checker has its own immutable source pin; its checkout and
+equality assertions must change together when that optional path is qualified.
+Do not infer current production selection or fresh hosted execution from the
+historical November cutover. Current operator acquisition uses the existing
+restricted private access path; retain its actual timestamped results.
 
 The V2 forced-command source is `deploy/security-audit/host-audit-v2.sh`.
 At cutover it occupies the existing `/usr/local/sbin/mofacts-host-exposure-audit`

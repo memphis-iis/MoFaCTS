@@ -1,6 +1,25 @@
 import { execFileSync } from 'node:child_process';
 
 const SHA = /^[a-f0-9]{40}$/;
+export const CORE_ACCEPTANCE_CHECKS = Object.freeze(['https', 'administrator-readiness', 'learner-login', 'lesson-discovery',
+  'response-save', 'reload-resume', 'personal-history-export', 'host-security']);
+export const FEATURE_ACCEPTANCE_CHECKS = Object.freeze(['saved-math', 'media']);
+
+// Exempt only paths with an established non-runtime owner. Dependency, build,
+// settings, application and unknown changes retain both rendering checks.
+export function requiredAcceptanceChecks(changes, { runtimeSettingsChanged = false } = {}) {
+  if (!Array.isArray(changes) || (!changes.length && !runtimeSettingsChanged)) throw Error('Exact change inventory required');
+  const nonRuntime = path => /^(?:docs\/|docs-developer\/).*\.md$|^(?:AGENTS|CHATGPT_CONTEXT|README|audit|THIRD_PARTY_NOTICES)\.md$/.test(path)
+    || /^dependency-licenses(?:-all)?\.csv$/.test(path)
+    || /^\.github\//.test(path)
+    || /^deploy\/(?:release|security-audit)\//.test(path)
+    || /^deploy\/functional-tests\/README\.md$/.test(path)
+    || /^mofacts\/scripts\/security-audit\//.test(path)
+    || path === 'mofacts/scripts/scan-staged-secrets.cjs'
+    || /^(?:mofacts|learning-components)\/.*\.test\.(?:ts|mjs|cjs|js)$/.test(path);
+  const needsFeatures = runtimeSettingsChanged || changes.some(row => typeof row.path !== 'string' || !nonRuntime(row.path));
+  return [...CORE_ACCEPTANCE_CHECKS, ...(needsFeatures ? FEATURE_ACCEPTANCE_CHECKS : [])];
+}
 export function classifyChanges(changes, { runtimeSettingsChanged = false } = {}) {
   if (!Array.isArray(changes) || (!changes.length && !runtimeSettingsChanged)) throw Error('An exact nonempty change inventory is required');
   const classes = new Set();
@@ -19,6 +38,7 @@ export function classifyChanges(changes, { runtimeSettingsChanged = false } = {}
   return { classification: documentationOnly ? 'documentation' : fullAudit ? 'security' : 'presentation',
     deploy: !documentationOnly, fullAudit, sourceChecks: !documentationOnly,
     meteor: !documentationOnly && appInputsChanged, appInputsChanged,
+    acceptanceChecks: requiredAcceptanceChecks(changes, { runtimeSettingsChanged }),
     services: classes.has('service'), changedPaths: changes.map(change => change.path).sort() };
 }
 

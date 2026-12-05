@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { verifyPersonalExport, verifyAcceptance, ACCEPTANCE_CHECKS } from '../acceptance.mjs';
+import { CORE_ACCEPTANCE_CHECKS } from '../policy.mjs';
 
 test('export verification checks the downloaded records and account without emitting their contents', () => {
   const headers = ['Anon Student Id', 'Outcome', 'Input', 'Time'];
@@ -27,6 +28,10 @@ test('health alone, stale browser checks and unverified exports cannot close acc
     technicalFingerprint: context.fingerprint, exportSha256: context.exportResult.sha256,
     checks: ACCEPTANCE_CHECKS.map(id => ({ id, status: 'PASS', observedAt: '2026-01-01T01:00:00Z' })) };
   assert.equal(verifyAcceptance(value, context).state, 'operator-acceptance-verified');
+  const core = { ...value, checks: value.checks.filter(row => CORE_ACCEPTANCE_CHECKS.includes(row.id)) };
+  assert.equal(verifyAcceptance(core, { ...context, requiredChecks: CORE_ACCEPTANCE_CHECKS }).state, 'operator-acceptance-verified');
+  assert.throws(() => verifyAcceptance(core, context), /coverage/);
+  assert.throws(() => verifyAcceptance(core, { ...context, requiredChecks: CORE_ACCEPTANCE_CHECKS.filter(id => id !== 'response-save') }), /coverage/);
   assert.throws(() => verifyAcceptance({ ...value, checks: value.checks.slice(0, 1) }, context));
   assert.throws(() => verifyAcceptance(value, { ...context, exportResult: null }));
   assert.throws(() => verifyAcceptance({ ...value, checks: value.checks.map(row => ({ ...row, observedAt: '2025-01-01T00:00:00Z' })) }, context));

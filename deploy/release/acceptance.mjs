@@ -1,12 +1,12 @@
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { sha256 } from './manifest.mjs';
+import { CORE_ACCEPTANCE_CHECKS, FEATURE_ACCEPTANCE_CHECKS } from './policy.mjs';
 const require = createRequire(new URL('../../mofacts/package.json', import.meta.url));
 const Papa = require('papaparse');
 const { parseExpressionAt } = require('acorn');
 
-export const ACCEPTANCE_CHECKS = Object.freeze(['https', 'administrator-readiness', 'learner-login', 'lesson-discovery',
-  'response-save', 'reload-resume', 'saved-math', 'media', 'personal-history-export', 'host-security']);
+export const ACCEPTANCE_CHECKS = Object.freeze([...CORE_ACCEPTANCE_CHECKS, ...FEATURE_ACCEPTANCE_CHECKS]);
 
 export function exportHeaders(repository, revision) {
   if (!/^[a-f0-9]{40}$/.test(revision)) throw Error('Exact released source required');
@@ -47,14 +47,17 @@ export function verifyPersonalExport(bytes, headers, expected) {
     records: rows.length, observedTrialsMatched: expected.requiredEvents.length };
 }
 
-export function verifyAcceptance(value, { target, revision, deployedAt, fingerprint, exportResult }) {
+export function verifyAcceptance(value, { target, revision, deployedAt, fingerprint, exportResult, requiredChecks = ACCEPTANCE_CHECKS }) {
+  if (!Array.isArray(requiredChecks) || new Set(requiredChecks).size !== requiredChecks.length
+    || CORE_ACCEPTANCE_CHECKS.some(id => !requiredChecks.includes(id))
+    || requiredChecks.some(id => !ACCEPTANCE_CHECKS.includes(id))) throw Error('Invalid required acceptance coverage');
   if (!value || value.kind !== 'operator-observed-release-acceptance' || value.target !== target
     || value.applicationRevision !== revision || value.technicalFingerprint !== fingerprint
     || !Number.isFinite(Date.parse(deployedAt)) || !Array.isArray(value.checks)
-    || value.checks.length !== ACCEPTANCE_CHECKS.length || new Set(value.checks.map(row => row.id)).size !== value.checks.length) {
+    || value.checks.length !== requiredChecks.length || new Set(value.checks.map(row => row.id)).size !== value.checks.length) {
     throw Error('Acceptance identity or coverage is incomplete');
   }
-  for (const id of ACCEPTANCE_CHECKS) {
+  for (const id of requiredChecks) {
     const row = value.checks.find(row => row.id === id);
     if (!row || row.status !== 'PASS' || !Number.isFinite(Date.parse(row.observedAt))
       || Date.parse(row.observedAt) < Date.parse(deployedAt) || Date.parse(row.observedAt) > Date.now()) throw Error('Acceptance check is missing, failed or stale');

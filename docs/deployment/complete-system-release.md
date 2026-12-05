@@ -26,6 +26,34 @@ not in copied versions of this procedure.
 
 ## Operator sequence and evidence boundaries
 
+Every required check must have a named security, stability or functionality
+purpose, an owning verifier, and a stated condition that invalidates its prior
+result. Do not add a check merely because an earlier release performed it.
+Before execution, identify which existing evidence remains valid and list the
+finite remaining gates. Repeat completed checks only for changed inputs, a
+failed result, or an explicit freshness requirement at the relevant boundary.
+Changes to this selection must explain the new risk or invalidated evidence.
+
+Use the smallest representative functional fixture that exercises the required
+behavior. A saved-content rendering check should not acquire a live generation
+dependency unless generation itself is under test or the required behavior
+cannot otherwise be exercised. Browser sign-in to AWS is an evidence-access
+step when cloud-rule inspection is required and no authorized API/session can
+supply it; it is not an intrinsic prerequisite for replacing an application
+image. These rules do not relabel old evidence as fresh or waive an applicable
+security gate.
+
+The maintained controller selects eight core functional/operational acceptance
+checks, plus saved-math and media for application/build/dependency/settings or
+unknown changes. Known release-controller-only changes retain the core checks
+and the full audit where applicable, without automatically repeating those two
+feature checks. The executable selection is in
+[`deploy/release/policy.mjs`](../../deploy/release/policy.mjs); callers cannot
+self-declare a smaller checklist. Follow the
+[timing procedure](../../deploy/release/README.md#timed-end-to-end-run) when
+measuring a release, starting before preflight and ending after production
+acceptance. Finish setup before starting; count waits and retries in elapsed time.
+
 1. **Preflight before mutation.** Select the release type, target, exact source
    revisions and immutable images. Confirm target access, the required CI
    authorization, audit receiver/admin access, connected reset-mail access when

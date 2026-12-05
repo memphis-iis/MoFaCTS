@@ -110,9 +110,15 @@ rejects any conflicting retained observation. Existing evidence is not overwritt
 The acceptance file has `kind: operator-observed-release-acceptance`, target,
 `applicationRevision`, `technicalFingerprint`, `exportSha256` and distinct
 `checks` entries with `id`, `status: PASS` and actual `observedAt` timestamps.
-Required checks are HTTPS, administrator readiness, learner login, lesson
-discovery, response save, reload/resume, saved math, media, personal-history
-export and host security. Use the exact IDs exported by `acceptance.mjs`.
+Core checks are HTTPS, administrator readiness, learner login, lesson
+discovery, response save, reload/resume, personal-history export and host
+security. Preflight derives additional saved-math and media checks from the
+actual Git changes. Only known documentation, test and release/audit-controller
+paths are exempt from those two checks; dependencies, runtime settings,
+application/build changes and unknown paths retain them. The full-security
+audit decision remains separate. Production independently verifies the selected
+coverage in staging2's acceptance. Use the exact IDs returned by preflight's
+`gates.acceptanceChecks`; omitted checks are not represented as passes.
 These are operator observations; a file is not a substitute for performing them.
 
 The private export expectation contains the authorized functional test student's
@@ -122,6 +128,44 @@ requires the download's UTF-16 little-endian BOM, rejects malformed encoding,
 handles quoted TSV cells, requires every row to belong to that account and
 matches the observed trial. Public evidence retains only hash, byte/row/column
 counts and match counts. Do not put the expectation or export in Git.
+
+## Timed end-to-end run
+
+Finish procedure development, private credential setup and fixture preparation
+before the benchmark. Preparation does not start the clock or qualify a release.
+Freeze the operation manifests, then prepare a separate private timing directory:
+
+```powershell
+node deploy/release/timing.mjs prepare <private-timing-directory> <staging2-operation.json> <production-operation.json>
+node deploy/release/timing.mjs status <private-timing-directory>
+```
+
+At the actual start, before the first release preflight, run `start` once.
+Run the normal documented pipeline without pausing the timer. `status` reports
+elapsed milliseconds; `watch` displays a live update each second for a bounded
+60-second observation and can be invoked again without resetting anything.
+
+```powershell
+node deploy/release/timing.mjs start <private-timing-directory>
+node deploy/release/timing.mjs checkpoint <private-timing-directory> preflight completed
+node deploy/release/timing.mjs watch <private-timing-directory>
+node deploy/release/timing.mjs finish <private-timing-directory>
+```
+
+Checkpoint stages are `preflight`, `source-verification`, `meteor`, `image`,
+`staging2`, `security-audit`, `production`, and `acceptance`. Outcomes are
+`completed`, `reused`, `not-required`, `blocked`, or `failed`. Record reused
+qualification honestly: measuring its verification is not a measurement of a
+new build or CI run. Any new Meteor invocation still needs its own authorization.
+Keep waiting and retries in the total. Checkpoint intervals include intervening
+work and are not CPU-time measurements. Use one operator to update the timer.
+Changed operation bytes require a separate timing run; retain the interrupted
+record. A clock moving backwards fails rather than inventing a duration.
+
+`finish` requires this run's matching, hash-verified production acceptance in
+the existing release journal. Timing metadata cannot issue qualification,
+override a failed gate or write a deployment receipt. Report total elapsed time,
+stage intervals, reused evidence, delays and final production identity together.
 
 ## Verification owners
 

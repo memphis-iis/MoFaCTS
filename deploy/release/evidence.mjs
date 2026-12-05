@@ -8,6 +8,7 @@ import { observePublishedImage } from '../../mofacts/scripts/security-audit/qual
 import { isDeepStrictEqual } from 'node:util';
 import { parseReleaseReceiptV2, receiptPlatformImage } from '../../mofacts/common/securityAudit/releaseReceipt.mjs';
 import { json, sha256 } from './manifest.mjs';
+import { verifyAcceptance } from './acceptance.mjs';
 
 export function assertLive(live, operation, project = operation.manifest.remote.project) {
   const { manifest, services, scans } = operation;
@@ -85,6 +86,9 @@ export async function verifyStagingQualification(operation, live, policy) {
     || live.acceptanceSha256 !== sha256(await readCiFile(path.join(manifest.evidenceDirectory, 'staging2-acceptance.json'), 1024 * 1024))) {
     throw Error('Independent staging2 acceptance readback differs');
   }
+  verifyAcceptance({ ...accepted, kind: 'operator-observed-release-acceptance', exportSha256: accepted.export?.sha256 },
+    { target: 'staging2', revision: manifest.application.revision, deployedAt,
+      fingerprint: live.fingerprint, exportResult: accepted.export, requiredChecks: policy.acceptanceChecks });
   if (!policy.fullAudit) return { state: 'staging2-qualified', fullAudit: 'not-required-by-policy' };
   const scanBytes = await readCiFile(path.join(manifest.evidenceDirectory, 'staging2-report-image-scan.json'), 8 * 1024 ** 2);
   const app = operation.services.find(row => row.service.endsWith('/mofacts'));

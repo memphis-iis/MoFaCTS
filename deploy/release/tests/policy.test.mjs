@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { classifyChanges, assertPreflight } from '../policy.mjs';
+import { classifyChanges, assertPreflight, requiredAcceptanceChecks, CORE_ACCEPTANCE_CHECKS } from '../policy.mjs';
+
+test('controller-only changes omit unrelated rendering checks but retain core and security gates', () => {
+  const changes = [{ path: 'deploy/release/run.mjs' }, { path: 'mofacts/scripts/security-audit/qualification/verifyProductionCandidate.mjs' }];
+  assert.deepEqual(requiredAcceptanceChecks(changes), [...CORE_ACCEPTANCE_CHECKS]);
+  assert.equal(classifyChanges(changes).fullAudit, true);
+  for (const path of ['mofacts/package-lock.json', 'mofacts/client/styles/theme.css', 'Dockerfile',
+    'mofacts/server/methods/profileMethods.ts', 'deploy/docker-compose.yml', 'unknown.txt']) {
+    assert.ok(requiredAcceptanceChecks([{ path }]).includes('saved-math'));
+    assert.ok(requiredAcceptanceChecks([{ path }]).includes('media'));
+  }
+  assert.ok(requiredAcceptanceChecks(changes, { runtimeSettingsChanged: true }).includes('saved-math'));
+});
 
 test('gate selection derives from changes and preserves security coverage', () => {
   const cases = [

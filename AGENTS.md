@@ -181,6 +181,13 @@ The CI runner cleans transient test-generated `meteortesting:*` resolutions from
   complete unit if a required gate fails; repair source and repeat the pipeline.
 - Keep source-test, Meteor, image, staging2, production and full-audit evidence
   distinct. A result from one boundary cannot be relabeled as another.
+- Select a finite set of checks before execution. Each check needs a security,
+  stability or functionality purpose and an explicit evidence-invalidation
+  condition. Reuse valid completed evidence; repeat only for changed inputs,
+  a failed check or required boundary freshness. Use the maintained release
+  controller's change-derived acceptance coverage. Complete procedure/fixture
+  setup before a timed run, then include waits and retries through production
+  acceptance; timing cannot qualify or waive a gate.
 - Routine staging2 releases require the applicable source
   checks, authorized Meteor CI, the four repository Security checks, and targeted
   deployed checks for changed behavior. They do not require a complete 70-control

@@ -159,8 +159,11 @@ export async function run(action, manifestFile, extra = []) {
     if (verified && verified.inputSha256 !== inputSha256) throw Error('Interrupted acceptance inputs changed');
     const exportResult = verifyPersonalExport(await readCiFile(path.resolve(extra[1]), 16 * 1024 ** 2),
       exportHeaders(ROOT, manifest.application.revision), await json(path.resolve(extra[2])));
+    const policy = classifyChanges(changesBetween(ROOT, manifest.baseRevision, manifest.deploymentRevision),
+      { runtimeSettingsChanged: manifest.updates.length > 0 });
     const acceptance = verifyAcceptance(await json(path.resolve(extra[0])), { target: manifest.target,
-      revision: manifest.application.revision, deployedAt: last('technical').deployedAt, fingerprint: last('technical').fingerprint, exportResult });
+      revision: manifest.application.revision, deployedAt: last('technical').deployedAt, fingerprint: last('technical').fingerprint,
+      exportResult, requiredChecks: policy.acceptanceChecks });
     if (!verified) await record('acceptance-verified', { runtimeFingerprint: live.runtimeFingerprint, inputSha256 });
     if (manifest.operation !== 'services' && !last('release-recorded')) {
       const directory = path.join(manifest.evidenceDirectory, 'release-record');
