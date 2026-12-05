@@ -230,8 +230,12 @@ regression now executes the observer's actual arguments with `ssh -G`, instead
 of constructing a different command that masked this discrepancy.
 
 The four focused observer tests and full lint passed after this correction
-(the same 19 existing vendored-email warnings). Final frozen-source qualification
-and real-host observer verification remain pending at this checkpoint. Preserve
+(the same 19 existing vendored-email warnings). The corrected observer then
+read the actual staging2 image archive and matched the registry graph without
+changing the host. The Windows supplement rejected an outdated test-name
+selector after the regression was renamed; the selector now names that test
+exactly, and all eleven repository-evidence tests passed. Final frozen-source
+qualification remains pending at this checkpoint. Preserve
 the failed acceptance attempts and prior prepared timer; do not relabel them as
 accepted or modify their frozen operation inputs. Prepare a new operation and
 timer for the corrected controller, retaining the already qualified application
