@@ -16,7 +16,7 @@ release. Individual invocations and failures remain recorded.
 
 The operator started the end-to-end run at **2026-12-05 20:59:37.020 UTC**.
 Keep this original start through repairs, verification, waiting and retries.
-Production has not yet changed. The original qualified image passed the timed
+The original qualified image passed the timed
 staging2 preflight and technical deployment at 21:01:04 UTC. Existing exact
 application CI/build evidence was reused. Fresh learner checks passed saved
 responses, reload/resume, ten saved math elements after reload and video playback.
@@ -43,16 +43,57 @@ four passing Windows checks. Full and runtime application/sidecar dependency
 audits each reported zero findings. Both timer regression tests passed.
 Wiki `fcb2f46` publishes the export identity and uninterrupted timing contracts.
 
-The isolated worker and exact public audit packet are prepared. One fresh
-Meteor invocation was requested explicitly. Approval review subsequently
-confirmed that the operator authorized this run; the attempted stale
-approval-blocked checkpoint was rejected and was not published. The single
-invocation is now running in the standard isolated Linux worker; its new export
-identity/privacy regression has passed. The final integration result, one corrected image build,
-staging2 audit and production acceptance remain required. Timer candidate
-supersession retains old immutable operations and failed checkpoints without
-resetting the original start. Supporting MongoDB/Redis scans are reused byte
-for byte with their original timestamps; those services did not change.
+The corrected candidate's single isolated Meteor run passed at 21:27:17 UTC:
+1,183 server and 1,273 client passes, zero failures, with 15 server and seven
+client tests pending. Its export identity/privacy regression passed. The image
+was built once and published as immutable index
+`sha256:38c54eadbf98e5d72803c3b43026b6ee0c7d4904702384ce6aef79596538ac93`;
+the Linux platform digest is
+`sha256:d886647760610485734494fb65ab058016690a144cb1f1e765e2411e042d915e`.
+Timer candidate supersession retained old immutable operations and failed
+checkpoints without resetting the original start. Supporting MongoDB/Redis
+scans were reused byte for byte with original timestamps; those services did
+not change.
+
+Staging2 deployed this image at 22:27:28 UTC and completed all ten acceptance
+checks. The real personal export contained 54 rows and all 65 required columns;
+every account label matched and the newly observed trial was present. The
+protected acceptance/readback digest is
+`9a71102cf4a36c01c319e639d378b808b122a70864ff335da6a5af45b352dae8`.
+The full audit subsequently passed all 70 controls, with zero failures and
+execution errors. Its signed receiver upload returned HTTP 201; independent
+administrator readback matched the exact report bytes. The app image scan had
+zero findings, and all 628 inspected browser files passed the secret-canary
+check. Earlier missing-image and noncanonical host-carriage errors remain
+retained as failed acquisitions; the canonical owners produced the final
+passing evidence without changing source or relaxing validation.
+
+Production preflight passed, the complete previous recovery unit was retained,
+and the identical image completed technical deployment at **23:56:26 UTC**.
+Production's eleven host controls passed at 23:56:49 UTC. The normal production
+administrator UI reported all eleven readiness checks passing at 23:57:08 UTC,
+including MongoDB 8.0.38, strict Change Streams, Redis, storage and all 99
+expressions across 159 TDFs. Regular staging was not used or changed.
+
+**Final production acceptance remains pending.** The existing student tab
+cannot reconnect to the browser debugger, and a fresh Microsoft sign-in page
+stalls before account selection. Normal input, reload, existing-tab reclaim,
+window activation and reversible focus/reduced-motion diagnostics did not
+restore it. Native Chrome capture is black and Windows reports LogonUI in the
+same console session; this is consistent with an unavailable interactive
+desktop, rather than an observed application authentication failure. No new
+credential/access grant, session extraction, authentication bypass or false
+student acceptance was used. Administrator checks cannot replace the designated
+student's response/save/resume, saved-math/media and actual export checks.
+The protected production receipt is deliberately still the prior accepted
+release until those checks and final recording succeed; its current mismatch
+is not a completed release. The original timer remains running.
+
+Two earlier browser calls stalled for 2,762.9 and 3,310.8186 seconds. Both are
+included in elapsed time, alongside the export correction and recording
+retries. This run does not establish a reliable unattended duration or full
+autonomy. An unavailable interactive desktop is an unresolved automation
+boundary, not a reason to request another routine deployment approval.
 
 ## Prior preparation checkpoint (December 5)
 
@@ -82,7 +123,8 @@ close recommendations 1-4 or 6 at their production verification boundary.
 
 ## Recommendation 1: complete recovery
 
-Status: implemented, published and exercised on staging2; production execution pending.
+Status: implemented and published; staging2 and production recovery captures
+verified. Actual failure/restoration scenarios passed in the isolated rehearsal.
 `deploy/release/recovery.py` preserves original file paths, hashes, modes,
 ownership and prior absence. `host.py` covers declared overwrites and canonical
 runtime inputs, service snapshots, conservative write-resumption detection and
@@ -93,13 +135,13 @@ passed: configuration restoration, MongoDB/Redis snapshot restoration, failed
 application startup recovery, preservation of a newer database write, and
 observation of a completed stage after interruption. The rehearsal preserved
 all three pre-existing containers and removed only its synthetic resources.
-Both December 5 staging2 operations retained complete recovery captures before
-application deployment. The corrected-controller operation is
-`automation-ab2ee9c0-staging2`; production recovery capture remains pending.
+Both final operations, `automation-5a21a50b-staging2` and
+`automation-5a21a50b-production`, retained complete verified recovery captures
+before application replacement. No destructive rollback was needed on production.
 
 ## Recommendation 2: operation-specific preflight
 
-Status: frozen-candidate staging2 preflight passed; production preflight pending.
+Status: frozen-candidate staging2 and production preflights passed.
 The maintained PowerShell/Node command selects application, services or settings
 and rejects regular staging. Read-only observation succeeded on production and
 staging2: all four expected services were present, app/MongoDB/Redis healthy and
@@ -107,12 +149,13 @@ initializer exited zero. Production was still on kernel `6.8.0-1070-aws`.
 No deployment occurred during these observations. Rejection tests cover wrong
 target, source/runtime, absent inputs, insufficient capacity and incomplete
 evidence. The frozen application and corrected controller passed staging2
-preflight. Full audit acceptance is still required before production preflight.
+preflight. Production independently verified the final staging2 acceptance,
+complete image inventory and full-audit receiver readback before mutation.
 
 ## Recommendation 3: evidence reuse and resume
 
-Status: implemented and published; application evidence reused on staging2;
-deployed acceptance resume pending.
+Status: implemented and published; unchanged supporting-service evidence reused;
+staging2 acceptance resumed successfully after interrupted recording.
 The operation selector references the existing service manifest and release
 record. Existing source-bundle, service-image and audit verifiers remain the
 authority. Private hash-linked stage records reject changed manifests/evidence;
@@ -127,8 +170,8 @@ inputs. The real Docker rehearsal verified completed-stage observation.
 
 ## Recommendation 4: policy-selected gates
 
-Status: implemented and published; the frozen candidate selected the full
-security path; final audit and production execution pending.
+Status: implemented and published; the selected full-security path passed its
+70-control audit and production preflight; production technical deployment passed.
 Classification derives from Git changes. Documentation has no deployment;
 narrow stylesheet presentation changes retain normal release checks; uncertain,
 mixed, dependency, server, host, database and evidence changes require full audit.
@@ -151,22 +194,23 @@ owners; this change does not create a recurring hosted audit service.
 
 ## Recommendation 6: consolidated acceptance and reporting
 
-Status: implemented; all ten staging2 checks observed on the existing image;
-final acceptance recording and production acceptance pending. The final
-controller refinement passed its frozen-source qualification and preflight.
+Status: staging2 acceptance and protected readback complete for `5a21a50b`;
+production technical deployment, administrator readiness and host checks passed.
+Final student acceptance, production recording/readback and timer finish remain
+blocked on the unavailable interactive browser described above.
 One acceptance session retains distinct HTTPS/readiness/learner/save/resume/
 math/media/export/host outcomes. The export verifier checks actual downloaded
 bytes against the released schema, authorized account and observed trial.
 Synthetic quoted-TSV and rejection tests passed. The existing record writer and
 protected receipt owner handle final recording/readback. Fresh staging2 and
-production browser/export sessions remain required; historical observations
+production browser/export observations must be fresh; historical observations
 are not relabeled as new evidence. No numerical time saving is claimed yet.
 The maintained timer is implemented with prepared, running and completed states,
 live elapsed status and stage checkpoints. It does not start during setup, cannot
 pause/reset away waiting or retries, and requires matching production acceptance
 before finishing. Tests cover unchanged operation references, failed completion,
-clock reversal and keeping blocked time in the total. The actual benchmark has
-not started.
+clock reversal and keeping blocked time in the total. The actual benchmark
+started at 20:59:37.020 UTC and remains running until production acceptance.
 
 ## Combined verification and publication
 
@@ -323,9 +367,9 @@ image and Meteor evidence. No further Meteor run or application rebuild is
 needed for this controller-only correction. The remaining complete audit and
 production acceptance belong to the subsequent end-to-end run.
 
-Production was not changed by this automation release. Recommendations 1-4 and
-6 remain open at their end-to-end verification boundaries. Preserve unrelated
-`pedagogical-agent-plan.md`; it is outside this release.
+At that preparation checkpoint, production had not changed. The current timed
+execution checkpoint above supersedes that historical deployment status.
+Preserve unrelated planning documents; they are outside this release.
 
 ## Preparation and the subsequent timed run
 
@@ -340,7 +384,8 @@ acceptance/readback. Its fixed sequence is preflight; validate reusable exact
 application CI/image evidence and current controller qualification; staging2
 deployment and selected acceptance; the required full audit/readback;
 production recovery capture/promotion; production acceptance and closeout.
-If a fresh app build or Meteor run becomes necessary, identify that change and
-obtain the required one-run permission instead of silently consuming another
-invocation. Report stage intervals, waits, retries and reused evidence alongside
+The initial end-to-end release authorization covers necessary app builds,
+Meteor runs and routine correction/retry work within the approved scope. Record
+each invocation and its candidate without another per-step approval. Report
+stage intervals, waits, retries and reused evidence alongside
 total elapsed time. The timer is descriptive, not an alternative release owner.
