@@ -14,6 +14,12 @@ verification. The root guide, release procedure, Meteor worker guide and wiki
 now state this policy. Do not repeat permission questions inside the approved
 release. Individual invocations and failures remain recorded.
 
+The operator clarified that autonomous means the agent executes and supervises
+the release after that initial authorization. A new unattended service or
+infrastructure redesign is outside this request. Continue the existing release
+procedure and distinguish an actual authentication/access blocker from another
+approval question.
+
 The operator started the end-to-end run at **2026-12-05 20:59:37.020 UTC**.
 Keep this original start through repairs, verification, waiting and retries.
 The original qualified image passed the timed
@@ -80,8 +86,10 @@ cannot reconnect to the browser debugger, and a fresh Microsoft sign-in page
 stalls before account selection. Normal input, reload, existing-tab reclaim,
 window activation and reversible focus/reduced-motion diagnostics did not
 restore it. Native Chrome capture is black and Windows reports LogonUI in the
-same console session; this is consistent with an unavailable interactive
-desktop, rather than an observed application authentication failure. No new
+same console session. A subsequent read-only Windows WTS session query confirmed
+the active console's lock flag is zero, meaning locked. This establishes a
+desktop authentication blocker, rather than an observed application
+authentication failure. No new
 credential/access grant, session extraction, authentication bypass or false
 student acceptance was used. Administrator checks cannot replace the designated
 student's response/save/resume, saved-math/media and actual export checks.
@@ -91,9 +99,9 @@ is not a completed release. The original timer remains running.
 
 Two earlier browser calls stalled for 2,762.9 and 3,310.8186 seconds. Both are
 included in elapsed time, alongside the export correction and recording
-retries. This run does not establish a reliable unattended duration or full
-autonomy. An unavailable interactive desktop is an unresolved automation
-boundary, not a reason to request another routine deployment approval.
+retries. This run does not establish a completed agent-operated release duration.
+The locked interactive desktop is an unresolved access boundary, not a reason
+to request another routine deployment approval or design an unattended service.
 
 Further bounded rendering diagnostics produced zero browser frames; all
 temporary focus, reduced-motion and screencast settings were restored. The

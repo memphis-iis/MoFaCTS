@@ -109,6 +109,8 @@ Use the path matching the change:
 
 An explicitly authorized end-to-end release uses **one authorization at the beginning**, covering its required verification (including full Meteor CI), routine candidate corrections and necessary retries, image publication, staging2 qualification and the requested production promotion/verification. Do not interrupt that release with per-step or per-invocation approval questions. This rule was explicitly approved on 2026-12-05. Reserve and reconcile each Meteor invocation in the release ledger; preserve failed evidence and rerun only checks invalidated by changed inputs or a failure. This permission is scoped to that release and the already approved infrastructure, access, cost and data boundaries.
 
+For this procedure, **autonomous means the agent runs and supervises the authorized release end to end**, resolves routine problems and reports the outcome. It does not request a new unattended service, scheduler, credential system or infrastructure redesign. This meaning was explicitly clarified on 2026-12-05. Distinguish a concrete authentication/access blocker from a request for another release approval.
+
 Outside an authorized end-to-end release, each `npm run test:ci` invocation requires fresh, explicit, single-use authorization unless another explicit bounded allowance applies. The historical security-audit authorization of 2026-11-11 supplied ten invocations on the existing isolated 6 GiB/two-CPU Linux worker; its sole run ledger remains the authority for that allowance.
 
 The CI runner cleans transient test-generated `meteortesting:*` resolutions from `.meteor/versions`. Lint and pre-commit checks must reject their persistence in the application manifest.
