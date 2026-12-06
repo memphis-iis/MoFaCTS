@@ -95,6 +95,15 @@ retries. This run does not establish a reliable unattended duration or full
 autonomy. An unavailable interactive desktop is an unresolved automation
 boundary, not a reason to request another routine deployment approval.
 
+Further bounded rendering diagnostics produced zero browser frames; all
+temporary focus, reduced-motion and screencast settings were restored. The
+read-only production recheck still matched its technical fingerprint and
+reported healthy. Staging2 image retention was also completed: only the running
+image and its captured predecessor remain locally. The two older copies were
+removed only after their registry manifest digests and zero container references
+were verified; release history and recovery records remain intact. Production's
+rollback image was not removed.
+
 ## Prior preparation checkpoint (December 5)
 
 Controller `eebe49be93dff37368fb93f35d358eb6f5e6a6a4` is frozen and verified.
