@@ -111,6 +111,8 @@ An explicitly authorized end-to-end release uses **one authorization at the begi
 
 For this procedure, **autonomous means the agent runs and supervises the authorized release end to end**, resolves routine problems and reports the outcome. It does not request a new unattended service, scheduler, credential system or infrastructure redesign. This meaning was explicitly clarified on 2026-12-05. Distinguish a concrete authentication/access blocker from a request for another release approval.
 
+Production learner acceptance uses the [dedicated student browser procedure](deploy/functional-tests/production.md), authorized on 2026-12-06 with its synthetic setup and personal-history downloads. Run the existing account sequentially in an isolated browser; normal login revokes other sessions. Check access before starting a new timer. Do not require a personal SSO session, Windows unlocking or a new background service. Keep credentials, account bindings, screenshots and raw exports private; retain content-free evidence and let the existing release owner verify final acceptance and protected receipts.
+
 Outside an authorized end-to-end release, each `npm run test:ci` invocation requires fresh, explicit, single-use authorization unless another explicit bounded allowance applies. The historical security-audit authorization of 2026-11-11 supplied ten invocations on the existing isolated 6 GiB/two-CPU Linux worker; its sole run ledger remains the authority for that allowance.
 
 The CI runner cleans transient test-generated `meteortesting:*` resolutions from `.meteor/versions`. Lint and pre-commit checks must reject their persistence in the application manifest.

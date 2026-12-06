@@ -5,7 +5,19 @@ through production verification. This is the completion-report owner for that
 work. The prior production release remains separately accepted in the
 [security execution ledger](security-audit-durable-redesign-status.md).
 
-## Timed execution checkpoint (December 5)
+## Completed timed execution (December 5–6)
+
+**All six recommendations and final production acceptance are complete.**
+Production runs qualified application `5a21a50bcdac2574c228b56bec9041b15e14bc5d`.
+All ten acceptance checks passed; the canonical release owner installed and
+independently read back the protected acceptance with SHA-256
+`a2f876a84e528fc5d46227031b3b742ed4b109b1b89566bd3d1363e3e6ea34c8`.
+The original timer ran from **2026-12-05 20:59:37.020 UTC** to
+**2026-12-06 13:02:22.317 UTC**: **16 hours, 2 minutes, 45.297 seconds**.
+It includes waiting, overnight delay, setup, corrections and recording retries;
+it is not a clean benchmark of an already-prepared release. The successful
+production learner browser suite took **31.311 seconds**. The chronology below
+retains earlier failures without presenting them as current blockers.
 
 The operator subsequently clarified and confirmed the standing procedure:
 **one authorization at the beginning of an end-to-end release**, covering its
@@ -81,27 +93,28 @@ administrator UI reported all eleven readiness checks passing at 23:57:08 UTC,
 including MongoDB 8.0.38, strict Change Streams, Redis, storage and all 99
 expressions across 159 TDFs. Regular staging was not used or changed.
 
-**Final production acceptance remains pending.** The existing student tab
+At the earlier access checkpoint, final production acceptance was pending. The existing student tab
 cannot reconnect to the browser debugger, and a fresh Microsoft sign-in page
 stalls before account selection. Normal input, reload, existing-tab reclaim,
 window activation and reversible focus/reduced-motion diagnostics did not
 restore it. Native Chrome capture is black and Windows reports LogonUI in the
 same console session. A subsequent read-only Windows WTS session query confirmed
-the active console's lock flag is zero, meaning locked. This establishes a
-desktop authentication blocker, rather than an observed application
-authentication failure. No new
+the active console's lock flag is zero, meaning locked. That observation does
+not establish why the browser sign-in stalled, and unlocking Windows is not a
+release requirement. The operator explicitly removed Windows unlocking from
+this task. Treat the unresolved check as application access for the designated
+test student; do not turn a tool limitation into another deployment gate. No new
 credential/access grant, session extraction, authentication bypass or false
 student acceptance was used. Administrator checks cannot replace the designated
 student's response/save/resume, saved-math/media and actual export checks.
-The protected production receipt is deliberately still the prior accepted
-release until those checks and final recording succeed; its current mismatch
-is not a completed release. The original timer remains running.
+At that checkpoint the protected production receipt deliberately remained the
+prior accepted release, and the original timer continued running.
 
 Two earlier browser calls stalled for 2,762.9 and 3,310.8186 seconds. Both are
 included in elapsed time, alongside the export correction and recording
-retries. This run does not establish a completed agent-operated release duration.
-The locked interactive desktop is an unresolved access boundary, not a reason
-to request another routine deployment approval or design an unattended service.
+retries. The access problem was subsequently resolved through the authorized
+dedicated student below. Windows unlocking and an unattended service were not
+required.
 
 Further bounded rendering diagnostics produced zero browser frames; all
 temporary focus, reduced-motion and screencast settings were restored. The
@@ -111,6 +124,36 @@ image and its captured predecessor remain locally. The two older copies were
 removed only after their registry manifest digests and zero container references
 were verified; release history and recovery records remain intact. Production's
 rollback image was not removed.
+
+On December 6 the operator authorized a dedicated ordinary production student,
+its synthetic fixtures and future personal-history downloads. Normal signup,
+email verification and password login established this account; its password is
+DPAPI-encrypted in an owner-only private directory. The reusable isolated browser
+runner uses normal application UI, never personal browser sessions or injected
+authentication. Its exclusive account lock prevents concurrent logins from
+revoking one another. Selector and readiness corrections affected the runner,
+not the deployed application.
+
+The passing learner run lasted from **12:56:59.552 to 12:57:30.863 UTC**:
+HTTPS, ordinary login, lesson discovery, a correct response, save/reload/resume,
+ten persisted equations unchanged after reload, actual video playback with
+decoded frames, and the normal personal-history export. The actual download
+passed all **65 columns and 21 rows**, every account label and the observed new
+trial. Its SHA-256 is
+`e099e740604e32a17b44c0565971bb2a1005ed50c13b38f8867a912eab07bc99`.
+The equations are authored saved SPARC content exercising the same instructional
+renderer, not evidence of a live generation call. No provider key is required;
+the unnecessary test-account key copy was removed through the normal UI.
+Raw histories, account identifiers and screenshots remain private.
+
+The existing administrator readiness and host results completed the ten-check
+acceptance. A first receipt archive acquisition failed and was retained; the
+standard identical-input resume succeeded after reading the immutable archived
+inputs. The canonical owner independently verified the live image and protected
+receipt. No image rebuild, redeployment, Meteor retry or gate relaxation was
+needed. A final access-only preflight of the published runner passed in 6.567
+seconds without adding a response. Follow the
+[reusable production student procedure](../deploy/functional-tests/production.md).
 
 ## Prior preparation checkpoint (December 5)
 
@@ -140,7 +183,7 @@ close recommendations 1-4 or 6 at their production verification boundary.
 
 ## Recommendation 1: complete recovery
 
-Status: implemented and published; staging2 and production recovery captures
+Status: complete; staging2 and production recovery captures
 verified. Actual failure/restoration scenarios passed in the isolated rehearsal.
 `deploy/release/recovery.py` preserves original file paths, hashes, modes,
 ownership and prior absence. `host.py` covers declared overwrites and canonical
@@ -158,7 +201,7 @@ before application replacement. No destructive rollback was needed on production
 
 ## Recommendation 2: operation-specific preflight
 
-Status: frozen-candidate staging2 and production preflights passed.
+Status: complete; frozen-candidate staging2 and production preflights passed.
 The maintained PowerShell/Node command selects application, services or settings
 and rejects regular staging. Read-only observation succeeded on production and
 staging2: all four expected services were present, app/MongoDB/Redis healthy and
@@ -171,8 +214,8 @@ complete image inventory and full-audit receiver readback before mutation.
 
 ## Recommendation 3: evidence reuse and resume
 
-Status: implemented and published; unchanged supporting-service evidence reused;
-staging2 acceptance resumed successfully after interrupted recording.
+Status: complete; unchanged supporting-service evidence reused;
+staging2 and production acceptance resumed successfully after interrupted recording.
 The operation selector references the existing service manifest and release
 record. Existing source-bundle, service-image and audit verifiers remain the
 authority. Private hash-linked stage records reject changed manifests/evidence;
@@ -187,8 +230,8 @@ inputs. The real Docker rehearsal verified completed-stage observation.
 
 ## Recommendation 4: policy-selected gates
 
-Status: implemented and published; the selected full-security path passed its
-70-control audit and production preflight; production technical deployment passed.
+Status: complete; the selected full-security path passed its 70-control audit,
+production preflight, technical deployment and final acceptance.
 Classification derives from Git changes. Documentation has no deployment;
 narrow stylesheet presentation changes retain normal release checks; uncertain,
 mixed, dependency, server, host, database and evidence changes require full audit.
@@ -211,10 +254,9 @@ owners; this change does not create a recurring hosted audit service.
 
 ## Recommendation 6: consolidated acceptance and reporting
 
-Status: staging2 acceptance and protected readback complete for `5a21a50b`;
-production technical deployment, administrator readiness and host checks passed.
-Final student acceptance, production recording/readback and timer finish remain
-blocked on the unavailable interactive browser described above.
+Status: complete; staging2 and production acceptance and protected readback
+passed for `5a21a50b`. The dedicated student runner completed real learner,
+saved-content, video and export checks; the original timer is finished.
 One acceptance session retains distinct HTTPS/readiness/learner/save/resume/
 math/media/export/host outcomes. The export verifier checks actual downloaded
 bytes against the released schema, authorized account and observed trial.
@@ -227,9 +269,32 @@ live elapsed status and stage checkpoints. It does not start during setup, canno
 pause/reset away waiting or retries, and requires matching production acceptance
 before finishing. Tests cover unchanged operation references, failed completion,
 clock reversal and keeping blocked time in the total. The actual benchmark
-started at 20:59:37.020 UTC and remains running until production acceptance.
+started at 20:59:37.020 UTC on December 5 and finished at 13:02:22.317 UTC
+on December 6 after production acceptance.
 
-## Combined verification and publication
+## Dedicated production runner verification (December 6)
+
+The dedicated-account binding tests passed, including wrong-target, wrong-user,
+missing authorization and ambiguous fixture rejection. Focused lint passed for
+the new browser, fixture and acceptance helpers. Full application lint passed
+with zero errors and the same 19 existing vendored-email warnings; registration,
+server-boundary and Meteor-manifest checks passed. The final wrapper's real
+access preflight passed after wiring feature selection to the existing policy.
+All 872 checked file/anchor links passed across 53 wiki and maintained guidance
+files. The canonical fixture package built successfully; originals were retained.
+
+These additions are operator-side browser tooling, fixtures and documentation.
+They do not change the qualified production application or require another app
+build, full Meteor run or repeat of its existing 70-control qualification.
+No TypeScript application source changed. The acceptance-input helper was
+verified against the actual passing export and all ten final observations.
+The source additions are distinct from deployed application revision `5a21a50b`.
+Unrelated Canvas, pedagogical-agent and SPARC-tools planning files are preserved.
+
+## Historical preparation verification and publication
+
+The entries in this section describe earlier candidates and then-pending work.
+The completed execution above supersedes their release status.
 
 On December 5 the user explicitly approved committing/pushing the six changes
 and documentation in the three canonical repositories, plus one full Meteor CI

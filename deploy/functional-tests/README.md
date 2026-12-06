@@ -1,5 +1,10 @@
 # Regular-staging functional test setup
 
+For production acceptance, use the separate [production student procedure](production.md).
+It uses the explicitly authorized ordinary production account and isolated
+browser checks. The credentials and server scope described below remain
+regular-staging-only.
+
 This setup documents the existing regular-staging test account. As clarified
 on December 4, regular staging is the user's preview server; deploy or run
 agent tests there only when explicitly requested. Production qualification and

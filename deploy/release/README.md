@@ -119,6 +119,13 @@ rejects any conflicting retained observation. Existing evidence is not overwritt
 
 ## Acceptance inputs and privacy
 
+The [production student runner](../functional-tests/production.md) performs the
+ordinary learner checks and real personal-history export in an isolated browser.
+Run its access preflight before a new timed release. Reuse the prepared dedicated
+account and synthetic fixtures; no personal SSO session or desktop unlocking is
+required. Its acceptance-input assembler feeds the existing `accept` command;
+the release-record and protected-receipt owners remain unchanged.
+
 The acceptance file has `kind: operator-observed-release-acceptance`, target,
 `applicationRevision`, `technicalFingerprint`, `exportSha256` and distinct
 `checks` entries with `id`, `status: PASS` and actual `observedAt` timestamps.

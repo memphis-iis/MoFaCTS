@@ -5,6 +5,13 @@ and the existing operator deployment sheets in the canonical
 `C:\dev\mofacts_config` repository. The operator owns its execution and
 retains private evidence with the existing Desktop release evidence.
 
+For the final ordinary-learner checks, use the
+[dedicated production student procedure](../../deploy/functional-tests/production.md).
+The agent runs its isolated browser under the initial release authorization,
+checks the actual personal-history download and submits observations to the
+existing receipt owner. Prepare account access before timing a release; personal
+Chrome sign-in and Windows unlocking are not release prerequisites.
+
 ## Choose the release path
 
 This is the canonical release sequence. The wiki introduces it; operator sheets
