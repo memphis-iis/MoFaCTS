@@ -145,7 +145,7 @@ image=$(cat "$job/results/tool-image-id")
 # Leave a host-memory reserve; compilation failure is a failure, never a reason
 # to lift the cap, add swap, restart the live application or retry implicitly.
 available_kib=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
-(( available_kib >= 8192 * 1024 ))
+(( available_kib >= 10240 * 1024 ))
 
 docker network create --label "$label" "$name" > /dev/null
 docker run -d --name "$name-mongodb" --label "$label" --network "$name" --network-alias mongodb \
@@ -162,7 +162,7 @@ date -u +%FT%TZ > "$job/results/started-at"
 sha256sum "$job/control/"* > "$job/results/tool-source-run-sha256"
 docker create --init --name "$name-test" --label "$label" --network "$name" \
   --user 2000:2000 --env HOME=/home/mofacts-test \
-  --memory 6144m --memory-swap 6144m --cpus 2 --shm-size 256m \
+  --memory 8192m --memory-swap 8192m --cpus 2 --shm-size 256m \
   --security-opt no-new-privileges --cap-drop ALL \
   --mount "type=bind,src=$job/source,dst=/source,readonly" \
   --mount "type=bind,src=$workspace,dst=/capture,readonly" \

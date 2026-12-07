@@ -55,6 +55,7 @@ Run app commands from `mofacts/`:
 - `npm run generate:schemas`
 
 Lint checks direct security registrations against their source owners. Changes to server methods, publications, HTTP handlers or exports require authorization review and corresponding updates to the owning registration descriptor and verification catalog. Management route policies reference the registered server surfaces that enforce their data and actions. Review those references when changing a page's server calls. Keep presentation and server authorization separate.
+For a new HTTP mount, also include its verification in `startupSurfaceInventory.ts` owner coverage before freezing the release candidate; lint alone does not establish that the startup registry seals in Meteor.
 
 ## Repo Map
 

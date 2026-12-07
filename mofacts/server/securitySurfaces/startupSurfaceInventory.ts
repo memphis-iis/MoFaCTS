@@ -2,6 +2,7 @@ import { Meteor } from 'meteor/meteor';
 import { AUDIT_VERIFICATIONS, DEFAULT_PUBLICATION_VERIFICATIONS, DIRECT_WRITE_VERIFICATIONS,
   HTTP_AUDIT_VERIFICATIONS, HTTP_FILE_VERIFICATIONS, HTTP_FRAMEWORK_RUNTIME_CONFIG_VERIFICATION,
   HTTP_HEALTH_VERIFICATIONS, HTTP_MIDDLEWARE_VERIFICATIONS, NAMED_PUBLICATION_VERIFICATIONS,
+  SPARC_TOOLS_HTTP_VERIFICATION,
 } from '../../common/securityAudit/verificationCatalog.ts';
 import { registeredAssetUploadSurfaces } from './bindAssetUploadSurfaces';
 import { registeredDefaultPublications } from './registerDefaultPublication';
@@ -58,6 +59,7 @@ function collectRegisteredSurfaces(): StartupSurface[] {
     ...Object.values(HTTP_AUDIT_VERIFICATIONS), ...Object.values(HTTP_FILE_VERIFICATIONS),
     HTTP_FRAMEWORK_RUNTIME_CONFIG_VERIFICATION, ...Object.values(HTTP_MIDDLEWARE_VERIFICATIONS).flat(),
     ...HTTP_HEALTH_VERIFICATIONS.endpoints, HTTP_HEALTH_VERIFICATIONS.fallthrough,
+    SPARC_TOOLS_HTTP_VERIFICATION,
   ], 'http-registration-coverage');
 
   return [
