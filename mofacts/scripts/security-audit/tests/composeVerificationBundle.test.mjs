@@ -57,7 +57,7 @@ function fixture({ omitCase = false, amendReceipt = () => {} } = {}) {
     startedAt: '2026-11-24T00:00:00Z', finishedAt: '2026-11-24T00:05:00Z',
     environments: environments.map(({ side, modules, counts, hookFailures }) =>
       ({ side, moduleCount: modules.length, counts, hookFailures })),
-    limits: { workerMemoryMiB: 6144, mongoMemoryMiB: 384, workerCpus: 2, mongoCpus: 0.25 },
+    limits: { workerMemoryMiB: 8192, mongoMemoryMiB: 384, workerCpus: 2, mongoCpus: 0.25 },
     isolation: { schema: 'NativeIntegrationIsolationV1', dockerSocketAbsent: true, workerUid: 2000,
       effectiveCapabilitiesZero: true, readOnlyMountsVerified: 2, readOnlyFileOperationsRefused: 4, testCopyWritable: true },
   };
@@ -92,7 +92,7 @@ test('binds the independently retained receipt, its environment, and raw evidenc
   for (const [change, error] of [
     [row => { row.sourceObservation.supplementalDigestSha256 = 'e'.repeat(64); }, /inputs differ/],
     [row => { row.isolation.dockerSocketAbsent = false; }, /approved execution environment/],
-    [row => { row.limits.workerMemoryMiB = 8192; }, /approved execution environment/],
+    [row => { row.limits.workerMemoryMiB = 6144; }, /approved execution environment/],
     [row => { row.environments[0].moduleCount++; }, /outcome differs/],
     [row => { row.runEvidenceDigestSha256 = 'f'.repeat(64); }, /retained run bytes/],
   ]) await assert.rejects(accept(fixture({ amendReceipt: change })), error);

@@ -91,6 +91,10 @@ At least 10,240 MiB available host memory is required before starting that profi
 The 2026-12-07 SPARC candidate completed server tests under the former 6 GiB cap,
 then Docker reported an OOM kill during the client phase. Preserve that failed
 run and use the reviewed 8 GiB profile on a new exact-source job.
+When changing that profile, update and verify every native-receipt consumer,
+including `nativeCaseEvidence.mjs` and the staging2 receiver release-window
+check, before freezing the candidate. A valid Meteor result alone cannot prove
+an image while those consumers still expect an older limit.
 Phil approved publication and one fresh 6 GiB invocation on 2026-11-07; this
 is not standing retry permission. The 4 GiB run on
 7f373eff passed all 987 server tests, including the new receiver/Mongo case, then
@@ -144,6 +148,14 @@ from the writable test copy. Logs, exit status, capture, receipts and source
 remain available. Check results/cleanup-status for completion. Start a new job
 after a terminal attempt. A host power loss or forced kill can prevent cleanup.
 Never use global pruning to recover a job.
+
+After a successful terminal run, `compose-proof` needs the pinned development
+packages imported by the source-owned proof composer. The worker deliberately
+removes test-copy dependencies during cleanup. Install the exact lockfile with
+`npm ci --ignore-scripts` in the isolated Linux source checkout using the pinned
+tooling image, then confirm `git status --porcelain` is empty and source capture
+still matches before composing proof. Keep that checkout outside the live app;
+`node_modules` is excluded from captured source.
 
 Run the worker lifecycle regression on Linux with Bash. It simulates Docker and
 covers image reuse and invalidation, successful execution and failures in setup

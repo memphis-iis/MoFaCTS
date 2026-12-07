@@ -48,7 +48,7 @@ export async function bindNativeCaseEvidence(input, requestedIds) {
   if (startupRegistryBytes !== undefined && (!Buffer.isBuffer(startupRegistryBytes) ||
     sha256(startupRegistryBytes) !== receipt.startupRegistryDigestSha256)) throw Error('Native startup registry does not match the retained receipt');
   if (timestamp(receipt.finishedAt) < timestamp(receipt.startedAt) ||
-      !isDeepStrictEqual(receipt.limits, { workerMemoryMiB: 6144, mongoMemoryMiB: 384, workerCpus: 2, mongoCpus: 0.25 }) ||
+      !isDeepStrictEqual(receipt.limits, { workerMemoryMiB: 8192, mongoMemoryMiB: 384, workerCpus: 2, mongoCpus: 0.25 }) ||
       !isDeepStrictEqual(receipt.isolation, { schema: 'NativeIntegrationIsolationV1', dockerSocketAbsent: true,
         workerUid: 2000, effectiveCapabilitiesZero: true, readOnlyMountsVerified: 2,
         readOnlyFileOperationsRefused: 4, testCopyWritable: true })) {

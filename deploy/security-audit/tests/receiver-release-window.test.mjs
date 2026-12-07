@@ -42,7 +42,7 @@ esac
 `;
   for (const item of sources) await put(job + '/public-source/' + item, item.endsWith('/release-receipt.sh') ? toolDouble : '// synthetic reviewed source\n', 0o644);
   const native = JSON.stringify({ schema: 'NativeMeteorVerificationV1', sourceObservation: { identity: { baseCommit: sourceCommit, includedUncommittedLocalChanges: false } },
-    limits: { workerMemoryMiB: 6144 }, environments: ['server', 'client'].map(side => ({ side, counts: { failed: 0 }, hookFailures: 0 })) }) + '\n';
+    limits: { workerMemoryMiB: 8192 }, environments: ['server', 'client'].map(side => ({ side, counts: { failed: 0 }, hookFailures: 0 })) }) + '\n';
   const transfer = JSON.stringify({ schema: 'MoFaCTSReleaseReceiptV2', synthetic: true }) + '\n';
   await put(job + '/native-verification.json', native); await put(job + '/release-receipt-transfer.json', transfer);
   const files = [];

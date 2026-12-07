@@ -37,7 +37,7 @@ while IFS= read -r row; do file=$job/public-source/$(jq -r .source <<<"$row"); s
 safe "$job/native-verification.json" 600
 [[ $(hash "$job/native-verification.json") == $(jq -r .nativeReceiptSha256 "$manifest") ]]
 jq -e --arg source "$(jq -r .sourceCommit "$manifest")" '.schema=="NativeMeteorVerificationV1" and .sourceObservation.identity.baseCommit==$source
-  and .sourceObservation.identity.includedUncommittedLocalChanges==false and .limits.workerMemoryMiB==6144
+  and .sourceObservation.identity.includedUncommittedLocalChanges==false and .limits.workerMemoryMiB==8192
   and ([.environments[].side]|sort)==["client","server"] and all(.environments[];.counts.failed==0 and .hookFailures==0)' "$job/native-verification.json" >/dev/null
 safe "$job/release-receipt-transfer.json" 600
 [[ $(hash "$job/release-receipt-transfer.json") == $(jq -r .receiptTransferSha256 "$manifest") ]]
