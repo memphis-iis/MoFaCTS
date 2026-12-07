@@ -91,6 +91,11 @@ starting a new timed release, run the access preflight. It verifies the
 browser, ordinary account and fixture bindings without creating a practice
 response or qualifying acceptance:
 
+Before starting the timer, also verify that the one-time production
+`admin.credential.xml` and `admin-account.json` described below exist under the
+same restricted private root. If either is absent, complete that setup before
+the timed run; a learner credential cannot produce administrator readiness.
+
 ```powershell
 ./deploy/functional-tests/production-student.ps1 -Mode preflight -OperationPath $productionOperation
 ```

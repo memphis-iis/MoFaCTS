@@ -29,6 +29,14 @@ Write that commit to `owner`, and copy this directory's Dockerfile and executabl
 `control/`. Keep private settings, operator credentials and application volumes
 outside the job. Run as the host Docker operator:
 
+On the dedicated Ubuntu-MoFaCTS WSL worker, use the root coordinator through
+`wsl.exe -d Ubuntu-MoFaCTS -u root` from the operator's Windows session. Its
+capture ownership transition to test UID 2000 requires that privilege. The
+ordinary `mofacts` account can create the job but fails after source capture,
+before the Meteor invocation. Inspect WSL under the operator identity; a
+sandbox account can show an empty distribution inventory. The actual test
+container remains unprivileged with zero capabilities and read-only source.
+
 ```sh
 bash control/worker.sh prepare "$job" "$commit"
 # Only after prepare succeeds and one run is authorized/reserved:

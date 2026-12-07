@@ -45,6 +45,7 @@ test('Linux CI Docker acquisition excludes regenerated outputs but still rejects
     'mofacts/private/build-assets/generated.bin', 'mofacts/private/build-assets-qualification/generated.bin',
     'mofacts/private/build-chunks/server.js', 'mofacts/private/build-chunks-qualification/server.js',
     'mofacts/.rsdoctor/report.json', 'mofacts/public/.rsdoctor/report.json', 'mofacts/private/.rsdoctor/report.json',
+    'mofacts/client/generated/sparcToolsAssets.ts',
   ]) {
     const target = path.join(derivative, name);
     await fs.mkdir(path.dirname(target), { recursive: true });
