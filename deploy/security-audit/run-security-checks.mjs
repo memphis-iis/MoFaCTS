@@ -30,6 +30,7 @@ export function runSecurityLanes(source, evidence, execute) {
   ], source));
   lane('source-contracts', () => {
     command('source-install', 'npm', ['ci', '--ignore-scripts'], app);
+    command('source-tools-assets', 'npm', ['run', 'prepare:sparc-tools-assets'], app);
     command('source-lint', 'npm', ['run', 'lint'], app);
     command('source-typecheck', 'npm', ['run', 'typecheck'], app);
     command('release-lint', process.execPath, ['mofacts/node_modules/eslint/bin/eslint.js', 'deploy/release/**/*.mjs', 'deploy/security-audit/run-security-checks.mjs'], source);

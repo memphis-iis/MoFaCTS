@@ -32,7 +32,8 @@ The clone's private parent is 0700; checkout/test files use the normal Linux
 The four jobs run sequentially and keep independent outcomes:
 
 - Full-history gitleaks, with redaction and a read-only source mount.
-- One source dependency installation with scripts disabled, full lint and
+- One source dependency installation with scripts disabled, an explicit
+  deterministic SPARC Tools asset preparation, full lint and
   typecheck, release-controller lint and Python recovery tests, classified
   surface check, and the existing complete source-security entry point.
 - Application full/runtime locked dependency audits and the existing reviewed
