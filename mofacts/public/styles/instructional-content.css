@@ -1858,7 +1858,3 @@
   align-items: center;
   gap: var(--app-space-2);
 }
-.sparc-learning-preview-actions [aria-pressed="true"] {
-  background: var(--app-primary-action-surface-color);
-  color: var(--app-primary-action-text-color);
-}

@@ -132,6 +132,32 @@ it('keeps single choices, submits one combined move, and scales unwrapped column
       await page.evaluate(properties => {
         for (const [name, value] of Object.entries(properties)) document.documentElement.style.setProperty(`--${name.replaceAll('_', '-')}`, String(value));
       }, theme.properties);
+      await page.evaluate(node => window.mountMenu({ ...node, learningPreview: {
+        same: { baseline: 0.2, choices: { 'question.text': { best: 0.8, worst: 0.5, success: 0.4 } } },
+      } }), node);
+      await page.evaluate(() => { window.menuLocale = 'en'; });
+      await page.locator('.sparc-student-menu-column').nth(1).getByRole('button').first().click();
+      await page.locator('.sparc-student-menu-column').nth(2).getByRole('button').first().click();
+      const preview = page.locator('.sparc-learning-preview');
+      const controlColors = () => preview.evaluate(element => {
+        const colorPair = button => {
+          const style = getComputedStyle(button);
+          return [style.backgroundColor, style.color];
+        };
+        const [best, worst, confirm] = element.querySelectorAll('button');
+        return { best: colorPair(best), worst: colorPair(worst), confirm: colorPair(confirm),
+          bar: getComputedStyle(element.querySelector('.sparc-learning-preview-current')).backgroundColor };
+      });
+      await page.mouse.move(0, 0);
+      const initialColors = await controlColors();
+      assert.deepEqual(initialColors.best, initialColors.confirm, themeName);
+      assert.notDeepEqual(initialColors.worst, initialColors.best, themeName);
+      assert.equal(initialColors.bar, initialColors.best[0], themeName);
+      await preview.locator('button[aria-pressed="false"]').click();
+      await page.mouse.move(0, 0);
+      const switchedColors = await controlColors();
+      assert.deepEqual(switchedColors.worst, initialColors.best, themeName);
+      assert.deepEqual(switchedColors.best, initialColors.worst, themeName);
     for (const locale of ['en', 'fr', 'ar']) for (const width of [390, 360, 320, 240]) {
       await page.setViewportSize({ width, height: 450 });
       await page.evaluate(async ({ node, locale }) => { window.menuLocale = locale; document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr'; await window.mountMenu(node); }, { node, locale });

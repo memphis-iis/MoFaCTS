@@ -31,9 +31,9 @@
   </div>
   <div class="sparc-learning-preview-actions">
     <div class="btn-group" role="group" aria-label={text('prediction')}>
-      <button type="button" class="btn btn-outline-primary" aria-pressed={bestCase}
+      <button type="button" class="btn" class:btn-primary={bestCase} class:btn-secondary={!bestCase} aria-pressed={bestCase}
         disabled={!prediction} on:click={() => bestCase = true}>{text('bestCase')}</button>
-      <button type="button" class="btn btn-outline-primary" aria-pressed={!bestCase}
+      <button type="button" class="btn" class:btn-primary={!bestCase} class:btn-secondary={bestCase} aria-pressed={!bestCase}
         disabled={!prediction} on:click={() => bestCase = false}>{text('worstCase')}</button>
     </div>
     <button type="button" class="btn btn-primary" disabled={!onConfirm} on:click={onConfirm}>{text('confirm')}</button>
