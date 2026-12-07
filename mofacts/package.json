@@ -123,7 +123,7 @@
     "svelte": "^5.55.0",
     "three": "0.186.1",
     "underscore": "^1.13.8",
-    "unzipper": "^0.12.3",
+    "unzipper": "^0.12.5",
     "webgazer": "3.5.3",
     "wildemitter": "^1.2.1",
     "xstate": "^5.31.0"

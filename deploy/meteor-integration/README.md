@@ -43,6 +43,13 @@ bash control/worker.sh prepare "$job" "$commit"
 bash control/worker.sh run "$job" "$commit" --authorize-one-meteor-run
 ```
 
+Inspect the pinned `npm ci` audit summary in `results/dependency-setup.log`
+after `prepare` and before the expensive Meteor invocation. If a newly published
+advisory appears, identify it with pinned npm and correct the lockfile on a new
+candidate first; the prepared source and any previous security result no longer
+qualify the changed dependency tree. This caught the 2026-12-07 `unzipper`
+advisory before the next Meteor run.
+
 The image uses the digest-pinned official Playwright 1.60.0 Ubuntu 24.04 image
 matching the application lockfile. The official Meteor installer selects the
 repository-pinned release, as in CI. Exact Meteor/Node/npm assertions precede
