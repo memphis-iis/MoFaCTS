@@ -2805,6 +2805,12 @@
                           "grid_columns": 12
                         }
                       },
+                      "learningPreview": {
+                        "title": "Show the student SPARC learning prediction.",
+                        "description": "Enables the prediction and fixed-gain model for student-selected SPARC.",
+                        "type": "boolean",
+                        "default": false
+                      },
                       "orientationMode": {
                         "title": "KC headings and transition bridges.",
                         "description": "full (the default) shows authored KC headings, progress counts, and bridges at meaningful changes. headings shows only KC headings and progress. off retains the preceding presentation and prompt contract. Applies to new categorized SPARC turns; saved turns retain their accepted mode and content.",
@@ -5264,6 +5270,12 @@
                     "options": {
                       "grid_columns": 12
                     }
+                  },
+                  "learningPreview": {
+                    "title": "Show the student SPARC learning prediction.",
+                    "description": "Enables the prediction and fixed-gain model for student-selected SPARC.",
+                    "type": "boolean",
+                    "default": false
                   },
                   "orientationMode": {
                     "title": "KC headings and transition bridges.",

@@ -42,6 +42,7 @@ export type SparcInstructionalCandidateWeights = {
 };
 
 export type SparcInstructionalCandidateOptions = {
+  readonly modeledKnowledge?: (targetKey: string) => number;
   readonly includeCompletedExpectations?: boolean;
   readonly coverageThreshold?: number;
   readonly misconceptionThreshold?: number;
@@ -299,7 +300,7 @@ export function projectSparcInstructionalCandidates(params: {
 
   const expectations = rankedExpectations(expectationIds.map((targetId, chainIndex) => {
     if (!centrality.has(targetId)) throw new Error(`SPARC candidate projection is missing kcGraph.node for "${targetId}"`);
-    const currentCoverage = coverage.get(targetId) ?? 0;
+    const currentCoverage = options.modeledKnowledge?.(`expectation:${targetId}`) ?? coverage.get(targetId) ?? 0;
     const instructionalNeed = coverageThreshold > 0
       ? rounded(Math.max(0, coverageThreshold - currentCoverage) / coverageThreshold)
       : 0;
@@ -338,8 +339,10 @@ export function projectSparcInstructionalCandidates(params: {
   }));
 
   const misconceptions = rankedMisconceptions(misconceptionIds.map((targetId) => {
-    const supportStrength = support.get(targetId) ?? 0;
-    const triggered = supportStrength >= misconceptionThreshold || params.facts.some((fact) =>
+    const assessedSupport = support.get(targetId) ?? 0;
+    const modeledKnowledge = options.modeledKnowledge?.(`misconception:${targetId}`);
+    const supportStrength = modeledKnowledge === undefined ? assessedSupport : 1 - modeledKnowledge;
+    const triggered = assessedSupport >= misconceptionThreshold || params.facts.some((fact) =>
       fact.factType === 'instructional.modelObservation' && fact.slots?.targetKey === `misconception:${targetId}`);
     const instructionalNeed = misconceptionThreshold < 1
       ? rounded(Math.max(0, supportStrength - misconceptionThreshold) / (1 - misconceptionThreshold))
@@ -354,7 +357,8 @@ export function projectSparcInstructionalCandidates(params: {
       priorityScore: supportStrength,
       // Determine eligibility before ranking and active-cycle projection, so all
       // progression rules agree about whether a detected misconception is done.
-      eligible: isSparcCompetitivePolicy(params.policyId)
+      eligible: modeledKnowledge !== undefined ? triggered && modeledKnowledge < coverageThreshold
+        : isSparcCompetitivePolicy(params.policyId)
         ? triggered && 1 - supportStrength < coverageThreshold
         : supportStrength >= misconceptionThreshold,
     };

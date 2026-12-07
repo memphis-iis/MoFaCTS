@@ -530,6 +530,10 @@ export const LEARNING_SESSION_FIELD_REGISTRY: SectionFieldRegistry = {
 
 export const SPARC_SESSION_FIELD_REGISTRY: SectionFieldRegistry = {
   ...LEARNING_SESSION_FIELD_REGISTRY,
+  learningPreview: simpleField({ type: 'boolean', default: false }, {
+    brief: 'Show the student SPARC learning prediction.',
+    verbose: 'Enables the prediction and fixed-gain model for student-selected SPARC.',
+  }),
   orientationMode: simpleField(enumStringField([...SPARC_ORIENTATION_MODES], 'full', 12), {
     brief: 'KC headings and transition bridges.',
     verbose: 'full (the default) shows authored KC headings, progress counts, and bridges at meaningful changes. headings shows only KC headings and progress. off retains the preceding presentation and prompt contract. Applies to new categorized SPARC turns; saved turns retain their accepted mode and content.'
@@ -802,6 +806,7 @@ export const LEARNING_SESSION_DIRECT_RUNTIME_KEYS = Object.freeze([
 
 export const SPARC_SESSION_DIRECT_RUNTIME_KEYS = Object.freeze([
   ...LEARNING_SESSION_DIRECT_RUNTIME_KEYS,
+  'learningPreview',
   'orientationMode',
   'teacherPersona',
   'readingLevel',

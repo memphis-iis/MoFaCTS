@@ -2,6 +2,33 @@ import { strict as assert } from 'node:assert';
 import type { SparcWorkingMemoryFact } from './sparcSessionContracts';
 import { logistic, targetExpectancy, boltzmannProbabilities, boundedLogit, competitiveAssessmentFacts, competitiveCandidateFacts, selectCompetitiveActivation } from './sparcCompetitiveSelection';
 import { createSparcDynamicInstructionRules } from './sparcDynamicInstructionRules';
+import { fixedGainKnowledge, fixedGainObservations, projectFixedGainChoice } from './sparcFixedGainModel';
+
+describe('Fixed-gain student model', () => {
+  it('matches previews to either awarded outcome while assistance changes only success chance', () => {
+    const facts = [{ factType: 'instructional.activeCycle',
+      slots: { status: 'active', targetKey: 'expectation:a', targetKind: 'expectation', targetId: 'a' } }];
+    const target = { targetKind: 'expectation', targetId: 'a' };
+    for (const [format, correctGain, incorrectGain] of [
+      ['text', 2.8, 1.4], ['cloze', 2.1, 1.05], ['multiple-choice', 1.4, 0.7], ['true-false', 0.7, 0.35],
+    ] as const) {
+      const direct = projectFixedGainChoice(facts, target, `instruction.dynamic.question.${format}`);
+      const assisted = projectFixedGainChoice(facts, target, `instruction.dynamic.explanation-question.${format}`);
+      assert.equal(direct.before, 0.2);
+      assert.equal(direct.best, assisted.best);
+      assert.equal(direct.worst, assisted.worst);
+      assert.ok(assisted.success > direct.success);
+      for (const [correct, delta, expected] of [[true, correctGain, direct.best], [false, incorrectGain, direct.worst]] as const) {
+        const observations = fixedGainObservations(facts, 'answer', format, correct);
+        assert.equal(observations.at(-1)?.slots?.delta, delta);
+        assert.equal(fixedGainKnowledge([...facts, ...observations], 'expectation:a'), expected);
+        const next = fixedGainObservations([...facts, ...observations], 'next-answer', format, correct);
+        assert.equal(next.length, 1, 'later awards do not add a second initialization');
+      }
+    }
+  });
+});
+
 describe('Competitive target and replay contracts', () => {
   it('floors replayed assessments without losing literal changes or delaying recovery above the floor', () => {
     let history: SparcWorkingMemoryFact[] = [];

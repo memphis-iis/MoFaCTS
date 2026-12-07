@@ -312,6 +312,7 @@ function normalizeInstructionalController(
       display.instructionalController.policyVersion,
       'SPARC instructionalController.policyVersion',
     ),
+    ...(display.instructionalController.learningPreview === true ? { learningPreview: true } : {}),
     ...(isRecord(display.instructionalController.parameters)
       ? { parameters: display.instructionalController.parameters }
       : {}),

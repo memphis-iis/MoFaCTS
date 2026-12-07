@@ -1825,3 +1825,40 @@
   outline-offset: calc(var(--app-border-width) * -3);
 }
 .sparc-student-menu-column button:disabled { cursor: default; }
+
+.sparc-learning-preview {
+  display: grid;
+  gap: var(--app-space-2);
+  margin-block: var(--app-space-2);
+}
+.sparc-learning-preview-track {
+  position: relative;
+  display: flex;
+  block-size: var(--app-space-3);
+  border: var(--app-border-width) solid var(--app-text-color);
+  margin-block: var(--app-space-1);
+}
+.sparc-learning-preview-current {
+  background: var(--app-primary-action-surface-color);
+}
+.sparc-learning-preview-gain {
+  background: repeating-linear-gradient(135deg,
+    var(--app-primary-action-surface-color) 0 2px,
+    var(--learning-card-surface-color) 2px 4px);
+}
+.sparc-learning-preview-goal {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 80%;
+  border-inline-start: calc(2 * var(--app-border-width)) solid var(--app-text-color);
+}
+.sparc-learning-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+.sparc-learning-preview-actions [aria-pressed="true"] {
+  background: var(--app-primary-action-surface-color);
+  color: var(--app-primary-action-text-color);
+}

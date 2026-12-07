@@ -1,5 +1,6 @@
 import { sparcTargetCategoryFields } from '../../runtime/sparcTargetCategories';
 import { resolveClusterKcChain } from '../../runtime/clusterKcChain';
+import { resolveSparcLearningPreview } from '../../runtime/sparcLearningPreviewConfig';
 import { isSparcCategorizedPolicy } from '../../runtime/sparcInstructionalPolicies';
 import {
   createAdaptiveLogisticUnitEngine,
@@ -368,6 +369,9 @@ export function resolveSparcPageDisplay(
   const { pageId, pageKey, pageDisplay } = resolveSparcPage(deps, unit);
   const clusterListIndices = collectSparcPageClusterIndices({ ...pageDisplay, pageId, pageKey });
   const isAutoTutor = pageDisplay.unitType === 'sparc-autotutor-dialogue';
+  const settings = unit as { sparcsession?: Record<string, unknown> };
+  const learningPreview = resolveSparcLearningPreview(settings.sparcsession?.learningPreview,
+    isAutoTutor ? pageDisplay.instructionalController?.policyId : undefined);
   const startingKC = resolveSparcSessionStartingKC(unit as { sparcsession?: Record<string, unknown> | null });
   if (startingKC) {
     if (!isAutoTutor) throw new Error('sparcsession.startingKC requires an AutoTutor page');
@@ -388,6 +392,9 @@ export function resolveSparcPageDisplay(
     schema: 'tutorscript-sparc/2.0',
     pageId,
     pageKey,
+    ...(pageDisplay.instructionalController ? {
+      instructionalController: { ...pageDisplay.instructionalController, learningPreview },
+    } : {}),
     clusterTargets: clusterListIndices.map((clusterIndex) =>
       isAutoTutor
         ? createCleanAutoTutorClusterTarget({ deps, clusterIndex })

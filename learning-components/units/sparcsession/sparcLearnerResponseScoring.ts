@@ -72,6 +72,7 @@ export type SparcLearnerResponseEvidenceEnvelope = {
 };
 
 export type SparcLearnerResponseScoringResult = {
+  readonly answerCorrect?: boolean;
   readonly evidence?: readonly SparcRetainedEvidence[];
   readonly learningTargetScores?: readonly SparcLearningTargetScoreInput[];
   readonly diagnosticMisconceptionScores?: readonly SparcDiagnosticMisconceptionScoreInput[];

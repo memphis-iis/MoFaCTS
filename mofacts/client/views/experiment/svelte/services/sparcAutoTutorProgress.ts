@@ -1,3 +1,4 @@
+import { SPARC_FIXED_GAIN_CRITERION } from '../../../../../../learning-components/units/sparcsession/sparcFixedGainModel';
 import type { SparcControllerDisplay } from './sparcController';
 import { SPARC_DIALOGUE_PROGRESS_FACTS_VALUE_KEY } from './sparcDialogueRuntimeValues';
 const DEFAULT_COVERAGE_THRESHOLD = 0.8;
@@ -155,7 +156,10 @@ export function buildSparcAutoTutorProgressSnapshot(params: {
   const misconceptionScoreById = latestFactById(currentFacts, 'diagnostic.misconceptionScore', 'id');
   const expectations = cleanExpectations(params.display);
   const misconceptionEntries = cleanMisconceptions(params.display);
-  const policy = progressPolicy(currentFacts, expectations.length);
+  const basePolicy = progressPolicy(currentFacts, expectations.length);
+  const policy = params.display?.instructionalController?.learningPreview
+    ? { ...basePolicy, coverageThreshold: SPARC_FIXED_GAIN_CRITERION, misconceptionThreshold: 1 - SPARC_FIXED_GAIN_CRITERION }
+    : basePolicy;
   const targets = expectations.map((expectation, index) => {
     const clusterKC = typeof expectation.clusterKC === 'string' && expectation.clusterKC.trim()
       ? expectation.clusterKC.trim()

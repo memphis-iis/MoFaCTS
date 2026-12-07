@@ -1,3 +1,4 @@
+import { fixedGainKnowledge, fixedGainObservations, projectFixedGainChoice } from './sparcFixedGainModel';
 import { buildSparcAssessmentReport } from './sparcAssessmentReport';
 import type { SparcInstructionCheckpoint } from '../../runtime/sparcMoveLibraryContract';
 import { resolveSparcOrientationMode, type SparcOrientationMode } from '../../runtime/sparcOrientationMode';
@@ -47,7 +48,7 @@ export function currentSparcMenu(replay: SparcReplayState): SparcWorkingMemoryFa
   return Object.values(replay.cells).map((cell) => cell.value as SparcWorkingMemoryFact)
     .find((fact) => fact?.factType === 'instructional.menu');
 }
-export function projectSparcMenuOperations(replay: SparcReplayState): SparcProgressiveNodeOperation[] {
+export function projectSparcMenuOperations(replay: SparcReplayState, document?: import('./sparcSessionContracts').SparcAuthoredDocument): SparcProgressiveNodeOperation[] {
   const selected: SparcProgressiveNodeOperation[] = [];
   let anchor = '';
   let firstDialogueNodeId = '';
@@ -92,9 +93,21 @@ export function projectSparcMenuOperations(replay: SparcReplayState): SparcProgr
   const selectedOption = options.find(option => option.id === menu.slots?.selectedOptionId);
   const selectedNext = selectedEvent && selectedOption && (selectedEvent.payload?.targetId !== selectedOption.targetId
     || selectedEvent.payload?.targetKind !== selectedOption.targetKind);
+  const previewFacts = document?.instructionalController?.learningPreview && menu.slots?.status === 'pending'
+    ? buildSparcWorkingMemoryFacts({ document, replayState: replay }) : undefined;
+  const same = options.find(option => option.id !== 'next-target');
+  const next = options.find(option => option.id === 'next-target');
+  const preview = previewFacts && same ? Object.fromEntries([['same', same], ['next', next]].flatMap(([key, target]) => {
+    if (!target || typeof target === 'string') return [];
+    const baseline = fixedGainKnowledge(previewFacts, `${target.targetKind}:${target.targetId}`);
+    const choices = Object.fromEntries(options.filter(option => option.id !== 'next-target')
+      .map(option => [option.id, projectFixedGainChoice(previewFacts, target, option.action)]));
+    return [[String(key), { baseline, choices }]];
+  })) : undefined;
   return [...orderedSelections, { type: 'insert-node', boxId: 'dialogue-flow', node: {
     id: 'instructional-choice-menu', nodeType: 'group', groupType: 'button-group',
     label: pending ? 'Choose what to do next' : '',
+    ...(preview ? { learningPreview: preview } : {}),
     children: options.map((option) => ({ id: `${String(menu.slots?.menuId)}:${option.id}`, nodeType: 'atomic', atomType: 'button', label: option.label,
       value: option.id, menuId: menu.slots?.menuId, optionId: option.id,
       selected: menu.slots?.status === 'selected' && (option.id === menu.slots.selectedOptionId || (option.id === 'next-target' && Boolean(selectedNext))),
@@ -398,11 +411,18 @@ export async function commitSparcInstructionalCycle(params: SparcAutoTutorRuleTu
         acceptedFacts = [...new Map(factWrites(restored, event).map((write, i) => [write.key, restored[i]!])).values()];
       }
       else {
-        const scoreFacts = createSparcLearnerResponseScoreFacts({ facts: current, score: await params.scoreLearnerResponse() });
+        const score = await params.scoreLearnerResponse();
+        const fixedGain = params.document.instructionalController?.learningPreview === true;
+        let observations: SparcWorkingMemoryFact[] = [];
+        if (fixedGain && (event.payload?.choiceId !== undefined || score.learnerContribution?.type === 'answer')) {
+          if (typeof score.answerCorrect !== 'boolean') throw new Error('SPARC fixed-gain response requires AI correctness');
+          observations = fixedGainObservations(current, event.eventId, event.payload?.responseFormat, score.answerCorrect);
+        }
+        const scoreFacts = createSparcLearnerResponseScoreFacts({ facts: current, score });
         const scoreTypes = new Set(scoreFacts.map((fact) => fact.factType));
         const scored = [...current.filter((fact) => !scoreTypes.has(fact.factType)), ...scoreFacts];
         const derived = adapter.deriveControllerFacts(scored);
-        const projected = projection([...scored, ...derived]);
+        const projected = projection([...scored, ...derived, ...observations]);
         let completed = !projected.candidates.expectations.some((candidate) => candidate.coverage < candidate.goalValue)
           && !projected.candidates.misconceptions.some((candidate) => candidate.eligible);
         const modelFacts = competitive ? competitiveAssessmentFacts({ facts: current, scoreFacts, snapshotId: event.eventId,
@@ -410,9 +430,9 @@ export async function commitSparcInstructionalCycle(params: SparcAutoTutorRuleTu
           misconceptionThreshold: projected.candidates.misconceptionThreshold,
         }) : [];
         if (competitive) completed = !projection([...scored, ...derived, ...modelFacts]).facts.some((fact) => fact.factType === 'instructional.candidate' && fact.slots?.eligible === true);
-        acceptedFacts = [...scoreFacts, ...derived.map((fact) => fact.factType === 'controller.completionState'
+        acceptedFacts = [...scoreFacts, ...observations, ...derived.map((fact) => fact.factType === 'controller.completionState'
           ? { ...fact, slots: { ...fact.slots, completed, reason: completed ? 'required-coverage' : 'in-progress' } } : fact)];
-        const changes = competitive ? undefined : expectationLogitChangesFromScoreFacts(current, scoreFacts);
+        const changes = competitive || fixedGain ? undefined : expectationLogitChangesFromScoreFacts(current, scoreFacts);
         const scoreChangeFacts = scoreFacts.filter((fact) => {
           const expectation = fact.factType === 'learningTarget.score';
           if (!expectation && fact.factType !== 'diagnostic.misconceptionScore') return false;

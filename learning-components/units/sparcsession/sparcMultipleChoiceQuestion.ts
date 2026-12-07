@@ -115,16 +115,19 @@ export function projectSparcResponseCorrectness(document: SparcAuthoredDocument,
       || (transition.transitionId === `${id}:dialogue-turn` && updates.size > 0));
     if (event.type === 'response-submitted' && assessed) {
       let correct: boolean;
+      const gain = transitions.flatMap(transition => transition.writes).map(write => write.value as SparcWorkingMemoryFact)
+        .find(fact => fact?.factType === 'instructional.modelObservation' && typeof fact.slots?.correct === 'boolean');
+      if (document.instructionalController?.learningPreview && !gain) continue;
       if (event.payload?.choiceId !== undefined) {
         const question = questions.get(event.payload.questionId);
         if (!question) throw new Error('SPARC response review cannot resolve the answered question');
         const choices = parseSparcQuestionChoices(question.choices, sparcQuestionFormatFromAction(question.action) === 'true-false' ? 'true-false' : 'multiple-choice');
         const choice = choices.find(choice => choice.id === event.payload!.choiceId);
         if (!choice) throw new Error('SPARC response review cannot resolve the selected option');
-        correct = choice.correct;
+        correct = gain ? gain.slots?.correct === true : choice.correct;
         values[`${String(question.id)}:answer:${choice.id}::correctness`] = correct ? 'correct' : 'incorrect';
       } else {
-        correct = [...updates].some(([key, value]) => key.startsWith('expectation:')
+        correct = gain ? gain.slots?.correct === true : [...updates].some(([key, value]) => key.startsWith('expectation:')
           ? value > (scores.get(key) ?? 0) : value < (scores.get(key) ?? 0));
       }
       if (event.payload?.choiceId === undefined) values[`${id}:learner::correctness`] = correct ? 'correct' : 'incorrect';

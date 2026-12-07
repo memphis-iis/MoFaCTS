@@ -241,7 +241,7 @@ function misconceptionSummaries(
     });
 }
 
-function buildSparcDialogueScoreJsonSchema(expectationLimit = SPARC_ASSESSMENT_TARGET_LIMIT, misconceptionLimit = SPARC_ASSESSMENT_TARGET_LIMIT): OpenRouterJsonSchema {
+function buildSparcDialogueScoreJsonSchema(expectationLimit = SPARC_ASSESSMENT_TARGET_LIMIT, misconceptionLimit = SPARC_ASSESSMENT_TARGET_LIMIT, binary = false): OpenRouterJsonSchema {
   // Keep the schema prefix identical across selected KCs. The evidence reducer validates
   // identities and uniqueness against the actual selected targets before accepting scores.
   const boundedEvidenceStrength = { type: 'number', minimum: 0, maximum: 1 };
@@ -298,6 +298,7 @@ function buildSparcDialogueScoreJsonSchema(expectationLimit = SPARC_ASSESSMENT_T
           required: ['id', 'evidenceDirection', 'evidenceStrength', 'learnerEvidence', 'summary'],
         },
       },
+      ...(binary ? { answerCorrect: { type: 'boolean' } } : {}),
       learnerContribution: {
         type: 'object',
         additionalProperties: false,
@@ -317,7 +318,7 @@ function buildSparcDialogueScoreJsonSchema(expectationLimit = SPARC_ASSESSMENT_T
         required: ['contentFocused'],
       },
     },
-    required: ['learningTargetEvaluations', 'diagnosticMisconceptionEvaluations', 'learnerContribution', 'learnerQuestion'],
+    required: ['learningTargetEvaluations', 'diagnosticMisconceptionEvaluations', 'learnerContribution', 'learnerQuestion', ...(binary ? ['answerCorrect'] : [])],
   };
 }
 
@@ -869,6 +870,7 @@ export function createSparcDialogueOpenRouterAdapter(
     const dialogueHistory = buildSparcAssessmentDialogueHistory(runtimeFacts);
     const responseFormat = event?.payload?.responseFormat
       ?? dialogueHistory.find(entry => entry.responseId === event?.payload?.questionId)?.responseFormat;
+    const binary = document.instructionalController?.learningPreview === true;
     const scoringRequest: Parameters<CallResolvedOpenRouterJson>[0] = {
         tdfId: options.tdfId ?? null,
         ...(options.policyId ? { policyId: options.policyId } : {}),
@@ -876,7 +878,9 @@ export function createSparcDialogueOpenRouterAdapter(
         temperature: 0,
         messages: [{
           role: 'system',
-          content: buildSparcScoringSystemPrompt(),
+          content: buildSparcScoringSystemPrompt() + (binary
+            ? '\nMark answerCorrect true only if the latest answer correctly answers the actual question, even if it repeats already demonstrated knowledge. Judge correctness separately from coverage. For a non-answer return false and classify the contribution by its actual type.'
+            : ''),
         }, {
           role: 'user',
           content: JSON.stringify({
@@ -898,7 +902,7 @@ export function createSparcDialogueOpenRouterAdapter(
         intent: {
           title: 'MoFaCTS SPARC Dialogue Scoring',
           schemaName: 'mofacts_sparc_dialogue_score',
-          schema: instructionalCycleAssessment ? buildSparcDialogueScoreJsonSchema()
+          schema: instructionalCycleAssessment ? buildSparcDialogueScoreJsonSchema(undefined, undefined, binary)
             : buildSparcDialogueScoreJsonSchema(learningTargets.length, misconceptions.length),
           missingContentMessage: 'OpenRouter SPARC dialogue scoring response did not include message content.',
           strictSchema: true,
@@ -958,6 +962,13 @@ export function createSparcDialogueOpenRouterAdapter(
         evidence: evidenceEnvelope,
       }),
     };
+    if (binary) {
+      const parsed = result.parsedContent;
+      if (!isRecord(parsed) || typeof parsed.answerCorrect !== 'boolean') {
+        throw new Error('SPARC fixed-gain evaluation requires a binary answerCorrect result');
+      }
+      Object.assign(evaluation.learnerResponseScore, { answerCorrect: parsed.answerCorrect });
+    }
     if (retained.length) Object.assign(evaluation.learnerResponseScore, { evidence: retained });
     if (mismatchCount > 0) {
       // One bounded event per valid scoring response; diagnostic failure must

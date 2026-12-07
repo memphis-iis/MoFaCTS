@@ -3,6 +3,8 @@
   import { translatePlatformString } from '../../../../lib/interfaceI18n';
   import { SPARC_QUESTION_RESPONSE_FORMATS } from '../../../../../../learning-components/runtime/sparcTargetCategories';
 
+  import SparcLearningPrediction from './SparcLearningPrediction.svelte';
+
   export let node;
   export let onActivate = undefined;
   export let history = false;
@@ -18,7 +20,18 @@
     throw new Error('Saved SPARC choice has an unknown composition or question format');
   }
   let submitting = false;
+  let activeMenuId;
   $: options = node.children;
+  $: if (options[0]?.menuId && activeMenuId !== options[0]?.menuId) {
+    if (activeMenuId && !history) {
+      nextKC = false;
+      move = '';
+      format = '';
+    }
+    activeMenuId = options[0].menuId;
+  }
+  $: selectedOption = options.find(child => child.optionId === `${move}.${format}` && !child.readOnly);
+  $: targetPreview = node.learningPreview?.[nextKC ? 'next' : 'same'];
   $: nextTarget = options.find(child => child.optionId === 'next-target');
   $: acceptedOption = options.find(child => child.selected && child.optionId !== 'next-target');
 
@@ -33,7 +46,7 @@
     if (factor === 'kc') nextKC = value;
     if (factor === 'move') move = value;
     if (factor === 'format') format = value;
-    if (!move || !format) return;
+    if (node.learningPreview || !move || !format) return;
     const option = options.find(child => child.optionId === `${move}.${format}` && !child.readOnly);
     if (!option || (nextKC && !nextTarget)) throw new Error('Selected SPARC move is not offered by the active menu');
     return submit(option, nextKC ? nextTarget : null);
@@ -106,4 +119,11 @@
       </div>
     </div>
   </div>
+  {#if !history && targetPreview}
+    {#key activeMenuId}
+      <SparcLearningPrediction baseline={targetPreview.baseline}
+        prediction={selectedOption ? targetPreview.choices[selectedOption.optionId] : undefined}
+        onConfirm={selectedOption && !submitting ? () => submit(selectedOption, nextKC ? nextTarget : null) : undefined} />
+    {/key}
+  {/if}
 {/if}

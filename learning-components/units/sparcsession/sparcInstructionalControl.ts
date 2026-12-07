@@ -1,3 +1,4 @@
+import { fixedGainKnowledge, SPARC_FIXED_GAIN_CRITERION } from './sparcFixedGainModel';
 import {
   projectSparcInstructionalCandidates,
   type SparcInstructionalCandidateOptions,
@@ -165,7 +166,10 @@ export function projectSparcAutoTutorInstructionalFacts(params: {
     snapshotId: params.snapshotId,
     facts: params.facts,
     policyId: params.config.policyId,
-    options: { ...params.candidateOptions, ...(anchorClusterKC ? { anchorClusterKC } : {}) },
+    options: { ...params.candidateOptions, ...(params.config.learningPreview ? {
+      coverageThreshold: SPARC_FIXED_GAIN_CRITERION,
+      modeledKnowledge: (targetKey: string) => fixedGainKnowledge(params.facts, targetKey),
+    } : {}), ...(anchorClusterKC ? { anchorClusterKC } : {}) },
   });
   let progress: SparcWorkingMemoryFact | undefined;
   let continuable = false;

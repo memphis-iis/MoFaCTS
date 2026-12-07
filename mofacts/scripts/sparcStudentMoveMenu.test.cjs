@@ -57,6 +57,22 @@ it('keeps single choices, submits one combined move, and scales unwrapped column
     await page.addStyleTag({ content: fs.readFileSync(path.join(app, 'public/styles/classic.css'), 'utf8') + '\n' + fs.readFileSync(path.join(app, 'public/styles/instructional-content.css'), 'utf8') });
     await page.addScriptTag({ content: fs.readFileSync(path.join(directory, 'bundle.js'), 'utf8') });
     await page.evaluate(node => window.mountMenu(node), node);
+    await page.evaluate(node => window.mountMenu({ ...node, learningPreview: {
+      same: { baseline: 0.2, choices: { 'question.text': { before: 0.2, best: 0.8, worst: 0.5, success: 0.4 } } },
+    } }), node);
+    const confirm = page.getByRole('button', { name: 'Confirm' });
+    assert.equal(await confirm.isDisabled(), true);
+    await page.locator('.sparc-student-menu-column').nth(1).getByRole('button').first().click();
+    await page.getByRole('button', { name: 'Text answer' }).click();
+    const track = page.locator('.sparc-learning-preview-track');
+    assert.equal(await track.count(), 1);
+    assert.match(await page.locator('.sparc-learning-preview').innerText(), /Best Case: 80%/);
+    await page.getByRole('button', { name: 'Worst Case' }).click();
+    assert.match(await page.locator('.sparc-learning-preview').innerText(), /Worst Case: 50%/);
+    assert.equal(await page.evaluate(() => window.choices.length), 0);
+    await confirm.click();
+    assert.deepEqual(await page.evaluate(() => window.choices.map(choice => choice.option.optionId)), ['question.text']);
+    await page.evaluate(node => window.mountMenu(node), node);
     const buttons = page.locator('.sparc-student-menu-column button');
     assert.equal(await buttons.count(), 10);
     assert.equal(await page.locator('input[type=radio]').count(), 0);
@@ -140,7 +156,10 @@ it('keeps single choices, submits one combined move, and scales unwrapped column
     // Exercise the real node renderer and surface handler as well as the menu.
     const { buildFixture } = require('./sparcReadingOrderFixture.cjs');
     const surfaceFixture = await buildFixture({ captureSubmissions: true });
-    await page.setContent('<main id="fixture"></main>');
+    await page.route('http://localhost/**', route => route.fulfill({
+      contentType: 'text/html', body: '<main id="fixture"></main>',
+    }));
+    await page.goto('http://localhost/sparc-menu');
     await page.addScriptTag({ content: surfaceFixture.source });
     await page.evaluate(node => window.fixture.mount({
       display: { pageKey: 'synthetic', unitType: 'sparc-autotutor-dialogue',

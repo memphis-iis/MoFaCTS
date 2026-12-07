@@ -76,6 +76,7 @@ export interface SparcTrialDisplay {
     adapterId?: string;
     policyId?: string;
     policyVersion?: number;
+    learningPreview?: boolean;
     parameters?: Record<string, unknown>;
   };
   layout?: {

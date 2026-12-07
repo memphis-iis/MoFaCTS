@@ -2,6 +2,7 @@ import type { CanonicalHistoryRecord } from '../../../../../../learning-componen
 import { projectSparcTurnOrientations, SPARC_TURN_ORIENTATIONS_VALUE_KEY } from './sparcTurnHeadings';
 import { projectSparcAnsweredQuestionOperations, projectSparcResponseCorrectness } from '../../../../../../learning-components/units/sparcsession/sparcMultipleChoiceQuestion';
 import { isSparcCompetitivePolicy, isSparcCategorizedPolicy, SPARC_PROGRESSIVE_SCAFFOLDING_POLICY_ID } from '../../../../../../learning-components/runtime/sparcInstructionalPolicies';
+import { fixedGainKnowledge } from '../../../../../../learning-components/units/sparcsession/sparcFixedGainModel';
 import { logistic, targetExpectancy } from '../../../../../../learning-components/units/sparcsession/sparcCompetitiveSelection';
 import { calculateExpectationProbabilities } from '../../../../../../learning-components/models/adaptive-logistic/probabilityCalculation';
 import { buildSparcWorkingMemoryFacts } from '../../../../../../learning-components/units/sparcsession/sparcWorkingMemoryFacts';
@@ -151,7 +152,7 @@ export function projectSparcReplayStateToNodeValues(
       nodeValues[`${nodeId}::${key}`] = cell.value;
     }
   }
-  const progressiveNodeOperations = [...projectSparcAnsweredQuestionOperations(replayState), ...projectSparcMenuOperations(replayState)];
+  const progressiveNodeOperations = [...projectSparcAnsweredQuestionOperations(replayState), ...projectSparcMenuOperations(replayState, document)];
   Object.assign(nodeValues, projectSparcResponseCorrectness(document, replayState));
   if (progressiveNodeOperations.length > 0) {
     nodeValues[SPARC_PROGRESSIVE_NODE_OPERATIONS_VALUE_KEY] = progressiveNodeOperations;
@@ -183,6 +184,10 @@ export function sparcHistoryForPolicy(records: readonly CanonicalHistoryRecord[]
 
 function snapshotProbabilities(document: SparcAuthoredDocument, replayState: SparcReplayState, records: readonly CanonicalHistoryRecord[], scope: SparcDurableScope) {
   const targets = expectationTargets(document);
+  if (document.instructionalController?.learningPreview) {
+    const facts = buildSparcWorkingMemoryFacts({ document, replayState });
+    return Object.fromEntries(targets.map(target => [target, fixedGainKnowledge(facts, `expectation:${target}`)]));
+  }
   if (!isSparcCompetitivePolicy(document.instructionalController?.policyId)) {
     if (isSparcCategorizedPolicy(document.instructionalController?.policyId)) {
       const facts = buildSparcWorkingMemoryFacts({ document, replayState });

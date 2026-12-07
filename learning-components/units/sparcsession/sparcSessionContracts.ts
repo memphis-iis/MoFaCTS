@@ -114,6 +114,7 @@ export type SparcInstructionalControllerConfig = {
   readonly adapterId: string;
   readonly policyId: string;
   readonly policyVersion: number;
+  readonly learningPreview?: boolean;
   readonly parameters?: Readonly<Record<string, unknown>>;
 };
 

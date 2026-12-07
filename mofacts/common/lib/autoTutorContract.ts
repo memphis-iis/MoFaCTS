@@ -1,3 +1,4 @@
+import { resolveSparcLearningPreview } from '../../../learning-components/runtime/sparcLearningPreviewConfig';
 import { SPARC_INSTRUCTIONAL_POLICY_IDS, isSparcCategorizedPolicy } from '../../../learning-components/runtime/sparcInstructionalPolicies';
 import { sparcTargetCategoryFields } from '../../../learning-components/runtime/sparcTargetCategories';
 import { resolveSparcOrientationMode } from '../../../learning-components/runtime/sparcOrientationMode';
@@ -74,6 +75,14 @@ export function validateAutoTutorContent(context: AutoTutorValidationContext): A
       if (isRecord(unit) && isRecord(unit.sparcsession)) {
         try {
           resolveSparcOrientationMode(unit.sparcsession.orientationMode);
+          const settings = unit.sparcsession;
+          const pages = getSparcPages(context.stimuli);
+          const page = pages.find(entry => entry.pageId === settings.pageId)
+            ?? (settings.pageId === undefined && pages.length === 1 ? pages[0] : undefined);
+          const display = isRecord(page?.display) ? page.display : undefined;
+          const controller = isRecord(display?.instructionalController) ? display.instructionalController : undefined;
+          resolveSparcLearningPreview(settings.learningPreview,
+            display?.unitType === 'sparc-autotutor-dialogue' ? controller?.policyId : undefined);
         } catch (error) {
           errors.push(`${path}[${index}].${(error as Error).message}`);
         }
@@ -251,6 +260,9 @@ function validateSparcAutoTutorContent(context: AutoTutorValidationContext, erro
     const instructionalController = isRecord(display.instructionalController)
       ? display.instructionalController
       : undefined;
+    if (instructionalController && 'learningPreview' in instructionalController) {
+      errors.push(`${pagePrefix}.display.instructionalController.learningPreview is resolved from the TDF unit`);
+    }
     if (
       !instructionalController
       || instructionalController.adapterId !== 'sparc-autotutor-v1'

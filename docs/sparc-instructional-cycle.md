@@ -779,6 +779,8 @@ is still unfinished, Next KC requests advancement using that same ranking with
 the current expectation excluded. If no other eligible target exists, Next KC
 is unavailable. The accepted student choice, not presentation of the menu,
 changes the active target.
+When a student-selected unit sets `sparcsession.learningPreview: true`, move and format choices stay provisional until **Confirm**. The single prediction bar shows current knowledge, the selected **Best Case** or **Worst Case** increment, and the 0.8 criterion. Success chance uses assessed ability and the selected move's assistance. The existing evaluator returns right or wrong, and the alternative model adds one fixed logit increment to the selected target. Correct and incorrect increments start at 2.8/1.4 for text answer, 2.1/1.05 for cloze, 1.4/0.7 for multiple choice, and 0.7/0.35 for true/false. The eight parameters are independent. The model starts at logit(0.2), and remaining work and completion use accumulated knowledge.
+
 The presentation uses connected full-width buttons, one selection per column,
 subdued but clickable alternatives, and no radio controls or visible headers.
 It measures the intrinsic unwrapped menu and uniformly scales its width and height
