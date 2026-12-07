@@ -1,5 +1,10 @@
 # Security Audit Durable Redesign Status
 
+> **Historical ledger through the December 4 corrective release.** It remains
+> the evidence owner for those dated runs, but it is not the current production
+> status or a reusable authorization source. Current accepted production status
+> is maintained in [release-automation-status.md](release-automation-status.md).
+
 ## December 4 corrective release
 
 ### December 5 export verification follow-up
@@ -47,7 +52,7 @@ historical. The MongoDB replacement was qualified on staging2 and promoted
 directly to production; regular staging's running containers were not changed.
 The candidate was downloaded there before this clarification, but is not running.
 
-The current production application is source `74af72b2`, with the same
+For this December 4 checkpoint, the production application was source `74af72b2`, with the same
 qualified immutable application image on staging2 and regular staging. Its
 production readiness, saved SPARC math, learner response, save/resume, media,
 history export and protected receipt checks passed on December 4. The

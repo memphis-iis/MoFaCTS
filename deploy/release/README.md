@@ -46,9 +46,20 @@ permissions or broaden host trust to make a release command work.
 
 ## Operation inputs
 
-Store operation JSON and evidence privately outside the checkout. All paths are
-absolute. Keep source and evidence files immutable for one `runId`; altered
-inputs require a new run. Required fields are:
+Store the operation draft, generated JSON and evidence privately outside the
+checkout. Generate the operation from the exact clean candidate; do not assemble
+revision or update hashes by hand:
+
+```powershell
+node deploy/release/prepare-operation.mjs <absolute-private-draft.json> <absolute-private-operation.json>
+```
+
+The draft contains every field below except `schema`, `deploymentRevision` and
+`scannerRevision`; update rows omit `sha256`. The generator takes both revisions
+from the clean checkout, hashes the selected update bytes, validates the complete
+manifest and refuses to overwrite an output. All paths are absolute. Keep source
+and evidence files immutable for one `runId`; altered inputs require a new run.
+Required generated fields are:
 
 | Field | Contract |
 | --- | --- |
@@ -91,6 +102,12 @@ application/image and deployment window must match. Presentation-only releases
 retain normal source, image, staging2 and production acceptance without inventing
 a full-audit result. Unknown impact takes the full audit path.
 
+The operation generator also creates private `release-policy.json`; preflight
+requires and revalidates the same bytes. It is bound to the operation-manifest hash, exact base/candidate revisions and
+runtime-update state. Browser, preparation and final acceptance read this file;
+none may recalculate a smaller policy from a later checkout. Re-running preflight
+with different policy bytes requires a new run rather than overwriting evidence.
+
 ## Recovery and interruption
 
 The root-private `/etc/mofacts/service-releases/<runId>` captures every declared
@@ -126,18 +143,37 @@ account and synthetic fixtures; no personal SSO session or desktop unlocking is
 required. Its acceptance-input assembler feeds the existing `accept` command;
 the release-record and protected-receipt owners remain unchanged.
 
+After technical deployment, run the maintained administrator readiness collector
+and bind the full-audit host artifacts to this run:
+
+```powershell
+./deploy/functional-tests/production-readiness.ps1 -OperationPath <production-operation.json>
+node deploy/functional-tests/bind-production-host-evidence.mjs <production-operation.json>
+```
+
+The administrator wrapper uses the one-time
+`deploy/functional-tests/setup-production-readiness.ps1` DPAPI credential setup, normal login,
+the normal `/admin/tests` UI and exact eleven readiness rows. The host binder
+parses the canonical V2 acquisition and internal producer artifact. Their output
+includes the production run, application revision, technical fingerprint,
+deployment timestamp, observation timestamp and hashes of the raw host inputs.
+The host acquisition's carried protected receipt must match the operation's
+exact previous workstation authority, binding it to the selected production
+host rather than trusting a target label added later. The final acceptance
+embeds hashes of both bound artifacts and the frozen policy.
+
 The acceptance file has `kind: operator-observed-release-acceptance`, target,
 `applicationRevision`, `technicalFingerprint`, `exportSha256` and distinct
 `checks` entries with `id`, `status: PASS` and actual `observedAt` timestamps.
 Core checks are HTTPS, administrator readiness, learner login, lesson
 discovery, response save, reload/resume, personal-history export and host
-security. Preflight derives additional saved-math and media checks from the
-actual Git changes. Only known documentation, test and release/audit-controller
-paths are exempt from those two checks; dependencies, runtime settings,
-application/build changes and unknown paths retain them. The full-security
+security. Preflight derives saved-math from actual runtime changes and adds
+media for player/media, CSP/proxy, dependency/build, settings or unknown changes.
+Known documentation, test and release/audit-controller paths omit both; unrelated
+runtime changes do not repeat the media playback check. The full-security
 audit decision remains separate. Production independently verifies the selected
-coverage in staging2's acceptance. Use the exact IDs returned by preflight's
-`gates.acceptanceChecks`; omitted checks are not represented as passes.
+coverage in staging2's acceptance. Use the exact IDs in the frozen policy;
+omitted checks are not represented as passes.
 These are operator observations; a file is not a substitute for performing them.
 
 The private export expectation contains the authorized functional test student's

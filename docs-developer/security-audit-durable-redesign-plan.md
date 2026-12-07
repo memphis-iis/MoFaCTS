@@ -1,10 +1,16 @@
 # Security Audit Durable Redesign Plan
 
+> **Historical design record.** It is not a current execution queue,
+> authorization source or production-status owner. Use the root guide, the
+> [complete-system procedure](../docs/deployment/complete-system-release.md) and
+> [current release status](release-automation-status.md). Dated “current” and
+> “pending” wording below is preserved only inside its historical design context.
+
 Phase 0 decisions/characterization completed 2026-11-05. The authorized
 coordinated production cutover on 2026-11-28 completed the remaining Phase 1-4
 deliverables and exit gates for exact source
-`248858525c0cd78d67a9c257c1584bc868c2cf90`. Exact current evidence is in the
-status ledger; older open statements in this plan describe the design-time
+`248858525c0cd78d67a9c257c1584bc868c2cf90`. Exact evidence for that release is in the
+historical status ledger; older open statements in this plan describe the design-time
 state and are not an execution queue.
 
 Status reconciled 2026-11-05: Phase 0 contracts/characterization, protected-source

@@ -6,9 +6,10 @@ permissions/firewalls, deploy code or alter real accounts. Backup/recovery and
 application availability remain separate responsibilities.
 
 Current release acceptance is recorded in the
-[execution ledger](../../docs-developer/security-audit-durable-redesign-status.md#december-4-corrective-release).
-The December 4 corrective release and December 5 export follow-up are complete
-in that record. This is dated acceptance, not a perpetual security guarantee.
+[release automation status](../../docs-developer/release-automation-status.md#completed-timed-execution-december-56).
+The December 4 correction and export follow-up remain in the older
+[security ledger](../../docs-developer/security-audit-durable-redesign-status.md#december-4-corrective-release)
+as dated evidence, not current status or reusable authority. Neither record is a perpetual security guarantee.
 Use the [complete-system procedure](complete-system-release.md) for the next
 release; historical corrections below cannot qualify a different candidate.
 

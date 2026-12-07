@@ -18,8 +18,9 @@ This is the canonical release sequence. The wiki introduces it; operator sheets
 provide environment-specific commands; the execution ledger retains dated
 results. Read the [root promotion rules](../../AGENTS.md#release-promotion-standard)
 before selecting checks. Current release status belongs in the
-[execution ledger](../../docs-developer/security-audit-durable-redesign-status.md),
-not in copied versions of this procedure.
+[release automation status](../../docs-developer/release-automation-status.md).
+The older [security execution ledger](../../docs-developer/security-audit-durable-redesign-status.md)
+is dated evidence, not current status or authority.
 
 | Change | Required path and evidence reuse |
 | --- | --- |
@@ -51,10 +52,13 @@ image. These rules do not relabel old evidence as fresh or waive an applicable
 security gate.
 
 The maintained controller selects eight core functional/operational acceptance
-checks, plus saved-math and media for application/build/dependency/settings or
-unknown changes. Known release-controller-only changes retain the core checks
-and the full audit where applicable, without automatically repeating those two
-feature checks. The executable selection is in
+checks, plus saved-math for runtime changes. Media playback is added for
+media/player, CSP/proxy, dependency/build, settings or unknown changes; ordinary
+unrelated runtime changes do not repeat the media playback check. Known
+documentation, tests and release-controller-only changes retain the core checks
+and the full audit where applicable, without automatically repeating feature
+checks. The selection is frozen into the private `release-policy.json` by the
+first preflight; later stages consume that exact manifest-bound artifact. Its source is
 [`deploy/release/policy.mjs`](../../deploy/release/policy.mjs); callers cannot
 self-declare a smaller checklist. Follow the
 [timing procedure](../../deploy/release/README.md#timed-end-to-end-run) when

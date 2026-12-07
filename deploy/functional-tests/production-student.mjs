@@ -3,8 +3,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { checkProductionStudent, validateStudentBinding } from './production-browser-checks.mjs';
-import { parseManifest } from '../release/manifest.mjs';
-import { classifyChanges, changesBetween } from '../release/policy.mjs';
+import { parseManifest, sha256 } from '../release/manifest.mjs';
+import { readPolicySnapshot } from '../release/policy-store.mjs';
 const require = createRequire(new URL('../../mofacts/package.json', import.meta.url));
 const { chromium } = require('playwright');
 const repository = fileURLToPath(new URL('../../', import.meta.url));
@@ -20,20 +20,20 @@ try {
   chunks.forEach(chunk => chunk.fill(0));
   const read = async name => JSON.parse(await fs.readFile(path.join(directory, name), 'utf8'));
   const binding = await read('student-account.json'), fixtures = await read('fixtures.json');
-  validateStudentBinding(binding, fixtures, input);
   if (!path.isAbsolute(input.operationPath || '')) throw Error('Exact operation path required');
-  const operation = parseManifest(JSON.parse(await fs.readFile(input.operationPath, 'utf8')));
-  if (operation.target !== 'production' || !/^[a-f0-9]{40}$/.test(operation.application?.revision || '')) throw Error('Exact production revision required');
+  const operationBytes = await fs.readFile(input.operationPath);
+  const operation = { manifest: parseManifest(JSON.parse(operationBytes.toString('utf8'))), manifestSha256: sha256(operationBytes) };
+  if (operation.manifest.target !== 'production' || !/^[a-f0-9]{40}$/.test(operation.manifest.application?.revision || '')) throw Error('Exact production revision required');
   const pinned = JSON.parse(await fs.readFile(path.join(repository, 'mofacts/package.json'), 'utf8')).engines.node;
   if (process.versions.node !== pinned) throw Error('Repository-pinned Node required');
-  const policy = classifyChanges(changesBetween(repository, operation.baseRevision, operation.deploymentRevision),
-    { runtimeSettingsChanged: operation.updates.length > 0 });
+  const policy = (await readPolicySnapshot(operation)).snapshot.policy;
+  validateStudentBinding(binding, fixtures, input, policy.acceptanceChecks);
   const runDirectory = path.join(directory, 'runs', new Date().toISOString().replace(/[:.]/g, '-') + '-' + mode);
   await fs.mkdir(runDirectory, { recursive: true });
   phase = 'browser-start'; browser = await chromium.launch({ headless: true, timeout: 15000 });
   phase = 'learner-checks';
   const result = await checkProductionStudent({ browser, binding, fixtures, input, directory: runDirectory,
-    revision: operation.application.revision, repository, requiredChecks: policy.acceptanceChecks, preflight: mode === 'preflight' });
+    revision: operation.manifest.application.revision, repository, requiredChecks: policy.acceptanceChecks, preflight: mode === 'preflight' });
   input.password = '';
   await fs.writeFile(path.join(directory, 'latest-' + mode + '.json'), JSON.stringify({ runDirectory, result }) + '\n');
   console.log(JSON.stringify(result));

@@ -12,9 +12,11 @@ the [automation completion reports](release-automation-status.md).
 The reviewed baseline was application repository `18bc9256`, config repository
 `9dc44054` and wiki `4514d500`, each on `main` and synchronized with its tracked
 upstream. The unrelated untracked `docs-developer/pedagogical-agent-plan.md`
-was preserved. Review used current source and the December 4 corrective-release
-and December 5 export records in the
-[sole execution ledger](security-audit-durable-redesign-status.md#december-4-corrective-release).
+was preserved. Review used then-current source and the December 4 corrective-release
+and December 5 export records in the dated
+[security ledger](security-audit-durable-redesign-status.md#december-4-corrective-release).
+Current accepted production status now belongs to the
+[automation completion report](release-automation-status.md).
 Those records distinguish the unchanged app, service replacements, 70-control
 staging2 report, all-severity service scans, production host checks and final
 learner/export acceptance. Historical failed attempts remain evidence.

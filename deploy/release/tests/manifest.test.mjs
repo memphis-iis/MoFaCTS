@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { parseManifest, appendStep, readSteps } from '../manifest.mjs';
+import { prepareOperationValue } from '../prepare-operation.mjs';
 
 const fixture = () => ({ schema: 'MoFaCTSReleaseOperationV1', runId: 'synthetic', target: 'production', operation: 'application',
   baseRevision: 'a'.repeat(40), deploymentRevision: 'b'.repeat(40), scannerRevision: 'b'.repeat(40),
@@ -24,6 +25,19 @@ test('operation selection rejects substituted targets, mutable images and incomp
     x => { x.updates = [{ source: path.resolve('settings'), destination: '/etc/mofacts/../shadow', mode: '0600', sha256: 'a'.repeat(64) }]; }]) {
     const value = fixture(); mutate(value); assert.throws(() => parseManifest(value));
   }
+});
+
+test('operation generator owns frozen revisions and hashes selected runtime bytes', async () => {
+  const draft = fixture();
+  delete draft.schema; delete draft.deploymentRevision; delete draft.scannerRevision;
+  draft.updates = [{ source: path.resolve('settings'), destination: '/etc/mofacts/settings.json', mode: '0600' }];
+  const value = await prepareOperationValue(draft, 'b'.repeat(40), async () => Buffer.from('selected settings'));
+  assert.equal(value.deploymentRevision, 'b'.repeat(40));
+  assert.equal(value.scannerRevision, value.deploymentRevision);
+  assert.equal(value.updates[0].sha256, 'ebff6035696ef967c1c9769bf4ed86cd3593b53a22eb9e69ccc4cd722ca58778');
+  assert.equal(Object.hasOwn(value, 'remote'), false);
+  await assert.rejects(prepareOperationValue({ ...draft, application: { ...draft.application, revision: 'c'.repeat(40) } },
+    'b'.repeat(40), async () => Buffer.from('selected settings')));
 });
 
 test('retained steps bind one operation and reject substitution, gaps and altered evidence', async t => {

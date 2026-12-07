@@ -8,22 +8,24 @@ export const PRODUCTION_ORIGIN = 'https://mofacts.optimallearning.org';
 const hash = value => createHash('sha256').update(value).digest('hex');
 const now = () => new Date().toISOString();
 
-export function validateStudentBinding(binding, fixtures, input) {
+export function validateStudentBinding(binding, fixtures, input, requiredChecks = ['saved-math', 'media']) {
   assert.equal(binding.origin, PRODUCTION_ORIGIN);
   assert.equal(input.username, binding.username);
   assert.equal(binding.syntheticOnly, true);
   assert.equal(binding.historyDownloadAuthorized, true);
   assert.equal(typeof input.password, 'string');
   assert.ok(input.password.length >= 8);
-  for (const key of ['baseline', 'math', 'video']) assert.match(fixtures[key]?.tdfId || '', /^tdf_[a-f0-9]{24}$/);
-  assert.equal(new Set(['baseline', 'math', 'video'].map(key => fixtures[key].tdfId)).size, 3);
-  assert.equal(fixtures.math.mathElements, 10);
+  const requiredFixtures = ['baseline', ...(requiredChecks.includes('saved-math') ? ['math'] : []),
+    ...(requiredChecks.includes('media') ? ['video'] : [])];
+  for (const key of requiredFixtures) assert.match(fixtures[key]?.tdfId || '', /^tdf_[a-f0-9]{24}$/);
+  assert.equal(new Set(requiredFixtures.map(key => fixtures[key].tdfId)).size, requiredFixtures.length);
+  if (requiredChecks.includes('saved-math')) assert.equal(fixtures.math.mathElements, 10);
 }
 
 /** Real UI actions only. Fixture provisioning is a separate, explicit setup. */
 export async function checkProductionStudent({ browser, binding, fixtures, input, directory, revision, repository, requiredChecks,
   preflight = false, progress = console.log }) {
-  validateStudentBinding(binding, fixtures, input);
+  validateStudentBinding(binding, fixtures, input, requiredChecks);
   assert.match(revision, /^[a-f0-9]{40}$/);
   assert.ok(Array.isArray(requiredChecks), 'Release policy must supply required checks');
   const startedAt = now(), checks = [];
@@ -65,7 +67,9 @@ export async function checkProductionStudent({ browser, binding, fixtures, input
     await pass('learner-login');
     phase = 'lesson-discovery';
     await page.goto(PRODUCTION_ORIGIN + '/home', { waitUntil: 'domcontentloaded' });
-    for (const key of ['baseline', 'math', 'video']) {
+    const requiredFixtures = ['baseline', ...(requiredChecks.includes('saved-math') ? ['math'] : []),
+      ...(requiredChecks.includes('media') ? ['video'] : [])];
+    for (const key of requiredFixtures) {
       const button = page.locator(`.learning-dashboard-row button[data-tdfid="${fixtures[key].tdfId}"]`).filter({ hasText: /^Start$|^Continue$/ });
       await button.waitFor(); assert.equal(await button.getAttribute('data-lessonname'), fixtures[key].name);
     }

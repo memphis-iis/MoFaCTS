@@ -20,3 +20,9 @@ test('rejects ambiguous or injectable fixture identities before browser startup'
   assert.throws(()=>validateStudentBinding(binding,{...fixtures,baseline:{tdfId:'"] button'}},input));
   assert.throws(()=>validateStudentBinding(binding,{...fixtures,math:{...fixtures.math,mathElements:0}},input));
 });
+test('requires only fixtures selected by the frozen release policy',()=>{
+  const {binding,fixtures,input}=valid();
+  assert.doesNotThrow(()=>validateStudentBinding(binding,{baseline:fixtures.baseline},input,[]));
+  assert.throws(()=>validateStudentBinding(binding,{baseline:fixtures.baseline},input,['media']));
+  assert.doesNotThrow(()=>validateStudentBinding(binding,{baseline:fixtures.baseline,video:fixtures.video},input,['media']));
+});

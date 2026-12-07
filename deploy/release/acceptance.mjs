@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
+import { isDeepStrictEqual } from 'node:util';
 import { sha256 } from './manifest.mjs';
 import { CORE_ACCEPTANCE_CHECKS, FEATURE_ACCEPTANCE_CHECKS } from './policy.mjs';
 const require = createRequire(new URL('../../mofacts/package.json', import.meta.url));
@@ -47,7 +48,8 @@ export function verifyPersonalExport(bytes, headers, expected) {
     records: rows.length, observedTrialsMatched: expected.requiredEvents.length };
 }
 
-export function verifyAcceptance(value, { target, revision, deployedAt, fingerprint, exportResult, requiredChecks = ACCEPTANCE_CHECKS }) {
+export function verifyAcceptance(value, { target, revision, deployedAt, fingerprint, exportResult, requiredChecks = ACCEPTANCE_CHECKS,
+  expectedEvidence }) {
   if (!Array.isArray(requiredChecks) || new Set(requiredChecks).size !== requiredChecks.length
     || CORE_ACCEPTANCE_CHECKS.some(id => !requiredChecks.includes(id))
     || requiredChecks.some(id => !ACCEPTANCE_CHECKS.includes(id))) throw Error('Invalid required acceptance coverage');
@@ -63,6 +65,8 @@ export function verifyAcceptance(value, { target, revision, deployedAt, fingerpr
       || Date.parse(row.observedAt) < Date.parse(deployedAt) || Date.parse(row.observedAt) > Date.now()) throw Error('Acceptance check is missing, failed or stale');
   }
   if (exportResult?.state !== 'personal-export-verified' || value.exportSha256 !== exportResult.sha256) throw Error('Verified private export required');
+  if (expectedEvidence && !isDeepStrictEqual(value.evidence, expectedEvidence)) throw Error('Acceptance evidence identity differs');
   return { state: 'operator-acceptance-verified', target, applicationRevision: revision, technicalFingerprint: fingerprint,
-    checks: value.checks.map(({ id, status, observedAt }) => ({ id, status, observedAt })), export: exportResult };
+    checks: value.checks.map(({ id, status, observedAt }) => ({ id, status, observedAt })), export: exportResult,
+    ...(expectedEvidence ? { evidence: expectedEvidence } : {}) };
 }

@@ -23,9 +23,10 @@ test('export verification checks the downloaded records and account without emit
 
 test('health alone, stale browser checks and unverified exports cannot close acceptance', () => {
   const context = { target: 'production', revision: 'a'.repeat(40), deployedAt: '2026-01-01T00:00:00Z',
-    fingerprint: 'b'.repeat(64), exportResult: { state: 'personal-export-verified', sha256: 'c'.repeat(64) } };
+    fingerprint: 'b'.repeat(64), exportResult: { state: 'personal-export-verified', sha256: 'c'.repeat(64) },
+    expectedEvidence: { readinessSha256: 'd'.repeat(64), hostSha256: 'e'.repeat(64), policySha256: 'f'.repeat(64) } };
   const value = { kind: 'operator-observed-release-acceptance', target: 'production', applicationRevision: context.revision,
-    technicalFingerprint: context.fingerprint, exportSha256: context.exportResult.sha256,
+    technicalFingerprint: context.fingerprint, exportSha256: context.exportResult.sha256, evidence: context.expectedEvidence,
     checks: ACCEPTANCE_CHECKS.map(id => ({ id, status: 'PASS', observedAt: '2026-01-01T01:00:00Z' })) };
   assert.equal(verifyAcceptance(value, context).state, 'operator-acceptance-verified');
   const core = { ...value, checks: value.checks.filter(row => CORE_ACCEPTANCE_CHECKS.includes(row.id)) };
@@ -34,6 +35,7 @@ test('health alone, stale browser checks and unverified exports cannot close acc
   assert.throws(() => verifyAcceptance(core, { ...context, requiredChecks: CORE_ACCEPTANCE_CHECKS.filter(id => id !== 'response-save') }), /coverage/);
   assert.throws(() => verifyAcceptance({ ...value, checks: value.checks.slice(0, 1) }, context));
   assert.throws(() => verifyAcceptance(value, { ...context, exportResult: null }));
+  assert.throws(() => verifyAcceptance({ ...value, evidence: { ...value.evidence, hostSha256: '0'.repeat(64) } }, context), /identity/);
   assert.throws(() => verifyAcceptance({ ...value, checks: value.checks.map(row => ({ ...row, observedAt: '2025-01-01T00:00:00Z' })) }, context));
   assert.throws(() => verifyAcceptance({ ...value, checks: value.checks.map(row => ({ ...row, status: 'FAIL' })) }, context));
 });

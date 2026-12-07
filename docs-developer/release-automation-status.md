@@ -19,6 +19,54 @@ it is not a clean benchmark of an already-prepared release. The successful
 production learner browser suite took **31.311 seconds**. The chronology below
 retains earlier failures without presenting them as current blockers.
 
+## Procedure-hardening follow-up (December 6)
+
+The seven audit findings have source-level corrections. This follow-up changes
+the maintained procedure and future evidence; it does not claim another
+production deployment or alter the accepted `5a21a50b` runtime.
+
+1. **Authority:** the root guide no longer treats the closed November mandate,
+   its invocation allowance or then-pending phases as current authority. A new
+   release is governed by one explicit end-to-end authorization; dated ledgers
+   are evidence only.
+2. **Current status:** this report is the current acceptance owner. The durable
+   redesign ledger is labeled historical, and active deployment/security guides
+   link here rather than calling the December 4 application current.
+3. **Maintained producers:** `prepare-operation.mjs` creates and validates exact
+   operation manifests and update hashes; `production-readiness.ps1` produces
+   administrator UI evidence; `bind-production-host-evidence.mjs` validates and
+   binds the canonical host artifacts. `run.mjs` now owns the technical
+   `deployment-result.json` instead of relying on a hand-assembled file.
+4. **Evidence binding:** administrator and host artifacts carry the target run,
+   operation-manifest hash, application revision, technical fingerprint,
+   deployment/observation times
+   and source hashes. The host acquisition's protected receipt must match the
+   operation's previous workstation authority. Acceptance embeds hashes of those
+   artifacts and the frozen policy, then rechecks the raw host inputs before
+   protected recording.
+5. **Gate selection:** Markdown anywhere in the maintained tree is
+   documentation-only; audit/controller/test paths no longer trigger Meteor as
+   application inputs. Core acceptance remains mandatory. Saved math follows
+   runtime changes, while media is limited to media/player, CSP/proxy,
+   dependency/build, settings and unknown changes.
+6. **Frozen policy:** operation generation writes manifest-bound
+   `release-policy.json`. Preflight, browser checks, acceptance preparation and
+   final acceptance consume and revalidate those exact bytes; they cannot derive
+   a smaller checklist from a later checkout.
+7. **Deterministic media:** the canonical config fixture and generated upload ZIP
+   now contain the existing project-owned synthetic MP4 with its verified source
+   hash. YouTube remains a separate targeted integration concern. The uploaded
+   production test lesson is unchanged; replace that private copy through normal
+   setup before using it for a future media-required release.
+
+Focused pinned-Node release/browser tests, full TypeScript checking, full lint
+(zero errors and the same 19 vendored-email warnings), JavaScript syntax checks,
+PowerShell parsing, cross-repository diff hygiene and deterministic fixture build
+all pass. No Meteor integration, image build, staging2 operation or production
+operation is required solely for these controller, documentation and fixture-
+source changes. A later real release remains the end-to-end runtime proof of the
+revised controller.
+
 The operator subsequently clarified and confirmed the standing procedure:
 **one authorization at the beginning of an end-to-end release**, covering its
 required checks and routine candidate corrections/retries through production

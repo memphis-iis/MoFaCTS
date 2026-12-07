@@ -51,14 +51,43 @@ The math fixture contains ten authored equations in a saved SPARC tutor message,
 including the reported elementwise-product expression. It exercises the same
 Markdown/KaTeX renderer as saved AI instructional output and checks restoration
 after reload. This is deterministic rendering coverage, not a live-generation
-test. It needs no API key or model call. The video fixture is the existing
-embedded YouTube acceptance example; actual decoded frames and playback time
-are observed inside the real player. Historical lesson names containing
-"Staging2" do not select a server: the production origin is enforced separately.
+test. It needs no API key or model call. The canonical video fixture packages
+the project-owned synthetic `acceptance-video.mp4`; actual decoded frames and
+playback time are observed inside the real player without an external provider.
+YouTube is tested separately only when that provider integration changes. A
+previously uploaded YouTube fixture must be replaced through the normal separate-
+copy setup before it can qualify a media-required release. Use the dedicated
+provisioner for that one-time replacement:
+
+```powershell
+./deploy/functional-tests/provision-production-video-fixture.ps1 -Mode separate-copy
+```
+
+It builds a video-only package from the canonical config sources, verifies that
+the source references the packaged local MP4, uploads it through the normal
+Content UI with **Import as a separate copy**, and proves native decoded-frame
+playback on production. Only then does it atomically replace the private `video`
+fixture binding. It retains the prior binding and a private update receipt for
+rollback; it neither deletes the old lesson nor changes the application image.
+If the account's enforced daily package quota prevents that operation and the
+existing synthetic video lesson is owned by the account, use the normal editor
+repair path explicitly:
+
+```powershell
+./deploy/functional-tests/provision-production-video-fixture.ps1 -Mode repair-existing
+```
+
+This downloads a private rollback package, uploads the local MP4 through the
+lesson's Media manager, updates `videosource` through the schema-driven TDF
+editor, and restores the prior source automatically if playback verification
+fails. It does not bypass or alter the package quota.
+Historical lesson names containing "Staging2" do not select a server: the
+production origin is enforced separately.
 
 ## Release commands
 
-Before starting a new timed release, run the access preflight. It verifies the
+After the controller `preflight` has frozen `release-policy.json`, and before
+starting a new timed release, run the access preflight. It verifies the
 browser, ordinary account and fixture bindings without creating a practice
 response or qualifying acceptance:
 
@@ -95,12 +124,40 @@ remain private. A successful download without parsed verification is not a pass.
 
 ## Final receipt and timer
 
-Reuse valid administrator readiness and host evidence in the operation's private
-directory: `readiness-ui-observation.json`, `host-controls.json`, and
-`host-acquisition-before-receipt.json`. Their identities, deployment window and
-invalidation conditions remain owned by the release procedure. The browser
-runner neither creates administrator evidence nor grants itself administrator
-access. Assemble the inputs using the successful run directory:
+After technical deployment, create fresh bound administrator and host evidence.
+The administrator credential is established once as `admin-account.json` and a
+DPAPI-encrypted `admin.credential.xml` beside the existing private browser lock.
+Neither credential file belongs in the checkout or evidence report.
+
+One-time setup requires the human to enter the existing production administrator
+credential into the local DPAPI prompt; it is not part of a timed release. The
+private directory must already exist with its restricted ownership:
+
+```powershell
+./deploy/functional-tests/setup-production-readiness.ps1
+```
+
+The helper refuses to overwrite either file. Credential rotation is an explicit
+setup action. After setup, the agent can run every readiness check without an
+interactive sign-in or desktop browser.
+
+```powershell
+./deploy/functional-tests/production-readiness.ps1 -OperationPath $productionOperation
+node deploy/functional-tests/bind-production-host-evidence.mjs $productionOperation
+```
+
+The readiness collector uses normal production login and `/admin/tests`; it
+requires all eleven exact rows to pass. The host binder consumes the canonical
+`host-controls.json` and `host-acquisition-before-receipt.json` produced by the
+full-audit owner. It creates `host-acceptance-observation.json` with the run,
+revision, technical fingerprint, deployment window and hashes of both raw files.
+It also requires the protected receipt carried by the acquisition to match the
+operation's exact previous workstation authority, preventing another host's
+observations from being relabeled as production. Copied, stale, wrong-target or
+hand-assembled evidence fails before acceptance.
+The learner runner grants itself neither administrator nor host access.
+
+Assemble the inputs using the successful learner run directory:
 
 ```powershell
 node deploy/functional-tests/prepare-production-acceptance.mjs $productionOperation $browserRunDirectory

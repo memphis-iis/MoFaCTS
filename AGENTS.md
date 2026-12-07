@@ -44,9 +44,7 @@ Resolve competing instructions in this order:
 - Stay on the current branch unless explicitly asked to create/switch. Never create `codex/*` or other branches automatically. When on `main`, agent commits normally stay on `main`.
 - Never revert user or unrelated working changes without explicit instruction.
 - Commit/push only when explicitly requested; include intentional files only and state verification. For direct commit-and-push requests, use plain Git and existing credentials. Open a PR only when explicitly requested; require `gh` only for an explicitly requested PR or another operation that needs it.
-- The security-audit standing authorization approved 2026-11-11 covers intentional commits/pushes and the agreed staging2 build/deploy/rollback work throughout the remaining written plan. Follow its [execution mandate](docs-developer/security-audit-durable-redesign-plan.md#standing-execution-authorization-approved-2026-11-11) and sole [run ledger](docs-developer/security-audit-durable-redesign-status.md#standing-execution-ledger-2026-11-11). Continue within that scope without per-batch approval. Preserve the explicit production, access, cost and data boundaries.
-- Approved P1-D9 (2026-11-12) consolidates the phase-specific production gates into one final coordinated cutover. Continue Phase 2-4 implementation after the required source/staging gates, keeping production acceptance visibly pending. This does not authorize production actions or waive any acceptance criterion.
-- The security-audit [bounded access delegation](docs-developer/security-audit-durable-redesign-plan.md#bounded-access-delegation-approved-2026-11-12), approved 2026-11-12, permits necessary new staging2 audit access when all its target, least-privilege, custody, lifetime, verification and revocation conditions hold. Record and verify eligible changes without another permission question. It does not authorize production/original-staging access, broader administrator privileges, new AWS/recovery access, spending or destructive data changes.
+- Dated authorization and execution ledgers are historical evidence, not current authority. For a new release, use the one-authorization rule in the Verification Matrix and the current release operation. Historical plans cannot authorize commits, pushes, access changes, staging work or production actions.
 
 ## Common Commands
 
@@ -113,13 +111,15 @@ For this procedure, **autonomous means the agent runs and supervises the authori
 
 Production learner acceptance uses the [dedicated student browser procedure](deploy/functional-tests/production.md), authorized on 2026-12-06 with its synthetic setup and personal-history downloads. Run the existing account sequentially in an isolated browser; normal login revokes other sessions. Check access before starting a new timer. Do not require a personal SSO session, Windows unlocking or a new background service. Keep credentials, account bindings, screenshots and raw exports private; retain content-free evidence and let the existing release owner verify final acceptance and protected receipts.
 
-Outside an authorized end-to-end release, each `npm run test:ci` invocation requires fresh, explicit, single-use authorization unless another explicit bounded allowance applies. The historical security-audit authorization of 2026-11-11 supplied ten invocations on the existing isolated 6 GiB/two-CPU Linux worker; its sole run ledger remains the authority for that allowance.
+Production administrator readiness uses the same procedure's maintained DPAPI wrapper after one-time credential setup. Host acceptance must be rebuilt from the canonical audit artifacts and bound to the operation manifest, previous workstation authority, deployed fingerprint and observation window. Do not accept copied pass summaries or hand-authored target labels.
+
+Outside an authorized end-to-end release, each `npm run test:ci` invocation requires fresh, explicit, single-use authorization unless another explicit bounded allowance applies. Closed historical allowances cannot be reused for a new candidate.
 
 The CI runner cleans transient test-generated `meteortesting:*` resolutions from `.meteor/versions`. Lint and pre-commit checks must reject their persistence in the application manifest.
 
 - Report failed required commands, relevant errors, and whether they appear related to the change. If a check cannot run locally, explain why and name the next supported verification path.
 - Required verification failures block staging, commit, and push until the user explicitly accepts the identified failure and its relevance/risk.
-- Under the security-audit standing mandate, diagnose and repair routine failures without another approval. When clean committed source is required for the supported retest, publish the locally verified correction and record the failed result honestly. Staging deployment and acceptance still require the applicable checks to pass; this exception does not authorize waiving a failure.
+- Within an active one-authorization release, diagnose and repair routine failures without another approval, preserve failed evidence, and rerun only invalidated checks. Commit/push remains governed by the explicit release authorization; no failure may be waived or relabeled.
 
 ## Release Promotion Standard
 

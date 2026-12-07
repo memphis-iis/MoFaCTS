@@ -4,12 +4,15 @@ import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { readOperation, readSteps, appendStep, json, sha256 } from './manifest.mjs';
-import { classifyChanges, changesBetween, assertPreflight } from './policy.mjs';
+import { assertPreflight } from './policy.mjs';
+import { policySnapshotFor, readPolicySnapshot, retainPolicySnapshot } from './policy-store.mjs';
 import { verifySourceEvidence, verifyStagingQualification, verifyRegistry, assertLive } from './evidence.mjs';
 import { exportHeaders, verifyPersonalExport, verifyAcceptance } from './acceptance.mjs';
 import { readCiFile } from '../../mofacts/scripts/security-audit/qualification/collectCiEvidence.mjs';
 import { recordDeploymentRelease } from '../../mofacts/scripts/security-audit/qualification/recordDeploymentRelease.mjs';
 import { parseReleaseBytes, readReleaseBytes, writeReleaseRecord } from '../../mofacts/scripts/security-audit/qualification/releaseRecordStore.mjs';
+import { acceptanceEvidenceIdentity, createHostAcceptanceEvidence, deploymentContext, parseHostAcceptanceEvidence,
+  parseReadinessEvidence } from '../functional-tests/acceptance-evidence.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const git = args => execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8', maxBuffer: 8 * 1024 ** 2, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -17,6 +20,13 @@ const git = args => execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8
 async function retainExact(file, bytes) {
   try { await fs.writeFile(file, bytes, { flag: 'wx', mode: 0o600 }); }
   catch (error) { if (error.code !== 'EEXIST' || !(await readCiFile(file, 16 * 1024 ** 2)).equals(Buffer.from(bytes))) throw error; }
+}
+
+async function retainDeploymentResult(manifest, manifestSha256, fingerprint, deployedAt) {
+  const value = { schema: 'MoFaCTSDeploymentResultV1', target: manifest.target, runId: manifest.runId,
+    manifestSha256, applicationRevision: manifest.application.revision, technicalFingerprint: fingerprint, deployedAt };
+  await retainExact(path.join(manifest.evidenceDirectory, 'deployment-result.json'), JSON.stringify(value, null, 2) + '\n');
+  return value;
 }
 
 export async function host(ssh, request) {
@@ -52,8 +62,7 @@ export async function host(ssh, request) {
 export async function preflight(operation, remote = host) {
   const { manifest } = operation;
   const pins = (await json(path.join(ROOT, 'mofacts/package.json'))).engines;
-  const policy = classifyChanges(changesBetween(ROOT, manifest.baseRevision, manifest.deploymentRevision),
-    { runtimeSettingsChanged: manifest.updates.length > 0 });
+  const policy = policySnapshotFor(operation, ROOT).policy;
   const evidence = await verifySourceEvidence(operation, pins);
   await verifyRegistry(operation);
   const observed = await remote(manifest.ssh, { action: 'observe', target: manifest.target, updates: manifest.updates,
@@ -80,7 +89,11 @@ export async function run(action, manifestFile, extra = []) {
   const last = name => steps.findLast(row => row.step === name);
   if (last('preflight') && last('preflight').evidenceSha256 !== operation.evidenceSha256) throw Error('Retained evidence changed; select a new release run');
   const record = (step, outcome) => appendStep(manifest.evidenceDirectory, manifestSha256, step, outcome);
-  if (action === 'preflight') return preflight(operation);
+  if (action === 'preflight') {
+    const result = await preflight(operation);
+    const frozen = await retainPolicySnapshot(operation, ROOT);
+    return { ...result, policySha256: frozen.sha256 };
+  }
   if (action === 'status') return host(manifest.ssh, { ...request, action: 'status' });
   if (action === 'rollback') {
     if (!last('recovery')) throw Error('Verified recovery record required');
@@ -108,6 +121,7 @@ export async function run(action, manifestFile, extra = []) {
       const live = await host(manifest.ssh, { ...request, action: 'observe' });
       assertLive(live, operation);
       if (live.fingerprint !== last('technical').fingerprint) throw Error('Completed stage no longer matches the host');
+      await retainDeploymentResult(manifest, manifestSha256, live.fingerprint, last('technical').deployedAt);
       return { state: 'technical-complete-acceptance-pending', fingerprint: live.fingerprint };
     }
     if (last('mutation-requested')) {
@@ -119,13 +133,15 @@ export async function run(action, manifestFile, extra = []) {
       if (status.technicalFingerprint && status.technicalFingerprint === status.observation.fingerprint) {
         assertLive(status.observation, operation);
         await record('technical', { fingerprint: status.observation.fingerprint, deployedAt: status.observation.capturedAt });
+        await retainDeploymentResult(manifest, manifestSha256, status.observation.fingerprint, status.observation.capturedAt);
         return { state: 'technical-complete-acceptance-pending', fingerprint: status.observation.fingerprint };
       }
       if (status.mutationStarted) throw Error('Interrupted mutation: recover the captured unit; do not replay blindly');
     }
     const ready = await preflight(operation);
+    const frozen = await retainPolicySnapshot(operation, ROOT);
     await record('preflight', { fingerprint: ready.observed.fingerprint, evidenceSha256: operation.evidenceSha256,
-      policy: ready.gates, sourceEvidence: ready.evidence });
+      policySha256: frozen.sha256, sourceEvidence: ready.evidence });
     if (!last('workstation-recovery')) {
       const previous = await readReleaseBytes(manifest.recordPath);
       const selected = path.join(manifest.evidenceDirectory, 'previous-release-record.json');
@@ -147,6 +163,7 @@ export async function run(action, manifestFile, extra = []) {
       changedServices: manifest.changedServices, recoverySha256: capture.manifestSha256Recovery });
     assertLive(result, operation);
     await record('technical', { fingerprint: result.fingerprint, deployedAt: result.capturedAt, durationMs: result.durationMs });
+    await retainDeploymentResult(manifest, manifestSha256, result.fingerprint, result.capturedAt);
     return { state: 'technical-complete-acceptance-pending', fingerprint: result.fingerprint, deployedAt: result.capturedAt };
   }
   if (action === 'accept') {
@@ -155,15 +172,38 @@ export async function run(action, manifestFile, extra = []) {
     assertLive(live, operation);
     const verified = last('acceptance-verified');
     if (verified ? live.runtimeFingerprint !== verified.runtimeFingerprint : live.fingerprint !== last('technical').fingerprint) throw Error('Runtime changed after technical verification');
-    const inputSha256 = sha256(Buffer.concat(await Promise.all(extra.map(file => readCiFile(path.resolve(file), 16 * 1024 ** 2)))));
+    const frozen = await readPolicySnapshot(operation);
+    if (!isDeepStrictEqual(frozen.snapshot, policySnapshotFor(operation, ROOT))) throw Error('Frozen release policy differs from the candidate source');
+    const policy = frozen.snapshot.policy;
+    let expectedEvidence; const boundInputs = [];
+    if (manifest.target === 'production') {
+      const deployment = deploymentContext(operation, await json(path.join(manifest.evidenceDirectory, 'deployment-result.json')));
+      if (deployment.technicalFingerprint !== last('technical').fingerprint || deployment.deployedAt !== last('technical').deployedAt) throw Error('Deployment result differs from the release journal');
+      const readinessBytes = await readCiFile(path.join(manifest.evidenceDirectory, 'readiness-ui-observation.json'), 1024 * 1024);
+      const hostBytes = await readCiFile(path.join(manifest.evidenceDirectory, 'host-acceptance-observation.json'), 1024 * 1024);
+      parseReadinessEvidence(JSON.parse(readinessBytes.toString('utf8')), deployment);
+      const hostEvidence = parseHostAcceptanceEvidence(JSON.parse(hostBytes.toString('utf8')), deployment);
+      const controlsBytes = await readCiFile(path.join(manifest.evidenceDirectory, 'host-controls.json'), 8 * 1024 ** 2);
+      const acquisitionBytes = await readCiFile(path.join(manifest.evidenceDirectory, 'host-acquisition-before-receipt.json'), 1024 * 1024);
+      const previousRecordBytes = await readCiFile(path.join(manifest.evidenceDirectory, 'previous-release-record.json'), 1024 * 1024);
+      if (hostEvidence.rawEvidence.controlsSha256 !== sha256(controlsBytes)
+        || hostEvidence.rawEvidence.acquisitionSha256 !== sha256(acquisitionBytes)
+        || hostEvidence.rawEvidence.previousRecordSha256 !== sha256(previousRecordBytes)) throw Error('Bound host evidence differs from its audited source');
+      if (!isDeepStrictEqual(hostEvidence, await createHostAcceptanceEvidence({ controlsBytes, acquisitionBytes,
+        previousRecordBytes }, deployment))) {
+        throw Error('Bound host evidence does not reproduce from its audited source');
+      }
+      expectedEvidence = acceptanceEvidenceIdentity({ readinessBytes, hostBytes, policySha256: frozen.sha256 });
+      boundInputs.push(readinessBytes, hostBytes, controlsBytes, acquisitionBytes, previousRecordBytes);
+    }
+    const acceptanceInputs = await Promise.all(extra.map(file => readCiFile(path.resolve(file), 16 * 1024 ** 2)));
+    const inputSha256 = sha256(Buffer.concat([...acceptanceInputs, ...boundInputs]));
     if (verified && verified.inputSha256 !== inputSha256) throw Error('Interrupted acceptance inputs changed');
     const exportResult = verifyPersonalExport(await readCiFile(path.resolve(extra[1]), 16 * 1024 ** 2),
       exportHeaders(ROOT, manifest.application.revision), await json(path.resolve(extra[2])));
-    const policy = classifyChanges(changesBetween(ROOT, manifest.baseRevision, manifest.deploymentRevision),
-      { runtimeSettingsChanged: manifest.updates.length > 0 });
     const acceptance = verifyAcceptance(await json(path.resolve(extra[0])), { target: manifest.target,
       revision: manifest.application.revision, deployedAt: last('technical').deployedAt, fingerprint: last('technical').fingerprint,
-      exportResult, requiredChecks: policy.acceptanceChecks });
+      exportResult, requiredChecks: policy.acceptanceChecks, expectedEvidence });
     if (!verified) await record('acceptance-verified', { runtimeFingerprint: live.runtimeFingerprint, inputSha256 });
     if (manifest.operation !== 'services' && !last('release-recorded')) {
       const directory = path.join(manifest.evidenceDirectory, 'release-record');

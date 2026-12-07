@@ -1,5 +1,11 @@
 # Security Audit Phase 0 Contracts and Characterization
 
+> **Historical contract/characterization record.** It is not a current
+> execution queue, authorization source or production-status owner. Use the root
+> guide, [complete-system procedure](../docs/deployment/complete-system-release.md)
+> and [current release status](release-automation-status.md). Dated “current” and
+> “unqualified” statements below describe their recorded Phase 0 checkpoint.
+
 Status reconciled 2026-11-05: the contract/characterization foundation, protected
 source/Compose CI, staging2 source/image/evidence joining, protected receipt and
 metadata history, browser/restricted-host acceptance and two-version AWS storage
