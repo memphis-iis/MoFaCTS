@@ -58,7 +58,7 @@ it('keeps single choices, submits one combined move, and scales unwrapped column
     await page.addScriptTag({ content: fs.readFileSync(path.join(directory, 'bundle.js'), 'utf8') });
     await page.evaluate(node => window.mountMenu(node), node);
     await page.evaluate(node => window.mountMenu({ ...node, learningPreview: {
-      same: { baseline: 0.2, choices: { 'question.text': { before: 0.2, best: 0.8, worst: 0.5, success: 0.4 } } },
+      same: { choices: { 'question.text': { before: 0.4, best: 0.8, worst: 0.5, bestGain: 2.8, worstGain: 1.4 } } },
     } }), node);
     const confirm = page.getByRole('button', { name: 'Confirm' });
     assert.equal(await confirm.isDisabled(), true);
@@ -66,12 +66,33 @@ it('keeps single choices, submits one combined move, and scales unwrapped column
     await page.getByRole('button', { name: 'Text answer' }).click();
     const track = page.locator('.sparc-learning-preview-track');
     assert.equal(await track.count(), 1);
-    assert.match(await page.locator('.sparc-learning-preview').innerText(), /Best Case: 80%/);
+    await track.evaluate(element => { window.previewTrack = element; });
+    assert.match(await track.innerText(), /Mastery 40%/);
+    assert.match(await track.innerText(), /Gain 40%/);
+    assert.match(await page.locator('.sparc-learning-preview .sr-only').textContent(), /Best Case: 80%/);
     await page.getByRole('button', { name: 'Worst Case' }).click();
-    assert.match(await page.locator('.sparc-learning-preview').innerText(), /Worst Case: 50%/);
+    assert.match(await page.locator('.sparc-learning-preview .sr-only').textContent(), /Worst Case: 50%/);
+    assert.equal(await track.evaluate(element => element === window.previewTrack), true);
+    assert.match(await track.innerText(), /Gain 10%/);
+    assert.doesNotMatch(await track.innerText(), /logits/);
+    assert.equal(await track.locator('.sparc-learning-preview-goal').evaluate(el => el.style.insetInlineStart), '80%');
+    assert.equal(await track.locator('svg').count(), 1);
     assert.equal(await page.evaluate(() => window.choices.length), 0);
     await confirm.click();
     assert.deepEqual(await page.evaluate(() => window.choices.map(choice => choice.option.optionId)), ['question.text']);
+    // Negative projections overlay the baseline backward, without negative widths.
+    await page.evaluate(node => window.mountMenu({ ...node, learningPreview: {
+      same: { choices: { 'question.text': { before: .6, best: .8, worst: .403, bestGain: 1.4, worstGain: -.8 } } },
+    } }), node);
+    await page.locator('.sparc-student-menu-column').nth(1).getByRole('button').first().click();
+    await page.getByRole('button', { name: 'Text answer' }).click();
+    await page.getByRole('button', { name: 'Worst Case' }).click();
+    const loss = track.locator('.sparc-learning-preview-gain.is-loss');
+    assert.equal(await loss.count(), 1);
+    assert.match(await track.innerText(), /Loss 19.7%/);
+    assert.equal(await loss.evaluate(el => el.style.insetInlineStart), '40.3%');
+    assert.ok(await loss.evaluate(el => parseFloat(el.style.inlineSize) > 19));
+    await page.locator('.sparc-assisted-menu').screenshot({ path: path.join(directory, 'loss-preview.png') });
     await page.evaluate(node => window.mountMenu(node), node);
     const buttons = page.locator('.sparc-student-menu-column button');
     assert.equal(await buttons.count(), 10);
@@ -132,13 +153,26 @@ it('keeps single choices, submits one combined move, and scales unwrapped column
       await page.evaluate(properties => {
         for (const [name, value] of Object.entries(properties)) document.documentElement.style.setProperty(`--${name.replaceAll('_', '-')}`, String(value));
       }, theme.properties);
+      await page.evaluate(() => { window.menuLocale = 'en'; document.documentElement.dir = 'ltr'; });
       await page.evaluate(node => window.mountMenu({ ...node, learningPreview: {
-        same: { baseline: 0.2, choices: { 'question.text': { best: 0.8, worst: 0.5, success: 0.4 } } },
+        same: { choices: { 'question.text': { before: 0.405, best: 0.735, worst: 0.578, bestGain: 1.4, worstGain: 0.7 } } },
       } }), node);
       await page.evaluate(() => { window.menuLocale = 'en'; });
       await page.locator('.sparc-student-menu-column').nth(1).getByRole('button').first().click();
       await page.locator('.sparc-student-menu-column').nth(2).getByRole('button').first().click();
       const preview = page.locator('.sparc-learning-preview');
+      assert.equal(await page.locator('.sparc-student-menu-column').nth(1).getByRole('button').first().getAttribute('aria-pressed'), 'true');
+      await page.mouse.move(0, 0);
+      for (const width of [900, 360, 320]) {
+        await page.setViewportSize({ width, height: 650 });
+        await page.evaluate(width => { document.querySelector('#menu').style.width = width === 900 ? '800px' : '100%'; }, width);
+        await page.locator('.sparc-assisted-menu').screenshot({ path: path.join(directory, themeName + '-' + width + '-preview.png') });
+        assert.ok(await track.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'Preview labels stay inside the bar');
+        assert.doesNotMatch(await track.innerText(), /Criterion:|Best Case:|Current knowledge|Chance of/);
+        assert.equal(await preview.locator('.sr-only').evaluate(el => getComputedStyle(el).clip), 'rect(0px, 0px, 0px, 0px)');
+      }
+      await page.setViewportSize({ width: 800, height: 450 });
+      await page.evaluate(() => { document.querySelector('#menu').style.width = '420px'; });
       const controlColors = () => preview.evaluate(element => {
         const colorPair = button => {
           const style = getComputedStyle(button);

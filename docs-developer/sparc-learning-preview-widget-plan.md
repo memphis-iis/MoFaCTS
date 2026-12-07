@@ -10,7 +10,7 @@ Add a widget to SPARC that displays the learner's current expected knowledge and
 
 The user clarified that “current learning expectation” means current expected knowledge from the SPARC model. It does not mean the probability of answering the selected question correctly. The widget should respond to the student's choices of move and question; the existing Same/Next KC selection determines the target to which the display applies.
 
-The widget shows current knowledge and a selectable conditional preview: knowledge after a correct response (Best Case) or after an incorrect response (Worst Case). A prediction button pair sits immediately to the left of Confirm, as specified in the interaction section below. Current knowledge remains the baseline while the learner changes move or format. Changing the target changes the baseline to that target's estimate. The enabled alternative model uses the existing evaluation configuration and the independent correct/incorrect logit gains below.
+The compact widget labels the assisted probability of a correct answer as **Mastery**. Its solid bar starts at `logistic(evaluatedAbilityLogit + assistanceLogit)`; the selected Best Case or Worst Case adds the format's fixed gain to that same logit. Changing target, move, or format updates mastery. The baseline, probability gain/loss, and projected percentage appear on the bar, with a crown at the unchanged 0.8 criterion. No separate current-knowledge or success-chance text appears. Best Case / Worst Case sit immediately before Confirm.
 
 **Exactly one bar is displayed.** It corresponds to the currently selected instructional choices and the Best Case or Worst Case button. Switching cases updates that same bar; do not show a separate bar per case, question format, or KC. The multiple bars in the paper are reference context only.
 
@@ -33,21 +33,19 @@ The AI evaluates the response as **right or wrong**, using the existing evaluati
 
 The KC completion criterion remains **0.8**. For the enabled alternative model, compare accumulated modeled knowledge against that criterion. Wire the existing progress, candidate eligibility, and completion readers to that model result; do not introduce a second coverage criterion or require separate coverage approval. Student control over Same/Next KC is retained.
 
-For current knowledge logit `theta`, question format `f`, and independent gains `gCorrect[f]` and `gIncorrect[f]`:
+For accumulated knowledge logit `theta`, assisted mastery logit `m = evaluatedAbilityLogit + assistanceLogit`, question format `f`, and independent gains:
 
 ```text
-knowledgeBefore = logistic(theta)
-knowledgeIfCorrect = logistic(theta + gCorrect[f])
-knowledgeIfIncorrect = logistic(theta + gIncorrect[f])
-displayedGainIfCorrect = knowledgeIfCorrect - knowledgeBefore
-displayedGainIfIncorrect = knowledgeIfIncorrect - knowledgeBefore
+masteryBefore = logistic(m)
+masteryIfCorrect = logistic(m + gCorrect[f])
+masteryIfIncorrect = logistic(m + gIncorrect[f])
 
 thetaAfter = theta + (correct ? gCorrect[f] : gIncorrect[f])
 ```
 
-Both outcomes award a positive gain with the initial parameters. A fixed increment in logits produces a baseline-dependent increase on the probability scale. Preview and committed model update must use one shared calculation. Label the two cases explicitly as correct and incorrect responses. Do not replace them with a single probability-weighted average or add the paper's third usual-case control.
+Both outcomes award a positive gain with the initial parameters. A fixed increment in logits produces a baseline-dependent increase on the probability scale. Preview and committed model update use the same independent gain parameters, applied to their respective assisted mastery and accumulated knowledge logits. Label the two cases explicitly as correct and incorrect responses. Do not replace them with a single probability-weighted average or add the paper's third usual-case control.
 
-The user also specified the chance of success as `logistic(evaluatedAbilityLogit + assistanceLogit)`. Assistance comes from the selected move/question combination. Changing the move can change this chance even though the two conditional gain parameters remain unchanged. Keep the current evaluated-ability input and accumulated fixed-gain knowledge conceptually explicit; do not silently substitute one for the other. The success chance describes which outcome is likely; it does not scale the gain actually awarded after that outcome is observed.
+The user defines displayed mastery as `logistic(evaluatedAbilityLogit + assistanceLogit)`. Assistance comes from the canonical move/question combination. It changes the displayed baseline and projections but never scales the fixed award or changes stored model identity. Accumulated knowledge still owns completion and progress. Until a move and format are selected, the empty bar displays Mastery —; Confirm stays disabled.
 
 **Confirmed mapping:** The original 2.8, 2.1, 1.4, and 0.7 values are the correct-response gains. Cloze and fill in the blank are synonyms. These are the existing four formats, with no additional question type.
 
@@ -80,7 +78,7 @@ The transferable idea is showing the implications of a practice choice before ex
 
 Source: Conrad Borchers, Jeroen Ooge, Cindy Peng, and Vincent Aleven (2025), Figure 2, Design 6, printed page 812. [Original PDF](https://research-portal.uu.nl/ws/portalfiles/portal/261066169/3706468.3706484.pdf#page=4), DOI 10.1145/3706468.3706484. Copyright 2025 the authors, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). This reference is a cropped raster extraction of the original figure, not a redraw; no figure content was altered. The source shows the usual case selected, but SPARC will implement only the two approved cases.
 
-Use the bar's visual structure: a full probability-scale track, current knowledge as a solid segment, the selected case's projected increase as a distinct adjoining segment, and a visible criterion marker. Position SPARC's marker at 0.8. Apply central theme colors and accessible distinctions. Use the approved Prediction pair immediately before Confirm; do not copy the exercise list, mascot, or third prediction option as additional product requirements. This image is the design reference; the implementation must render live values.
+The December 7 approved mockup supersedes the paper's presentation: a compact card with three labeled choice columns, one mastery bar, and right-aligned case buttons immediately before Confirm. The solid themed primary fill ends at assisted mastery; a hatched extension shows positive gain. For negative gain, alert-colored hatching overlays the solid fill backward from baseline to the projected endpoint. A crown marks 0.8 without a visible numeric criterion caption. All prediction values sit on the bar; its accessible description also names the selected case and criterion. Use central theme properties, keyboard focus, logical RTL positioning, and localized text. The illustrative loss state is not a second runtime bar or a change to the eight positive parameters.
 
 Adapt only one of those bars: SPARC displays a single current-knowledge-plus-projection bar for the selected case and instructional choices, not the figure's multi-skill stack.
 
@@ -137,7 +135,7 @@ These are existing policy-specific representations, not confirmed unnecessary du
 
 Durable offered menu options contain action and target identities. Rendered buttons currently expose IDs, labels, selection, and read-only state, without a model preview. The widget should not traverse working-memory facts or duplicate target-selection logic inside Svelte.
 
-Project the exact offered target, selected canonical move, current estimate, both outcome projections, and success chance into a small typed result. Reuse existing identities and concepts before introducing fields. The precise TypeScript shape and internal names are implementation responsibilities, not unresolved product decisions.
+Project the exact offered target, selected canonical move, assisted mastery, both outcome projections, and their exact signed logit gains into a small typed result. Reuse existing identities and concepts before introducing fields. The precise TypeScript shape and internal names are implementation responsibilities, not unresolved product decisions.
 
 The projection must cover both expectation and misconception targets. Misconception support has the opposite direction from expectation coverage. The existing `expectationProbabilities` snapshot enumerates expectations only; it cannot simply be treated as a complete target preview API. Preserve the appropriate policy semantics and make the meaning of the displayed quantity explicit.
 
@@ -151,10 +149,10 @@ The user approved the confirmation button and the following prediction selector 
 
 #### Prediction selector and layout
 
-Use a mutually exclusive button pair labeled **Best Case** and **Worst Case**, grouped as **Prediction**, immediately to the left of **Confirm** in the standard left-to-right layout:
+Use a mutually exclusive button pair labeled **Best Case** and **Worst Case**, accessibly grouped as **Prediction** (no visible group heading), immediately to the left of **Confirm** in the standard left-to-right layout:
 
 ```text
-Prediction: [ Best Case ] [ Worst Case ]    [ Confirm ]
+[ Best Case ] [ Worst Case ]    [ Confirm ]
 ```
 
 - Best Case selects the correct-response projection for the current target and question format.
@@ -259,7 +257,7 @@ Canonical companion repositories were verified as `C:\dev\mofacts_config` and `C
 
 The user has now requested an optional TDF unit boolean. Existing packages that omit it retain current behavior. Implement it through `SPARC_SESSION_FIELD_REGISTRY` in `mofacts/common/tdfFieldRegistries.ts`, including the established schema, authoring, validation, normalization, and runtime-delivery consumers. Targeted searches of application, learning-component, and config sources found no matching existing preview/gain flag under the searched names; verify the final name before adding it. Check dependent-repository compatibility without running blanket content validators on passive config storage. Existing saved data are outside this feature scope; no migration or old-record compatibility work is planned.
 
-Update [`docs/sparc-instructional-cycle.md`](../docs/sparc-instructional-cycle.md) and the wiki's `SPARC-Instructional-Cycle-Specification.md` for the widget's meaning and any changed selection timing. Preserve the distinction between current knowledge, assisted expectation, and lasting gain. The wiki should describe current behavior rather than reproduce this development plan.
+Update [`docs/sparc-instructional-cycle.md`](../docs/sparc-instructional-cycle.md) and the wiki's `SPARC-Instructional-Cycle-Specification.md` for the widget's meaning and any changed selection timing. Describe displayed mastery as assisted probability, while accumulated knowledge continues to own progress/completion. The wiki should describe current behavior rather than reproduce this development plan.
 
 ## Implementation readiness
 
@@ -267,7 +265,7 @@ No further question about gain magnitude, binary outcome scoring, initialization
 
 Final reconciliation against the conversation: student-selected units opt in through one optional boolean; false/omitted retains existing behavior; eight parameters remain independent; incorrect gains initially equal half the correct gains; gain depends on format and outcome only; AI evaluation supplies right/wrong; initialization and criterion remain 0.2 and 0.8; success chance uses evaluated ability plus assistance in logits; exactly one bar follows the embedded paper reference; Best Case / Worst Case sit immediately to the left of Confirm; prediction changes are read-only; existing tracking is reused without migration work. No resolved issue remains listed as an open question.
 
-Engineering follow-through: resolve the existing offered target for an award, wire the existing evaluation result and numeric tracking, render only the baseline until a question format is selected, keep Confirm disabled until the required selections are complete, and implement the referenced bar using central theme conventions. Do not turn these implementation responsibilities into repeated requests to redefine the model. Raise only a concrete contradiction discovered in the affected runtime flow.
+Engineering follow-through: resolve the existing offered target for an award, wire the existing evaluation result and numeric tracking, render an empty Mastery — bar until move and question format are selected, keep Confirm disabled until the required selections are complete, and implement the referenced bar using central theme conventions. Do not turn these implementation responsibilities into repeated requests to redefine the model. Raise only a concrete contradiction discovered in the affected runtime flow.
 
 ## Review boundary and preserved work
 
@@ -282,3 +280,5 @@ At review completion, application, config, and wiki branches were even with thei
 - Untracked `docs-developer/pedagogical-agent-plan.md`.
 
 The planning-document request authorizes recording the agreed design and its review. It does not authorize application changes.
+
+The preview label displays **Gain** or **Loss** followed by the absolute probability difference as a percentage (projected probability minus baseline, i.e. percentage points, not relative percent change). The sign of that difference determines the word and hatching direction, independently of the selected case. Logit increments remain internal model parameters.

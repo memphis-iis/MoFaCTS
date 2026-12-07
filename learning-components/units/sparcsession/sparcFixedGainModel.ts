@@ -45,7 +45,6 @@ export function projectFixedGainChoice(
 ) {
   const move = SPARC_CATEGORIZED_MOVE_DEFINITIONS.find(definition => definition.moveId === action);
   if (!move?.responseFormat || move.assistance === undefined) throw new Error('SPARC preview requires a categorized move');
-  const theta = targetExpectancy(facts, `${target.targetKind}:${target.targetId}`);
   const gain = SPARC_FIXED_GAINS[move.responseFormat];
   const misconception = target.targetKind === 'misconception';
   const assessed = facts.find(fact => misconception
@@ -53,10 +52,12 @@ export function projectFixedGainChoice(
     : fact.factType === 'learningTarget.score' && fact.slots?.clusterKC === target.targetId);
   const score = assessed?.slots?.[misconception ? 'supportStrength' : 'coverage'];
   const ability = typeof score === 'number' ? (misconception ? 1 - score : score) : SPARC_COMPETITIVE_DEFAULTS.initialExpectation;
+  const masteryLogit = boundedLogit(Math.max(SPARC_COMPETITIVE_DEFAULTS.initialExpectation, ability)) + move.assistance;
   return {
-    before: logistic(theta),
-    best: logistic(theta + gain.correct),
-    worst: logistic(theta + gain.incorrect),
-    success: logistic(boundedLogit(Math.max(SPARC_COMPETITIVE_DEFAULTS.initialExpectation, ability)) + move.assistance),
+    before: logistic(masteryLogit),
+    best: logistic(masteryLogit + gain.correct),
+    worst: logistic(masteryLogit + gain.incorrect),
+    bestGain: gain.correct,
+    worstGain: gain.incorrect,
   };
 }

@@ -85,6 +85,7 @@
     {translatePlatformString(getActiveUiLocale(), 'common.tryAgain')}
   </button>
 {:else if options.length && (history || (!acceptedOption && !submitting && !node.readOnly))}
+  <div class:sparc-assisted-menu={!history && Boolean(node.learningPreview)}>
   <div class="sparc-student-move-menu" class:sparc-student-move-history={history} data-node-id={node.id} use:fitMenu>
     <div class="sparc-student-menu-size">
       <div class="sparc-student-menu-grid">
@@ -102,15 +103,18 @@
           {/if}
         {:else}
         <div class="sparc-student-menu-column" role="group" aria-label={text('kcGroup')} class:has-selection={true}>
+          {#if node.learningPreview}<strong class="sparc-student-menu-heading">{text('kcGroup')}</strong>{/if}
           <button type="button" aria-pressed={!nextKC} on:click={() => choose('kc', false)}>{text('sameKC')}</button>
           <button type="button" aria-pressed={nextKC} disabled={nextTarget?.readOnly || !nextTarget} on:click={() => choose('kc', true)}>{text('nextKC')}</button>
         </div>
         <div class="sparc-student-menu-column" role="group" aria-label={text('moveGroup')} class:has-selection={Boolean(move)}>
+          {#if node.learningPreview}<strong class="sparc-student-menu-heading">{text('moveGroup')}</strong>{/if}
           {#each moves as id, index}
             <button type="button" aria-pressed={move === id} disabled={!availableMove(options, id)} on:click={() => choose('move', id)}>{text(moveKeys[index])}</button>
           {/each}
         </div>
         <div class="sparc-student-menu-column" role="group" aria-label={text('formatGroup')} class:has-selection={Boolean(format)}>
+          {#if node.learningPreview}<strong class="sparc-student-menu-heading">{text('formatGroup')}</strong>{/if}
           {#each SPARC_QUESTION_RESPONSE_FORMATS as id, index}
             <button type="button" aria-pressed={format === id} disabled={!availableFormat(options, move, id)} on:click={() => choose('format', id)}>{text(formatKeys[index])}</button>
           {/each}
@@ -121,9 +125,10 @@
   </div>
   {#if !history && targetPreview}
     {#key activeMenuId}
-      <SparcLearningPrediction baseline={targetPreview.baseline}
+      <SparcLearningPrediction
         prediction={selectedOption ? targetPreview.choices[selectedOption.optionId] : undefined}
         onConfirm={selectedOption && !submitting ? () => submit(selectedOption, nextKC ? nextTarget : null) : undefined} />
     {/key}
   {/if}
+  </div>
 {/if}

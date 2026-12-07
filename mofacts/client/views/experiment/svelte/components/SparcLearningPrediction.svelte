@@ -1,8 +1,8 @@
 <script>
   import { getActiveUiLocale } from '../../../../lib/interfaceLocaleState';
   import { translatePlatformString } from '../../../../lib/interfaceI18n';
+  import { SPARC_FIXED_GAIN_CRITERION } from '../../../../../../learning-components/units/sparcsession/sparcFixedGainModel';
 
-  export let baseline;
   export let prediction;
   export let onConfirm = undefined;
 
@@ -11,23 +11,37 @@
   const percent = value => new Intl.NumberFormat(getActiveUiLocale(), {
     style: 'percent', maximumFractionDigits: 1,
   }).format(value);
-  $: projected = prediction ? (bestCase ? prediction.best : prediction.worst) : baseline;
+  $: baseline = prediction?.before ?? 0;
+  $: projected = prediction ? (bestCase ? prediction.best : prediction.worst) : 0;
+  $: gain = projected - baseline;
+  $: gainLabel = `${text(gain < 0 ? 'loss' : 'gain')} ${percent(Math.abs(gain))}`;
   $: description = prediction
-    ? `${text('currentKnowledge')}: ${percent(baseline)}. ${text(bestCase ? 'bestCase' : 'worstCase')}: ${percent(projected)}`
-    : `${text('currentKnowledge')}: ${percent(baseline)}`;
+    ? `${text('mastery')}: ${percent(baseline)}. ${text(bestCase ? 'bestCase' : 'worstCase')}: ${percent(projected)}. ${gainLabel}. ${text('criterion')}: ${percent(SPARC_FIXED_GAIN_CRITERION)}`
+    : `${text('mastery')}: —`;
 </script>
 
 <div class="sparc-learning-preview">
   <div aria-live="polite">
-    <div>{description}</div>
+    <span class="sr-only">{description}</span>
     <div class="sparc-learning-preview-track" aria-hidden="true">
       <span class="sparc-learning-preview-current" style:inline-size={`${100 * baseline}%`}></span>
-      <span class="sparc-learning-preview-gain" style:inline-size={`${100 * (projected - baseline)}%`}></span>
-      <span class="sparc-learning-preview-goal"></span>
+      <span class="sparc-learning-preview-gain" class:is-loss={gain < 0}
+        style:inset-inline-start={`${100 * Math.min(projected, baseline)}%`}
+        style:inline-size={`${100 * Math.abs(projected - baseline)}%`}></span>
+      {#if prediction}
+        <span class="sparc-learning-preview-endpoint" style:inset-inline-start={`${100 * projected}%`}></span>
+      {/if}
+      <div class="sparc-learning-preview-labels" class:is-loss={gain < 0} style:inline-size={`${100 * Math.max(projected, baseline, 0.7)}%`}>
+        <span>{text('mastery')} {prediction ? percent(baseline) : '—'}</span>
+        {#if prediction}
+          <span class="sparc-learning-preview-delta">{gain < 0 ? '← ' : ''}{gainLabel}</span>
+          <span>{percent(projected)}</span>
+        {/if}
+      </div>
+      <span class="sparc-learning-preview-goal" style:inset-inline-start={`${100 * SPARC_FIXED_GAIN_CRITERION}%`} title={`${text('criterion')}: ${percent(SPARC_FIXED_GAIN_CRITERION)}`}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7l5 4 4-7 4 7 5-4-3 12H6Z"/><path d="M6 16h12"/></svg>
+      </span>
     </div>
-    {#if prediction}
-      <div>{text('correctChance')}: {percent(prediction.success)}</div>
-    {/if}
   </div>
   <div class="sparc-learning-preview-actions">
     <div class="btn-group" role="group" aria-label={text('prediction')}>

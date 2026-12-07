@@ -5,7 +5,20 @@ import { createSparcDynamicInstructionRules } from './sparcDynamicInstructionRul
 import { fixedGainKnowledge, fixedGainObservations, projectFixedGainChoice } from './sparcFixedGainModel';
 
 describe('Fixed-gain student model', () => {
-  it('matches previews to either awarded outcome while assistance changes only success chance', () => {
+  it('uses evaluated ability rather than accumulated awards and reverses misconception support', () => {
+    const facts = [
+      { factType: 'learningTarget.score', slots: { clusterKC: 'a', coverage: .6 } },
+      { factType: 'diagnostic.misconceptionScore', slots: { id: 'm', supportStrength: .4 } },
+      { factType: 'instructional.modelObservation', slots: { targetKey: 'expectation:a', delta: 8 } },
+    ];
+    const action = 'instruction.dynamic.question.text';
+    const expectation = projectFixedGainChoice(facts, { targetKind: 'expectation', targetId: 'a' }, action);
+    const misconception = projectFixedGainChoice(facts, { targetKind: 'misconception', targetId: 'm' }, action);
+    assert.deepEqual(expectation, misconception);
+    assert.equal(expectation.before, logistic(boundedLogit(.6) + .5), 'text uses assessed ability plus its canonical assistance');
+    assert.equal(expectation.best, logistic(boundedLogit(.6) + .5 + 2.8));
+  });
+  it('projects each fixed award from assisted mastery without changing the stored award', () => {
     const facts = [{ factType: 'instructional.activeCycle',
       slots: { status: 'active', targetKey: 'expectation:a', targetKind: 'expectation', targetId: 'a' } }];
     const target = { targetKind: 'expectation', targetId: 'a' };
@@ -14,14 +27,19 @@ describe('Fixed-gain student model', () => {
     ] as const) {
       const direct = projectFixedGainChoice(facts, target, `instruction.dynamic.question.${format}`);
       const assisted = projectFixedGainChoice(facts, target, `instruction.dynamic.explanation-question.${format}`);
-      assert.equal(direct.before, 0.2);
-      assert.equal(direct.best, assisted.best);
-      assert.equal(direct.worst, assisted.worst);
-      assert.ok(assisted.success > direct.success);
-      for (const [correct, delta, expected] of [[true, correctGain, direct.best], [false, incorrectGain, direct.worst]] as const) {
+      assert.ok(assisted.before > direct.before);
+      assert.ok(assisted.best > direct.best);
+      assert.ok(assisted.worst > direct.worst);
+      for (const choice of [direct, assisted]) {
+        assert.equal(choice.bestGain, correctGain);
+        assert.equal(choice.worstGain, incorrectGain);
+        assert.ok(Math.abs(choice.best - logistic(boundedLogit(choice.before) + correctGain)) < 1e-9);
+        assert.ok(Math.abs(choice.worst - logistic(boundedLogit(choice.before) + incorrectGain)) < 1e-9);
+      }
+      for (const [correct, delta] of [[true, correctGain], [false, incorrectGain]] as const) {
         const observations = fixedGainObservations(facts, 'answer', format, correct);
         assert.equal(observations.at(-1)?.slots?.delta, delta);
-        assert.equal(fixedGainKnowledge([...facts, ...observations], 'expectation:a'), expected);
+        assert.equal(fixedGainKnowledge([...facts, ...observations], 'expectation:a'), logistic(boundedLogit(.2) + delta));
         const next = fixedGainObservations([...facts, ...observations], 'next-answer', format, correct);
         assert.equal(next.length, 1, 'later awards do not add a second initialization');
       }

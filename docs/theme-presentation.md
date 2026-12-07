@@ -1,6 +1,6 @@
 # Central application presentation
 
-The SPARC student move menu uses three connected button columns without visible
+The ordinary SPARC student move menu uses three connected button columns without visible
 headings or radio controls. Segment height is 80% of the central theme button
 height; all columns use the same theme-derived padding. Same KC is initially
 selected, and the shorter KC column is vertically centered. Selected segments use
@@ -103,3 +103,7 @@ with Playwright's Chromium installed to check upward/downward image-originated
 scrolling, two-finger pinch zoom, and left/right panning in SPARC and stimulus images.
 
 SPARC learner replies use compact theme padding and preserve line breaks only in the learner text, so template whitespace does not create empty lines. Pending tutor work uses a compact rotating spinner and localized activity text from the active assessment or instructional component; reduced-motion users receive the same status without animation. The progress card floats over the conversation with an opaque card surface and no surrounding opaque layout region, both expanded and collapsed. SPARC omits the left practice-tools menu. Flashcards retain its original density-scaled 23-by-104-pixel tab and button padding, mirrored across from the right progress tab. The progress tab supplies its viewport center so the two tabs remain vertically aligned as the layout resizes. On touch devices automatic response focus targets the non-editable response region; tapping the input starts text entry. Desktop keyboard focus remains on the input. Multiple-choice and true/false selections receive immediate answer-key correctness on the selected option while assessment and feedback continue; no learner-reply echo is rendered. Typed and cloze responses retain assessment-based review on their own messages.
+
+Opt-in SPARC learning previews use a compact themed card with labeled choice columns, an assisted-mastery bar, a crown at the 80% criterion, and right-aligned case/Confirm controls. Baseline, probability gain/loss, and projection remain on the bar. Gains extend with primary-color hatching; losses hatch backward over the baseline using the central error color. Label surfaces preserve contrast across light/dark themes. The ordinary menu and read-only history retain their existing layout.
+
+The preview label displays **Gain** or **Loss** followed by the absolute probability difference as a percentage (projected probability minus baseline, i.e. percentage points, not relative percent change). The sign of that difference determines the word and hatching direction, independently of the selected case. Logit increments remain internal model parameters.

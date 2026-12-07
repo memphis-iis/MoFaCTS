@@ -1,4 +1,4 @@
-import { fixedGainKnowledge, fixedGainObservations, projectFixedGainChoice } from './sparcFixedGainModel';
+import { fixedGainObservations, projectFixedGainChoice } from './sparcFixedGainModel';
 import { buildSparcAssessmentReport } from './sparcAssessmentReport';
 import type { SparcInstructionCheckpoint } from '../../runtime/sparcMoveLibraryContract';
 import { resolveSparcOrientationMode, type SparcOrientationMode } from '../../runtime/sparcOrientationMode';
@@ -99,10 +99,9 @@ export function projectSparcMenuOperations(replay: SparcReplayState, document?: 
   const next = options.find(option => option.id === 'next-target');
   const preview = previewFacts && same ? Object.fromEntries([['same', same], ['next', next]].flatMap(([key, target]) => {
     if (!target || typeof target === 'string') return [];
-    const baseline = fixedGainKnowledge(previewFacts, `${target.targetKind}:${target.targetId}`);
     const choices = Object.fromEntries(options.filter(option => option.id !== 'next-target')
       .map(option => [option.id, projectFixedGainChoice(previewFacts, target, option.action)]));
-    return [[String(key), { baseline, choices }]];
+    return [[String(key), { choices }]];
   })) : undefined;
   return [...orderedSelections, { type: 'insert-node', boxId: 'dialogue-flow', node: {
     id: 'instructional-choice-menu', nodeType: 'group', groupType: 'button-group',
