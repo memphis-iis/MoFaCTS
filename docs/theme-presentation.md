@@ -17,13 +17,20 @@ Past student choices reuse that presenter as one read-only row containing only
 the selected KC, move, and question type. They use the same compact labels,
 padding, theme colors, and proportional scaling, without the worksheet selection
 outline that can extend beyond the conversation's scroll boundary. The surface
-also measures the floating Progress header and reserves clearance only when it
+also measures the route-owned Progress/Tools stack and reserves clearance when it
 would cover the first history row at scrollTop zero. The progress card retains
 its floating behavior; no opaque header region or fixed-height spacer is added.
 The conversation is also the containing block for positioned descendants,
 including visually hidden accessibility text. Their overflow must remain inside
 the conversation scrollbar so focusing an answer cannot scroll the outer surface,
 hide Progress, or clip the usable conversation height.
+
+SPARC Tools uses that stable route-owned stack so hiding the calculator never
+disconnects its MathLive editor. Shared `instructional-content.css` rules own
+the panel and bridge theme properties into the editor and body-hosted virtual
+keyboard. Authored SPARC and worksheets reserve the stack's measured height;
+dialogue retains its targeted heading/student-control clearance. See
+[SPARC learner tools](sparc-tools.md) for lifecycle, assets and verification.
 
 Question answer lists in tutor dialogue begin one prose line height below the
 question text, using the central font-size and relaxed-line-height properties.

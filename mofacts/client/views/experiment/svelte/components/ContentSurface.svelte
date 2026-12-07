@@ -1262,7 +1262,7 @@
   {:else if showSparcSessionSurface}
     {#if flashcardControllerProps.display?.worksheet}
       {#key `${context.tdfId}:${context.unitId}:${flashcardControllerProps.display.pageKey}`}
-        <SparcWorksheetSurface display={flashcardControllerProps.display} userId={context.userId}
+        <SparcWorksheetSurface toolsPresentation="learner-route" display={flashcardControllerProps.display} userId={context.userId}
           tdfId={context.tdfId} levelUnit={context.unitId} attemptId={context.attemptId}
           inputLanguage={flashcardControllerProps.inputLanguage}
           inputTextDirection={flashcardControllerProps.inputTextDirection}
@@ -1270,6 +1270,7 @@
       {/key}
     {:else}
     <SparcSessionSurface
+      toolsPresentation="learner-route"
       display={flashcardControllerProps.display}
       adminDiagnosticMode={adminDiagnosticModeEnabled()}
       engine={context.engine}

@@ -1,0 +1,8 @@
+{
+  "edition": "Open English WordNet 2025 (standard, not Plus/Namenet)",
+  "url": "https://en-word.net/static/english-wordnet-2025-json.zip",
+  "downloaded": "2026-12-07",
+  "bytes": 9986555,
+  "sha256": "7d749f6e2c39e6970e4997839dcf6e42fd281f3c2fae0171d2192bae8cfa4b51",
+  "changes": "Source archive unchanged. Preparation reorganizes entries into normalized lookup shards and joins definitions, examples and synonyms."
+}

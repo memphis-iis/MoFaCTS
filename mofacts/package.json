@@ -76,6 +76,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1053.0",
     "@babel/runtime": "^7.29.2",
+    "@cortex-js/compute-engine": "0.212.0",
     "@mediapipe/tasks-vision": "0.10.35",
     "@node-saml/node-saml": "^5.1.0",
     "@smithy/types": "^4.14.2",
@@ -112,6 +113,7 @@
     "jszip": "^3.10.1",
     "katex": "0.19.1",
     "marked": "^18.0.2",
+    "mathlive": "0.111.4",
     "meteor-node-stubs": "1.2.32",
     "papaparse": "5.7.1",
     "plyr": "^3.8.4",
@@ -199,7 +201,7 @@
     "convert:config-delivery-settings": "node --experimental-strip-types scripts/convertConfigDeliverySettings.ts",
     "convert:sparc-autotutor-target-schema": "node --experimental-strip-types scripts/convertSparcAutoTutorTargetSchema.ts",
     "check:sparc-autotutor-runtime-cleanup": "node scripts/checkSparcAutoTutorRuntimeCleanup.cjs",
-    "postinstall": "node scripts/prepareWebGazerAssets.cjs && node scripts/prepareMediaPipeAssets.cjs",
+    "postinstall": "node scripts/prepareWebGazerAssets.cjs && node scripts/prepareMediaPipeAssets.cjs && npm run prepare:sparc-tools-assets",
     "prepare": "node scripts/prepare-husky.cjs",
     "precommit:lint-staged": "lint-staged",
     "secret:scan:staged": "node scripts/scan-staged-secrets.cjs",
@@ -213,7 +215,8 @@
     "typecheck:vendor": "tsc --noEmit -p tsconfig.vendor-check.json",
     "knip": "knip --include files,dependencies,unlisted,binaries,unresolved,duplicates --no-config-hints",
     "knip:exports": "knip --include exports,types,enumMembers,namespaceMembers --include-entry-exports --no-config-hints",
-    "audit:runtime-fields": "python scripts/audit_runtime_field_refs.py"
+    "audit:runtime-fields": "python scripts/audit_runtime_field_refs.py",
+    "prepare:sparc-tools-assets": "node scripts/prepareSparcToolsAssets.cjs"
   },
   "lint-staged": {
     "*.{js,mjs,cjs,ts,svelte}": [

@@ -1,5 +1,6 @@
 <script>
-  import { onMount, onDestroy, createEventDispatcher, tick } from 'svelte';
+  import { onMount, onDestroy, createEventDispatcher, tick, getContext } from 'svelte';
+  import { SPARC_TOOLS_CONTEXT } from '../services/sparcToolsContext';
   import { SparcWorksheet } from '../../../../../../learning-components/units/sparcsession/sparcWorksheet';
   import { loadWorksheetHistory } from '../services/worksheetRuntime';
   import { insertCompressedHistory } from '../../../../lib/historyWire';
@@ -9,6 +10,11 @@
   import { waitForBrowserPaint } from '../utils/paintTiming';
 
   export let display;
+  export let toolsPresentation = 'standalone';
+  const toolsContext = getContext(SPARC_TOOLS_CONTEXT);
+  let toolsRegistration;
+  $: if (toolsRegistration && attemptId) toolsRegistration.update({ scope: JSON.stringify([userId, tdfId, attemptId, levelUnit]), progress: null });
+  onDestroy(() => toolsRegistration?.destroy());
   export let userId;
   export let tdfId;
   export let levelUnit;
@@ -60,6 +66,10 @@
     await run(() => worksheet.phase === 'work' ? worksheet.finishWork() : worksheet.complete());
   }
   onMount(() => {
+    if (toolsPresentation === 'learner-route') {
+      if (!toolsContext) throw new Error('Learner worksheet requires route-owned tools context');
+      toolsRegistration = toolsContext.register();
+    }
     void run(async () => {
       worksheet = new SparcWorksheet({ display,
         core: { userId, TDFId: tdfId, levelUnit: Number(levelUnit), sessionID: attemptId }, checkpointIndex,

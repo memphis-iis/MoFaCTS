@@ -45,6 +45,8 @@ Template.content.onRendered(function (this: ContentTemplateInstance) {
         tdfId: Session.get('currentRootTdfId') || Session.get('currentTdfId'),
         unitId: Session.get('currentUnitNumber'),
         userId: Meteor.userId(),
+        attemptId: Session.get('currentLearningAttemptId') || '',
+          sparcTools: Session.get('currentTdfUnit')?.sparcTools === true,
         engineIndices: Session.get('engineIndices'),
         experimentTarget: Session.get('experimentTarget'),
         experimentXCond: Session.get('experimentXCond'),

@@ -1,5 +1,7 @@
 <script>
-  import { onDestroy } from 'svelte';
+  import { onDestroy, setContext } from 'svelte';
+  import { createSparcToolsContext, SPARC_TOOLS_CONTEXT } from '../services/sparcToolsContext';
+  import SparcToolsHost from './SparcToolsHost.svelte';
   import { get } from 'svelte/store';
   import { Tracker } from 'meteor/tracker';
   import { Session } from 'meteor/session';
@@ -17,6 +19,11 @@
   export let tdfId;
   export let unitId;
   export let userId;
+  export let attemptId = '';
+  export let sparcTools = false;
+  const toolsContext = createSparcToolsContext();
+  setContext(SPARC_TOOLS_CONTEXT, toolsContext);
+  $: toolsIdentity = userId && tdfId && attemptId ? JSON.stringify([userId, tdfId, attemptId]) : '';
   let unit = null;
   let recalibrating = false;
   let initialCalibrationPending = false;
@@ -66,6 +73,7 @@
   onDestroy(() => {
     entryGeneration++;
     computation.stop();
+    toolsContext.destroy();
     cancelGazeCalibrationIfOpen();
     setGazeContext({ lessonId: String(tdfId || ''), unitId: Number(unitId), enabled: false });
   });
@@ -74,6 +82,8 @@
   }
 </script>
 
+<div class="sparc-tools-route">
+<SparcToolsHost context={toolsContext} identity={toolsIdentity} toolsEnabled={sparcTools} allowed={!skeletonDemoUnit && !calibrationUnit && !initialCalibrationPending && !recalibrating} />
 {#if skeletonDemoUnit}
   {#key lastUnit}
     <SkeletonDemoUnit />
@@ -100,6 +110,7 @@
     {/if}
   {/if}
 {/if}
+</div>
 <style>
   .gaze-status { position: fixed; bottom: .5rem; right: .5rem; z-index: 9998;
     padding: .3rem; background: white; color: black; border: 1px solid #555; }

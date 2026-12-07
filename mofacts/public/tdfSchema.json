@@ -927,6 +927,12 @@
                 "type": "object",
                 "title": "Unit Template",
                 "properties": {
+                  "sparcTools": {
+                    "title": "Enable the SPARC calculator and English dictionary.",
+                    "description": "Opt-in learner Tools panel for SPARC sessions and worksheets. Omitted or false disables Tools; Progress remains available. Tools load on first use.",
+                    "type": "boolean",
+                    "default": false
+                  },
                   "skeletondemosession": {
                     "title": "Live webcam skeleton demo unit.",
                     "description": "Displays local MediaPipe body landmarks. No scoring, recording, or pose history. Cannot coexist with another session selector, gaze tracking, or adaptive transitions.",
@@ -3393,6 +3399,12 @@
             "type": "object",
             "title": "Unit",
             "properties": {
+              "sparcTools": {
+                "title": "Enable the SPARC calculator and English dictionary.",
+                "description": "Opt-in learner Tools panel for SPARC sessions and worksheets. Omitted or false disables Tools; Progress remains available. Tools load on first use.",
+                "type": "boolean",
+                "default": false
+              },
               "skeletondemosession": {
                 "title": "Live webcam skeleton demo unit.",
                 "description": "Displays local MediaPipe body landmarks. No scoring, recording, or pose history. Cannot coexist with another session selector, gaze tracking, or adaptive transitions.",

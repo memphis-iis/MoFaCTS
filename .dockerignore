@@ -12,6 +12,9 @@ mofacts/packages/email/.npm/
 mofacts/public/webgazer/
 # prepareMediaPipeAssets.cjs regenerates WASM; keep the source-owned model/notices.
 mofacts/public/mediapipe/wasm/
+# Rebuilt from pinned dictionary/font sources during postinstall.
+mofacts/private/sparc-tools-assets/
+mofacts/client/generated/sparcToolsAssets.ts
 
 # Rspack compiler outputs; their scripts, configuration and lockfiles stay captured.
 mofacts/_build/

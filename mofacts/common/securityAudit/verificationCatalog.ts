@@ -334,6 +334,13 @@ export type PublicHttpVerification = Readonly<{
 }>;
 
 const healthSuite = '/health mounted HTTP behavior';
+export const SPARC_TOOLS_HTTP_VERIFICATION = Object.freeze({
+  kind: 'integrationTest', lane: 'meteor', expectedOutcome: 'pass', mutation: 'none',
+  verificationId: 'http.sparc-tools.assets', surfaceId: 'middleware:sparc-tools-assets',
+  suite: 'SPARC tools static asset boundary',
+  cases: Object.freeze(['serves only inventoried public assets with negotiated compression and HEAD semantics',
+    'rejects traversal, queries, unknown paths and unsupported methods without caching errors']),
+} satisfies HttpIntegrationVerification & { surfaceId: 'middleware:sparc-tools-assets' });
 const healthTest = { kind: 'integrationTest', lane: 'meteor', suite: healthSuite, expectedOutcome: 'pass', mutation: 'none' } as const;
 export const HTTP_HEALTH_VERIFICATIONS = Object.freeze({
   endpoints: Object.freeze([
@@ -1081,7 +1088,7 @@ export const AUDIT_VERIFICATIONS = Object.freeze([...AUTHORIZATION_VERIFICATIONS
   AUTHENTICATION_COMPARISON_BASELINE, ...AUTHENTICATION_PROTOCOL_VERIFICATIONS, ...RESET_PROTOCOL_VERIFICATIONS,
   ...PASSWORDLESS_PROTOCOL_VERIFICATIONS, ...AUTHENTICATION_THROTTLE_CASES, ...AUTHENTICATION_MATERIAL_CASES,
   ...AUTHENTICATION_SESSION_VERIFICATIONS, ...Object.values(REPRODUCIBLE_AUTHENTICATION_VERIFICATIONS),
-  ...HTTP_HEALTH_VERIFICATIONS.endpoints, HTTP_HEALTH_VERIFICATIONS.fallthrough,
+  ...HTTP_HEALTH_VERIFICATIONS.endpoints, HTTP_HEALTH_VERIFICATIONS.fallthrough, SPARC_TOOLS_HTTP_VERIFICATION,
   HTTP_AUDIT_VERIFICATIONS.ingest, HTTP_AUDIT_VERIFICATIONS.download, ...Object.values(HTTP_FILE_VERIFICATIONS),
   ...Object.values(DIRECT_WRITE_VERIFICATIONS), ...Object.values(FRAMEWORK_AUTH_VERIFICATIONS), HTTP_FRAMEWORK_RUNTIME_CONFIG_VERIFICATION, ...Object.values(DEFAULT_PUBLICATION_VERIFICATIONS),
   ...Object.values(NAMED_PUBLICATION_VERIFICATIONS),

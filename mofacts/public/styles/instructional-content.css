@@ -1556,6 +1556,74 @@
   object-fit: contain;
 }
 
+/* Route-owned SPARC tools. Only clearance is measured; CSS owns placement. */
+.sparc-tools-route { position: relative; min-width: 0; }
+.sparc-tools-stack {
+  font-family: var(--app-font-family); font-size: var(--app-font-size-base); line-height: var(--app-line-height-normal);
+  position: absolute; top: var(--app-space-2); inset-inline-end: var(--app-space-2); z-index: 4;
+  display: flex; flex-direction: column; align-items: flex-end; gap: var(--app-space-2);
+  max-width: calc(100% - 2 * var(--app-space-2)); max-height: 75dvh; overflow-y: auto;
+}
+.sparc-tools-stack[hidden], .sparc-tools-stack [hidden] { display: none !important; }
+.sparc-tools-route .sparc-surface:not(.sparc-auto-tutor-dialogue-surface), .sparc-tools-route .worksheet {
+  padding-block-start: calc(var(--sparc-tools-clearance, 0px) + var(--app-space-3));
+}
+.sparc-tools-stack .sparc-auto-tutor-progress-popout { position: static; max-width: 100%; flex-shrink: 0; }
+.sparc-tools-popout {
+  border: var(--app-border-width) solid var(--border-color); border-radius: var(--app-border-radius-sm);
+  background: var(--learning-card-surface-color); color: var(--app-text-color); box-shadow: var(--app-shadow-floating-panel);
+  max-width: 100%; flex-shrink: 0;
+}
+.sparc-tools-popout[open] { width: min(30rem, calc(100vw - 2rem)); }
+.sparc-tools-popout > summary {
+  display: flex; align-items: center; gap: var(--app-space-2); list-style: none; cursor: pointer;
+  padding: var(--app-space-2) var(--app-space-3); font-weight: var(--app-font-weight-semibold);
+  font-size: calc(var(--app-font-size-base) * .85);
+}
+.sparc-tools-popout > summary::-webkit-details-marker { display: none; }
+.sparc-tools-popout summary svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2; }
+.sparc-tools-popout summary svg.expanded { transform: rotate(180deg); }
+.sparc-tools-body { padding: var(--app-space-3); border-top: var(--app-border-width) solid var(--border-color); overflow-wrap: anywhere; }
+.sparc-tools-controls, .sparc-tools-body [role="tablist"] { display: flex; flex-wrap: wrap; align-items: center; gap: var(--app-space-2); margin-block: var(--app-space-2); }
+.sparc-tools-body input { min-width: 0; flex: 1; }
+.sparc-tools-body button, .sparc-tools-body input, .sparc-tools-body select {
+  font: inherit; padding: var(--app-space-2); border: var(--app-border-width) solid var(--border-color);
+  border-radius: var(--app-border-radius-sm); color: var(--app-text-color); background: var(--learning-card-surface-color);
+}
+.sparc-tools-body button { cursor: pointer; }
+.sparc-tools-body button[type="submit"], .sparc-tools-body [aria-selected="true"] {
+  background: var(--app-primary-action-surface-color); color: var(--app-primary-action-text-color);
+}
+.sparc-tools-body button:disabled { opacity: .6; cursor: default; }
+.sparc-tools-popout :focus-visible { outline: 2px solid var(--app-state-focus-ring-color); outline-offset: 2px; }
+.sparc-tools-mathfield math-field { display: block; width: 100%; min-height: 3rem; font-size: 1.2em; color: var(--app-text-color); background: var(--learning-card-surface-color); border-color: var(--border-color); }
+.sparc-tools-mathfield math-field::part(menu-toggle) { display: none; }
+.sparc-tools-result { overflow-x: auto; }
+.sparc-tools-definition { border-bottom: var(--app-border-width) solid var(--border-color); padding-block: var(--app-space-2); }
+.sparc-tools-definition h3 { font-size: 1em; margin-block: var(--app-space-2); }
+.sparc-tools-attribution { font-size: .8em; }
+/* MathLive's keyboard/scrim lives under body, outside the Tools subtree. */
+body.sparc-tools-math {
+  --primary: var(--app-accent-color); --caret-color: var(--app-text-color);
+  --selection-color: var(--app-primary-action-text-color); --selection-background-color: var(--app-primary-action-surface-color);
+  --contains-highlight-background-color: var(--app-secondary-surface-color); --placeholder-color: var(--app-text-color);
+  --keyboard-background: var(--learning-card-surface-color); --keyboard-border: var(--border-color);
+  --keyboard-accent-color: var(--app-accent-color); --keyboard-zindex: 10000;
+  --keyboard-toolbar-text: var(--app-text-color); --keyboard-toolbar-text-active: var(--app-primary-action-text-color);
+  --keyboard-toolbar-background: var(--learning-card-surface-color); --keyboard-toolbar-background-hover: var(--app-secondary-surface-color);
+  --keyboard-toolbar-background-selected: var(--app-primary-action-surface-color); --keyboard-horizontal-rule: 1px solid var(--border-color);
+  --keycap-background: var(--learning-card-surface-color); --keycap-text: var(--app-text-color);
+  --keycap-border: var(--border-color); --keycap-background-hover: var(--app-secondary-surface-color);
+  --keycap-text-hover: var(--app-secondary-text-color); --keycap-background-active: var(--app-primary-action-surface-color);
+  --keycap-text-active: var(--app-primary-action-text-color); --keycap-secondary-background: var(--app-secondary-surface-color);
+  --keycap-text-pressed: var(--app-primary-action-text-color); --keycap-background-pressed: var(--app-primary-action-surface-color);
+  --keycap-border-bottom: var(--border-color); --keycap-secondary-border: var(--border-color); --keycap-secondary-border-bottom: var(--border-color);
+  --keycap-secondary-background-hover: var(--app-secondary-surface-color);
+  --keycap-secondary-text: var(--app-secondary-text-color); --keycap-shift-background: var(--app-secondary-surface-color);
+  --keycap-shift-text: var(--app-secondary-text-color); --keycap-shift-background-active: var(--app-primary-action-surface-color);
+  --keycap-shift-text-active: var(--app-primary-action-text-color);
+}
+
 /* SparcAutoTutorProgress semantic markup */
 .sparc-auto-tutor-progress-popout {
     position: absolute;

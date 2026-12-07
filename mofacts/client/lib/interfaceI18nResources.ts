@@ -1,8 +1,10 @@
 import type { TargetUiLocale } from '../../common/lib/interfaceLocales';
 import { LEARNING_PROFILE_KEYS, LEARNING_PROFILE_RESOURCES } from './learningProfileStrings';
+import { SPARC_TOOLS_KEYS, SPARC_TOOLS_RESOURCES } from './sparcToolsStrings';
 
 export const PLATFORM_STRING_KEYS = [
   ...LEARNING_PROFILE_KEYS,
+  ...SPARC_TOOLS_KEYS,
   'sparc.moveMenu.sameKC',
   'sparc.moveMenu.nextKC',
   'sparc.moveMenu.question',
@@ -22093,4 +22095,5 @@ for (const [locale, values] of Object.entries(FINAL_LOCALE_RESOURCE_POLISH_VALUE
 
 for (const locale of Object.keys(LEARNING_PROFILE_RESOURCES) as TargetUiLocale[]) {
   Object.assign(PLATFORM_LOCALE_RESOURCES[locale], LEARNING_PROFILE_RESOURCES[locale]);
+  Object.assign(PLATFORM_LOCALE_RESOURCES[locale], SPARC_TOOLS_RESOURCES[locale]);
 }

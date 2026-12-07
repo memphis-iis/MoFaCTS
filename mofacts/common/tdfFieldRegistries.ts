@@ -366,6 +366,10 @@ export const SETSPEC_FIELD_REGISTRY: SectionFieldRegistry = {
 
 
 export const UNIT_FIELD_REGISTRY: SectionFieldRegistry = {
+  sparcTools: simpleField({ type: 'boolean', default: false }, {
+    brief: 'Enable the SPARC calculator and English dictionary.',
+    verbose: 'Opt-in learner Tools panel for SPARC sessions and worksheets. Omitted or false disables Tools; Progress remains available. Tools load on first use.',
+  }),
   skeletondemosession: simpleField({ type: 'object', properties: {}, additionalProperties: false }, {
     brief: 'Live webcam skeleton demo unit.',
     verbose: 'Displays local MediaPipe body landmarks. No scoring, recording, or pose history. Cannot coexist with another session selector, gaze tracking, or adaptive transitions.',
@@ -766,6 +770,7 @@ export const SETSPEC_DIRECT_RUNTIME_KEYS = Object.freeze([
   'progressReporterParams',
   'randomizedDelivery',
   'recordInstructions',
+  'sparcTools',
   'showPageNumbers',
   'speechRecognitionLanguage',
   'speechIgnoreOutOfGrammarResponses',

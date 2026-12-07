@@ -5,7 +5,8 @@
   import { Meteor } from 'meteor/meteor';
   import { parseSparcPersonas } from '../../../../../../learning-components/runtime/sparcPersonas';
   import { sparcContentReferenceIds, projectSparcAdministrativeRemovals } from '../../../../../../learning-components/runtime/sparcAdministrativeRemoval';
-  import { createEventDispatcher, onMount, tick, setContext } from 'svelte';
+  import { createEventDispatcher, onMount, onDestroy, tick, setContext, getContext } from 'svelte';
+  import { SPARC_TOOLS_CONTEXT } from '../services/sparcToolsContext';
   import { SIMULATION_HOST_CONTEXT } from '../services/simulationResearchHost';
   import {
     resolveSparcControllerDisplay,
@@ -51,6 +52,16 @@
   const openRouterSession = createSparcOpenRouterSession();
 
   export let display = {};
+  export let toolsPresentation = 'standalone';
+  const toolsContext = getContext(SPARC_TOOLS_CONTEXT);
+  let toolsRegistration = null;
+  onMount(() => {
+    if (toolsPresentation === 'learner-route') {
+      if (!toolsContext) throw new Error('Learner SPARC requires route-owned tools context');
+      toolsRegistration = toolsContext.register();
+    }
+  });
+  onDestroy(() => toolsRegistration?.destroy());
   export let adminDiagnosticMode = false;
   export let engine = null;
   export let tdfId = '';
@@ -990,10 +1001,12 @@
   // row at scrollTop=0; keep desktop rows and other conversation starts compact.
   function keepHistoryClearOfProgress(content) {
     const viewport = content.parentElement;
-    const summary = viewport.parentElement.querySelector('.sparc-auto-tutor-progress-popout > summary');
+    let summary = toolsPresentation === 'standalone'
+      ? viewport.parentElement.querySelector('.sparc-auto-tutor-progress-popout > summary') : null;
     let clearance = 0;
     let observedRow;
     const fit = () => {
+      if (!summary || !summary.isConnected) return;
       const heading = content.firstElementChild?.matches('.sparc-dialogue-turn-heading') ? content.firstElementChild : null;
       if (heading) {
         const control = summary.getBoundingClientRect();
@@ -1031,13 +1044,22 @@
     const observer = new ResizeObserver(fit);
     observer.observe(content);
     observer.observe(viewport);
-    observer.observe(summary);
+    let unsubscribe;
+    if (toolsPresentation === 'learner-route') {
+      unsubscribe = toolsContext.element.subscribe(element => {
+        if (summary) observer.unobserve(summary);
+        summary = element;
+        if (summary) observer.observe(summary);
+        fit();
+      });
+    } else if (summary) observer.observe(summary);
     const children = new MutationObserver(fit);
     children.observe(content, { childList: true });
     fit();
     return { destroy() {
       observer.disconnect();
       children.disconnect();
+      unsubscribe?.();
     } };
   }
 
@@ -1091,6 +1113,10 @@
     currentSnapshot: currentAutoTutorProgressSnapshot,
     pendingSnapshot: pendingAutoTutorProgressSnapshot,
     submissionPending: dialogueSubmitPending,
+  });
+  $: if (toolsRegistration && attemptId) toolsRegistration.update({
+    scope: JSON.stringify([userId, tdfId, attemptId, levelUnit]),
+    progress: autoTutorDialogueMode ? autoTutorProgressSnapshot : null,
   });
   $: autoTutorDialogueCompleted = autoTutorDialogueMode && currentAutoTutorProgressSnapshot.completed
     && (!isSparcCategorizedPolicy(sparcDisplay?.instructionalController?.policyId) || !dialogueSubmitPending);
@@ -1190,7 +1216,7 @@
         <h1>{autoTutorDialoguePrompt}</h1>
       </div>
     </header>{/if}
-    <SparcAutoTutorProgress snapshot={autoTutorProgressSnapshot} />
+    {#if toolsPresentation === 'standalone'}<SparcAutoTutorProgress snapshot={autoTutorProgressSnapshot} />{/if}
     {#if restoringDialogue}<p class="sparc-restore-status" role="status">{platformText('common.loading')}</p>{/if}
 
     {#key dialogueScope}
