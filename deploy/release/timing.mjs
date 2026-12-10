@@ -59,8 +59,12 @@ export async function timing(action, directory, args = [], now = () => new Date(
     }
     const operations = await operationReferences(args.slice(0, 2));
     const previous = [...(record.superseded ?? []).flatMap(entry => entry.operations), ...record.operations];
-    if (operations.some(item => previous.some(old => old.file === item.file || old.sha256 === item.sha256 || old.runId === item.runId))) {
-      throw Error('Replacement operations must have new immutable files and run identities');
+    const reusedStaging2 = operations[0].file === record.operations[0].file
+      && operations[0].sha256 === record.operations[0].sha256
+      && operations[0].runId === record.operations[0].runId;
+    if (operations.some((item, index) => !(index === 0 && reusedStaging2)
+        && previous.some(old => old.file === item.file || old.sha256 === item.sha256 || old.runId === item.runId))) {
+      throw Error('Replacement operations must have new immutable files and run identities; unchanged staging2 may be retained');
     }
     const observedAt = now();
     const elapsedMs = elapsed(record, Date.parse(observedAt)).elapsedMs;
@@ -81,7 +85,7 @@ export async function timing(action, directory, args = [], now = () => new Date(
     if (accepted?.step !== 'accepted' || accepted.acceptanceSha256 !== sha256(bytes)
       || acceptance.state !== 'operator-acceptance-verified' || acceptance.target !== 'production'
       || acceptance.applicationRevision !== production.application.revision
-      || Date.parse(accepted.observedAt) < Date.parse(record.superseded?.at(-1)?.observedAt ?? record.startedAt)) throw Error('This timed run has no matching production acceptance');
+      || Date.parse(accepted.observedAt) < Date.parse(record.startedAt)) throw Error('This timed run has no matching production acceptance');
     record.completedAt = now();
   } else throw Error('Use prepare, start, supersede, status, checkpoint or finish');
   const result = elapsed(record, Date.parse(now()));

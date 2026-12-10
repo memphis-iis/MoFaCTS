@@ -47,6 +47,31 @@ export async function readReleaseBytes(file) {
   } finally { await handle.close(); }
 }
 
+// OneDrive may expose an archived authority as a cloud placeholder. Materialize
+// the exact existing bytes before the strict stable-file read; never replace a
+// path, modify a record, or relax the anti-substitution checks above.
+export async function prepareReleaseRecordStorage(file) {
+  if (process.platform !== 'win32') return;
+  const target = path.resolve(file);
+  const history = target + '.history';
+  const files = [target];
+  let entries;
+  try { entries = await fs.readdir(history, { withFileTypes: true }); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; entries = []; }
+  for (const entry of entries) {
+    if (/^[a-f0-9]{64}\.json$/.test(entry.name)) files.push(path.join(history, entry.name));
+  }
+  for (const current of files) {
+    // The strict read owns path/link/byte validation after hydration. This
+    // initial read only asks the sync provider to materialize an existing file.
+    await directory(path.dirname(current));
+    const stat = await fs.lstat(current);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.size > MAX_BYTES) invalid();
+    await fs.readFile(current);
+    await readReleaseBytes(current);
+  }
+}
+
 export function parseReleaseBytes(bytes) {
   if (bytes.length > MAX_BYTES) invalid();
   const record = parseWorkstationReleaseRecord(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));

@@ -41,12 +41,10 @@ try {
   });
   const checks = await rows.locator('td:first-child').allTextContents();
   const evidence = createReadinessEvidence({ checks: checks.map(value => value.trim()), observedAt: new Date().toISOString() }, context);
+  await page.goto(account.origin + '/auth/logout', { waitUntil: 'domcontentloaded' });
+  await page.waitForURL(account.origin + '/');
   const destination = path.join(operation.evidenceDirectory, 'readiness-ui-observation.json');
   await fs.writeFile(destination, JSON.stringify(evidence, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
-  await page.goto(account.origin + '/home', { waitUntil: 'domcontentloaded' });
-  await page.locator('#userToggle').click();
-  await page.locator('[data-home-action="logout"]').click();
-  await page.waitForURL(account.origin + '/');
   process.stdout.write(JSON.stringify({ state: 'production-administrator-readiness-passed', checks: evidence.checks.length,
     observedAt: evidence.observedAt }) + '\n');
 } catch (error) {

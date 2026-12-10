@@ -1,7 +1,7 @@
 #Requires -Version 7.2
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory)][ValidateSet('preflight','run')][string]$Mode,
+  [Parameter(Mandatory)][ValidateSet('preflight','run','features')][string]$Mode,
   [Parameter(Mandatory)][string]$OperationPath,
   [string]$PrivateRoot = (Join-Path $env:USERPROFILE 'Documents/MoFaCTS-functional-tests/production/private')
 )

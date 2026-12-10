@@ -10,7 +10,7 @@ import { verifySourceEvidence, verifyStagingQualification, verifyRegistry, asser
 import { exportHeaders, verifyPersonalExport, verifyAcceptance } from './acceptance.mjs';
 import { readCiFile } from '../../mofacts/scripts/security-audit/qualification/collectCiEvidence.mjs';
 import { recordDeploymentRelease } from '../../mofacts/scripts/security-audit/qualification/recordDeploymentRelease.mjs';
-import { parseReleaseBytes, readReleaseBytes, writeReleaseRecord } from '../../mofacts/scripts/security-audit/qualification/releaseRecordStore.mjs';
+import { parseReleaseBytes, prepareReleaseRecordStorage, readReleaseBytes, writeReleaseRecord } from '../../mofacts/scripts/security-audit/qualification/releaseRecordStore.mjs';
 import { acceptanceEvidenceIdentity, createHostAcceptanceEvidence, deploymentContext, parseHostAcceptanceEvidence,
   parseReadinessEvidence } from '../functional-tests/acceptance-evidence.mjs';
 
@@ -67,6 +67,7 @@ export async function preflight(operation, remote = host) {
   await verifyRegistry(operation);
   const observed = await remote(manifest.ssh, { action: 'observe', target: manifest.target, updates: manifest.updates,
     changedServices: manifest.changedServices });
+  await prepareReleaseRecordStorage(manifest.recordPath);
   const recordBytes = await readReleaseBytes(manifest.recordPath);
   parseReleaseBytes(recordBytes);
   if (sha256(recordBytes) !== observed.receipt.recordDigestSha256) throw Error('Workstation authority and protected target receipt disagree');
@@ -190,7 +191,7 @@ export async function run(action, manifestFile, extra = []) {
         || hostEvidence.rawEvidence.acquisitionSha256 !== sha256(acquisitionBytes)
         || hostEvidence.rawEvidence.previousRecordSha256 !== sha256(previousRecordBytes)) throw Error('Bound host evidence differs from its audited source');
       if (!isDeepStrictEqual(hostEvidence, await createHostAcceptanceEvidence({ controlsBytes, acquisitionBytes,
-        previousRecordBytes }, deployment))) {
+        previousRecordBytes }, deployment, verified ? new Date(verified.observedAt) : new Date()))) {
         throw Error('Bound host evidence does not reproduce from its audited source');
       }
       expectedEvidence = acceptanceEvidenceIdentity({ readinessBytes, hostBytes, policySha256: frozen.sha256 });
@@ -218,6 +219,7 @@ export async function run(action, manifestFile, extra = []) {
       const current = parseReleaseBytes(authority);
       if (!authority.equals(previous) && Object.entries(candidateValue).some(([key, value]) => current[key] !== value)) throw Error('Another release changed the workstation authority');
       await retainExact(candidate, JSON.stringify(candidateValue) + '\n');
+      await prepareReleaseRecordStorage(manifest.recordPath);
       await recordDeploymentRelease({ recordPath: manifest.recordPath, candidatePath: candidate, sshHost: manifest.ssh.host,
         sshKey: manifest.ssh.key, knownHosts: manifest.ssh.knownHosts, hostKeyAlias: manifest.ssh.hostKeyAlias,
         evidenceDirectory: directory, participantChecksPassed: true, resumeInterrupted: Boolean(verified) });

@@ -8,7 +8,7 @@ if (!operationFile || extra.length) throw Error('Supply exactly one production o
 const operation = await readOperation(operationFile);
 const root = operation.manifest.evidenceDirectory;
 const deployment = JSON.parse(await fs.readFile(path.join(root, 'deployment-result.json'), 'utf8'));
-const context = deploymentContext(operation.manifest, deployment);
+const context = deploymentContext(operation, deployment);
 const controlsBytes = await fs.readFile(path.join(root, 'host-controls.json'));
 const acquisitionBytes = await fs.readFile(path.join(root, 'host-acquisition-before-receipt.json'));
 const previousRecordBytes = await fs.readFile(path.join(root, 'previous-release-record.json'));

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { checkProductionStudent, validateStudentBinding } from './production-browser-checks.mjs';
+import { checkProductionSparcFeatures } from './production-sparc-features.mjs';
 import { parseManifest, sha256 } from '../release/manifest.mjs';
 import { readPolicySnapshot } from '../release/policy-store.mjs';
 const require = createRequire(new URL('../../mofacts/package.json', import.meta.url));
@@ -11,7 +12,7 @@ const repository = fileURLToPath(new URL('../../', import.meta.url));
 const [mode, directory] = process.argv.slice(2);
 let browser, phase = 'private-input';
 try {
-  if (!['run', 'preflight'].includes(mode) || !path.isAbsolute(directory || '')) throw Error('Invalid invocation');
+  if (!['run', 'preflight', 'features'].includes(mode) || !path.isAbsolute(directory || '')) throw Error('Invalid invocation');
   const chunks = []; let length = 0;
   for await (const chunk of process.stdin) {
     length += chunk.length; if (length > 16384) throw Error('Input exceeds bound'); chunks.push(chunk);
@@ -32,8 +33,11 @@ try {
   await fs.mkdir(runDirectory, { recursive: true });
   phase = 'browser-start'; browser = await chromium.launch({ headless: true, timeout: 15000 });
   phase = 'learner-checks';
-  const result = await checkProductionStudent({ browser, binding, fixtures, input, directory: runDirectory,
-    revision: operation.manifest.application.revision, repository, requiredChecks: policy.acceptanceChecks, preflight: mode === 'preflight' });
+  const result = mode === 'features'
+    ? await checkProductionSparcFeatures({ browser, binding, fixtures, input, directory: runDirectory,
+      revision: operation.manifest.application.revision })
+    : await checkProductionStudent({ browser, binding, fixtures, input, directory: runDirectory,
+      revision: operation.manifest.application.revision, repository, requiredChecks: policy.acceptanceChecks, preflight: mode === 'preflight' });
   input.password = '';
   await fs.writeFile(path.join(directory, 'latest-' + mode + '.json'), JSON.stringify({ runDirectory, result }) + '\n');
   console.log(JSON.stringify(result));

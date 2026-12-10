@@ -193,8 +193,10 @@ The CI runner cleans transient test-generated `meteortesting:*` resolutions from
   condition. Reuse valid completed evidence; repeat only for changed inputs,
   a failed check or required boundary freshness. Use the maintained release
   controller's change-derived acceptance coverage. Complete procedure/fixture
-  setup before a timed run, then include waits and retries through production
-  acceptance; timing cannot qualify or waive a gate.
+  setup, exact operation validation and required read-only cloud access before
+  a timed run, then include waits and retries through production
+  acceptance and targeted changed-feature observations. Finish the timer after
+  those observations; timing cannot qualify or waive a gate.
 - Routine staging2 releases require the applicable source
   checks, authorized Meteor CI, the four repository Security checks, and targeted
   deployed checks for changed behavior. They do not require a complete 70-control

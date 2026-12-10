@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import fixture from '../../../common/securityAudit/fixtures/release-record.fixture.json' with { type: 'json' };
-import { writeReleaseRecord, writeReleaseRecordWithReceiptV2, readReleaseBytes, parseReleaseBytes, projectReleaseReceipt, main } from '../qualification/releaseRecordStore.mjs';
+import { writeReleaseRecord, writeReleaseRecordWithReceiptV2, prepareReleaseRecordStorage, readReleaseBytes, parseReleaseBytes, projectReleaseReceipt, main } from '../qualification/releaseRecordStore.mjs';
 import { parseReleaseReceipt, parseReleaseReceiptV2, compareReleaseReceipt } from '../../../common/securityAudit/releaseReceipt.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -51,6 +51,9 @@ test('record replacement preserves exact historical bytes, current fields, and b
   }
   await writeReleaseRecord(file, encoded(record()));
   assert.equal((await fs.readdir(file + '.history')).length, 2);
+  await prepareReleaseRecordStorage(file);
+  assert.deepEqual(await readReleaseBytes(file), latest);
+  assert.deepEqual(await readReleaseBytes(path.join(file + '.history', digest(prior) + '.json')), prior);
 });
 
 test('V2 deployment hook validates before writing and projects exact accepted bytes with retained history', async t => {

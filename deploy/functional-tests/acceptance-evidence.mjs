@@ -53,12 +53,12 @@ export function parseReadinessEvidence(value, context) {
   return value;
 }
 
-export async function createHostAcceptanceEvidence({ controlsBytes, acquisitionBytes, previousRecordBytes }, context) {
+export async function createHostAcceptanceEvidence({ controlsBytes, acquisitionBytes, previousRecordBytes }, context, verifiedAt = new Date()) {
   if (!Buffer.isBuffer(previousRecordBytes) || !previousRecordBytes.length) throw Error('Previous production authority bytes required');
   const controlsValue = JSON.parse(Buffer.from(controlsBytes).toString('utf8'));
   const controls = parseAuditProducerArtifact(controlsValue, REPRODUCIBLE_QUALIFICATION_CATALOG, 'full', 'internal');
   if (controls.controls.some(row => row.status !== 'PASS')) throw Error('Production host controls did not all pass');
-  const acquisition = await parseHostAuditAcquisitionV2(acquisitionBytes);
+  const acquisition = await parseHostAuditAcquisitionV2(acquisitionBytes, verifiedAt);
   const previousRecordSha256 = sha256(previousRecordBytes);
   if (acquisition.releaseReceipt.state !== 'observed'
     || acquisition.releaseReceipt.receipt.recordDigestSha256 !== previousRecordSha256) throw Error('Host acquisition is not bound to the previous production authority');

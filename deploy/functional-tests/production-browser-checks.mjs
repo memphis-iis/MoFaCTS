@@ -162,12 +162,8 @@ export async function checkProductionStudent({ browser, binding, fixtures, input
   } finally {
     // Normal logout, followed by destruction of the ephemeral browser context.
     try {
-      await page.goto(PRODUCTION_ORIGIN + '/home', { waitUntil: 'domcontentloaded', timeout: 10000 });
-      if (await page.locator('#userToggle').isVisible()) {
-        await page.locator('#userToggle').click();
-        await page.locator('[data-home-action="logout"]').click({ timeout: 5000 });
-        await page.waitForURL(PRODUCTION_ORIGIN + '/', {timeout:10000});
-      }
+      await page.goto(PRODUCTION_ORIGIN + '/auth/logout', { waitUntil: 'domcontentloaded', timeout: 10000 });
+      await page.waitForURL(PRODUCTION_ORIGIN + '/', {timeout:10000});
     } finally { await context.close(); }
   }
 }

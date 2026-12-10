@@ -5,10 +5,67 @@ through production verification. This is the completion-report owner for that
 work. The prior production release remains separately accepted in the
 [security execution ledger](security-audit-durable-redesign-status.md).
 
-## Completed timed execution (December 5–6)
+## Current production release (December 8, 2026)
+
+Production now runs application revision `4cded749aec7842131fd4f60492b35bb3c24ae7e`
+at immutable image index digest
+`sha256:c452edd17e6aae12ef9d4b5f5e90605f179773fe74ca13f6cef9feaf3790ccca`.
+The live app, MongoDB and Redis are healthy; the one-time MongoDB initializer
+exited successfully. The release controller wrote and independently read back
+the protected production acceptance (`faf2c7d487ec423920830f48d968c490a856ce685c0ec26e6517cb225af18479`).
+A final read-only host observation at **2026-12-08 16:31:04 UTC**, after the
+targeted feature check, still found the exact released image and source,
+healthy app/MongoDB/Redis containers, and the protected release receipt.
+The staging2 full-security report passed 70/70 controls with no execution errors, and
+the exact Linux platform app image scan reported zero OS or language findings.
+Production acceptance passed all ten selected checks: HTTPS, learner login,
+lesson discovery, response save, reload/resume, saved math, media, the test
+student's own personal-history export, administrator readiness and host security.
+The parsed export contained 26 account-scoped records and the new trial. The
+administrator UI passed all eleven readiness rows; production host evidence
+passed all eleven controls, including a live MongoDB attestation. Regular staging
+was neither deployed nor tested.
+
+The manifest-bound wall clock ran from **2026-12-08 02:48:15.095 UTC** to
+**2026-12-08 16:00:22.849 UTC**: **13 hours, 12 minutes, 7.754 seconds**.
+It includes the overnight wait, audit access setup, failed receipt attempt and
+retry. A separate manual chat clock began earlier, at
+**2026-12-07 22:47:01 UTC**; through receipt closeout it measured
+**17 hours, 13 minutes, 21.849 seconds**. Neither figure is a clean prepared-run
+benchmark. The final receipt recorder streamed the full running image twice;
+OneDrive placeholders in the workstation record history caused the first write
+to fail after acceptance verification. The original attempt and its evidence
+were retained. The successful retry reused the same hashed acceptance inputs
+and verified journal time; it did not redeploy the application.
+
+The protected receipt's ten-check policy did not name SPARC Tools or the
+student-assisted learning preview. A separate copy of the existing
+student-assisted lesson was therefore added privately to the authorized test
+student, and the maintained targeted browser runner observed the live production
+revision at **2026-12-08 16:27:16.590 UTC**: the fixture remained private,
+calculator `1+1 = 2`, four English
+dictionary results for “child,” a visible student move menu and learning preview,
+an enabled Confirm control after question/format selection, and distinct Best
+Case and Worst Case descriptions. No instruction was confirmed or generated.
+This completed the changed-feature observation **26 minutes, 53.741 seconds**
+after the formal receipt timer had already closed. The honest full interval from
+the manifest timer's original start through this final check is **13 hours,
+39 minutes, 1.495 seconds**; from the earlier manual chat start it is **17
+hours, 40 minutes, 15.590 seconds**. The formal timer record remains unchanged.
+Future runs must finish targeted changed-feature checks before closing it.
+
+The current procedure follow-up is local source work after the image candidate
+froze: V3 production host binding, safe receipt resume and OneDrive authority
+preparation, the supported administrator logout route, production-only timer
+correction, and canonical synthetic-fixture cleanup. Focused tests and full lint
+pass. These edits are not part of the deployed `4cded749` image or its prior
+source qualification; publish and qualify them with the next release. The
+historical sections below describe earlier completed releases and checkpoints.
+
+## Previous timed execution (December 5–6)
 
 **All six recommendations and final production acceptance are complete.**
-Production runs qualified application `5a21a50bcdac2574c228b56bec9041b15e14bc5d`.
+That release ran qualified application `5a21a50bcdac2574c228b56bec9041b15e14bc5d`.
 All ten acceptance checks passed; the canonical release owner installed and
 independently read back the protected acceptance with SHA-256
 `a2f876a84e528fc5d46227031b3b742ed4b109b1b89566bd3d1363e3e6ea34c8`.

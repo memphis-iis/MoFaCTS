@@ -80,3 +80,30 @@ test('candidate repair preserves total elapsed time, old manifests and failed ch
   await fs.appendFile(sets[0][0], ' ');
   await assert.rejects(timing('status', root), /operation changed/);
 });
+
+test('late production correction retains the accepted staging2 operation and original clock', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'mofacts-timing-production-correction-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const staging2 = path.join(root, 'staging2.json');
+  const original = path.join(root, 'production-original.json');
+  const corrected = path.join(root, 'production-corrected.json');
+  const productionEvidence = path.join(root, 'production-evidence');
+  await fs.mkdir(productionEvidence);
+  await fs.writeFile(staging2, JSON.stringify({ target: 'staging2', runId: 'same-staging2' }));
+  await fs.writeFile(original, JSON.stringify({ target: 'production', runId: 'original-production' }));
+  await fs.writeFile(corrected, JSON.stringify({ target: 'production', runId: 'corrected-production',
+    evidenceDirectory: productionEvidence, application: { revision: 'c'.repeat(40) } }));
+  const startedAt = new Date(Date.now() - 600000).toISOString();
+  let time = startedAt; const clock = () => time;
+  await timing('prepare', root, [staging2, original], clock);
+  await timing('start', root, [], clock);
+  const acceptance = Buffer.from(JSON.stringify({ state: 'operator-acceptance-verified', target: 'production',
+    applicationRevision: 'c'.repeat(40) }));
+  await fs.writeFile(path.join(productionEvidence, 'production-acceptance.json'), acceptance);
+  await appendStep(productionEvidence, sha256(await fs.readFile(corrected)), 'accepted', { acceptanceSha256: sha256(acceptance) });
+  time = new Date(Date.now() + 10000).toISOString();
+  await timing('supersede', root, [staging2, corrected, 'corrected production manifest'], clock);
+  assert.equal((await timing('status', root)).startedAt, startedAt);
+  time = new Date(Date.parse(time) + 1000).toISOString();
+  assert.equal((await timing('finish', root, [], clock)).state, 'completed');
+});

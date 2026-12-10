@@ -47,6 +47,26 @@ and source revision in setup evidence. Do not reuse another account's IDs.
 Existing releases reuse the prepared account and fixtures; they do not repeat
 signup, verification mail, uploads or AI generation.
 
+For a release changing SPARC Tools or the student-assisted learning preview,
+the same test account has one separately copied, private
+`SPARC Species and Speciation (student-assisted)` lesson from the canonical
+`C:\dev\mofacts_config\SPARC Species and Speciation` package. Its exact private
+`tdfId`, lesson name and package hash are retained as `toolsPreview` in
+`fixtures.json`; do not infer them from a title or another account. Run the
+targeted check before finishing a timed release:
+
+```powershell
+./deploy/functional-tests/production-student.ps1 -Mode features -OperationPath $productionOperation
+```
+
+This mode uses the existing exclusive account lock and normal login/logout. It
+checks calculator evaluation, an English dictionary result, the student move
+menu, and the Best/Worst learning-preview interaction. It does not confirm an
+AI instruction. The run writes private evidence and a `latest-features.json`
+pointer. Verify its revision and observation time; a prior result cannot qualify
+a later image. It is a targeted feature observation in addition to the protected
+core release receipt, not a replacement for the ordinary learner/export suite.
+
 The math fixture contains ten authored equations in a saved SPARC tutor message,
 including the reported elementwise-product expression. It exercises the same
 Markdown/KaTeX renderer as saved AI instructional output and checks restoration
@@ -134,9 +154,11 @@ The administrator credential is established once as `admin-account.json` and a
 DPAPI-encrypted `admin.credential.xml` beside the existing private browser lock.
 Neither credential file belongs in the checkout or evidence report.
 
-One-time setup requires the human to enter the existing production administrator
-credential into the local DPAPI prompt; it is not part of a timed release. The
-private directory must already exist with its restricted ownership:
+The one-time setup uses the dedicated password-based production administrator
+test account. Its administrator role was granted through the normal admin UI;
+the human's Google SSO account is not a credential source for this runner. The
+private directory must already exist with its restricted ownership. Credential
+setup is outside a timed release:
 
 ```powershell
 ./deploy/functional-tests/setup-production-readiness.ps1
@@ -151,10 +173,11 @@ interactive sign-in or desktop browser.
 node deploy/functional-tests/bind-production-host-evidence.mjs $productionOperation
 ```
 
-The readiness collector uses normal production login and `/admin/tests`; it
-requires all eleven exact rows to pass. The host binder consumes the canonical
-`host-controls.json` and `host-acquisition-before-receipt.json` produced by the
-full-audit owner. It creates `host-acceptance-observation.json` with the run,
+The readiness collector uses normal production login, `/admin/tests` and the
+supported `/auth/logout` route; it writes evidence after logout and requires all
+eleven exact rows to pass. The host binder consumes the canonical V3 internal
+`host-controls.json` and V2 `host-acquisition-before-receipt.json` produced by
+the full-audit owner. It creates `host-acceptance-observation.json` with the run,
 revision, technical fingerprint, deployment window and hashes of both raw files.
 It also requires the protected receipt carried by the acquisition to match the
 operation's exact previous workstation authority, preventing another host's
@@ -169,12 +192,14 @@ node deploy/functional-tests/prepare-production-acceptance.mjs $productionOperat
 node deploy/release/run.mjs accept $productionOperation "$browserRunDirectory/acceptance.json" "$browserRunDirectory/personal-history.tsv" "$browserRunDirectory/export-expectation.json"
 ```
 
-Run the second command from the exact frozen deployment-controller checkout
-named by the operation. The first command only prepares inputs; it cannot issue
+Run the second command with the maintained, verified deployment controller and
+record any operator-tool corrections made after the image candidate froze. The
+first command only prepares inputs; it cannot issue
 acceptance. The existing release owner independently checks the live image and
 complete inventory, records the release, and installs/reads back the protected
 receipt and acceptance. After success, complete the acceptance checkpoint and
-finish the original timer with `deploy/release/timing.mjs`. Do not reset it or
+finish the original timer with `deploy/release/timing.mjs` after any targeted
+changed-feature check. Do not reset it or
 exclude waits, setup or repairs from an already-started run.
 
 On failure, inspect the named phase, preserve the failed evidence and correct

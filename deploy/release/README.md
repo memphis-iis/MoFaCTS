@@ -44,6 +44,15 @@ Both host operations and final image recording use explicit SSH configuration
 Personal SSH configuration is outside the operation contract; do not change its
 permissions or broaden host trust to make a release command work.
 
+For a full staging2 security audit, establish cloud firewall read access before
+timing. The existing `WebsiteUser` CLI identity has the scoped
+`MoFaCTSReadLightsailFirewallOhio` read-only policy for
+`lightsail:GetInstancePortStates` in `us-east-2`. Query the exact `mofacts-test`
+instance through the AWS API, then retain a sanitized, current ports, protocols
+and source-range observation in the report window. A host firewall observation
+or old console screenshot cannot enumerate the cloud rules. Browser sign-in is
+not part of this check; resolve an API denial before a timed full-audit release.
+
 ## Operation inputs
 
 Store the operation draft, generated JSON and evidence privately outside the
@@ -59,6 +68,12 @@ The draft contains every field below except `schema`, `deploymentRevision` and
 from the clean checkout, hashes the selected update bytes, validates the complete
 manifest and refuses to overwrite an output. All paths are absolute. Keep source
 and evidence files immutable for one `runId`; altered inputs require a new run.
+Before timing, read both generated operations with the maintained manifest
+reader and compare each selected application digest with its service inventory
+and source index. A production draft copied from the previous release can retain
+the old app digest. Correct drafts before timing; never edit a generated
+operation in place.
+
 Required generated fields are:
 
 | Field | Contract |
@@ -118,6 +133,10 @@ changed sources fail. No credentials or learner rows enter public reports.
 The existing workstation release record is preserved separately in the private
 run directory and checked against the host receipt before mutation. Rollback
 restores it through its original atomic history owner after host recovery.
+On Windows, the controller materializes the exact existing OneDrive authority
+and content-addressed history before strict reads. This changes neither path
+nor bytes. Prepare private key, trust and indexed evidence files before the
+timer as well, so cloud placeholders do not delay the release.
 Persistent-service replacement stops the app, verifies service authentication,
 retains a cold volume snapshot, and checks Mongo roles/replica/FCV or Redis auth
 before resuming the app. Major database migrations are outside this operation.
@@ -134,10 +153,21 @@ interruption. The controller checks the unchanged runtime independently of the
 receipt being installed; the existing record owner reobserves image identity and
 rejects any conflicting retained observation. Existing evidence is not overwritten.
 
+If the host acquisition ages out during receipt recording, the controller uses
+the protected `acceptance-verified` journal time only for the same hashed inputs
+on resume. A new attempt still requires a current acquisition. The release
+record owner streams the running image to prove source identity; include that
+transfer in the timer. A shorter replacement must prove the same identity.
+
 ## Acceptance inputs and privacy
 
 The [production student runner](../functional-tests/production.md) performs the
 ordinary learner checks and real personal-history export in an isolated browser.
+For SPARC Tools or student-assisted learning-preview changes, run its separate
+`-Mode features` check on the same dedicated account before the timer closes;
+retain its exact-revision result as targeted production evidence. The frozen
+core release policy and protected receipt remain separate from that additional
+feature observation.
 Run its access preflight before a new timed release. Reuse the prepared dedicated
 account and synthetic fixtures; no personal SSO session or desktop unlocking is
 required. Its acceptance-input assembler feeds the existing `accept` command;
@@ -154,7 +184,11 @@ node deploy/functional-tests/bind-production-host-evidence.mjs <production-opera
 The administrator wrapper uses the one-time
 `deploy/functional-tests/setup-production-readiness.ps1` DPAPI credential setup, normal login,
 the normal `/admin/tests` UI and exact eleven readiness rows. The host binder
-parses the canonical V2 acquisition and internal producer artifact. Their output
+parses the canonical V2 acquisition and **V3 internal producer artifact**.
+Generate that artifact from current production host observations, the release's
+disposable MongoDB authentication proof, and live production MongoDB health,
+auth flag and private binding. The older V1 host producer has a different
+MongoDB contract and cannot be relabeled as V3. Their output
 includes the production run, application revision, technical fingerprint,
 deployment timestamp, observation timestamp and hashes of the raw host inputs.
 The host acquisition's carried protected receipt must match the operation's
@@ -186,8 +220,13 @@ counts and match counts. Do not put the expectation or export in Git.
 
 ## Timed end-to-end run
 
-Finish procedure development, private credential setup and fixture preparation
-before the benchmark. Preparation does not start the clock or qualify a release.
+Finish procedure development, private credential setup, fixture preparation,
+cloud API access and generated-operation validation before the benchmark.
+Preparation does not start the clock or qualify a release. Build the canonical
+synthetic package from `mofacts_config/Release Acceptance` and check it against
+the current upload contract during setup; do not repeat upload or AI generation
+for each release. For full-audit image proof, scan the selected Linux platform
+manifest digest, not only its multi-platform index.
 Freeze the operation manifests, then prepare a separate private timing directory:
 
 ```powershell
@@ -215,12 +254,16 @@ new build or CI run. Required Meteor invocations and corrective retries are
 covered by the release's initial authorization and remain individually recorded.
 Keep waiting and retries in the total. Checkpoint intervals include intervening
 work and are not CPU-time measurements. Use one operator to update the timer.
-Never change frozen operation bytes. If a failure requires a corrected candidate,
-prepare new immutable staging2 and production operations, then run
+Never change frozen operation bytes. If a failure requires a corrected operation,
+prepare new immutable operations for the changed targets, then run
 `node deploy/release/timing.mjs supersede <private-timing-directory> <new-staging2-operation.json> <new-production-operation.json> "nonsecret reason"`.
-This retains the original start, failed checkpoints and prior hashed operation
-references. All repair, verification and waiting time remains included. Old
-acceptance cannot finish the replacement operation. No release gate is waived.
+Pass the unchanged staging2 operation again when only production needs a
+corrected manifest. This retains the original start, failed checkpoints and
+prior hashed operation references. All repair, verification and waiting time
+remains included. The exact accepted production operation must match the final
+timer reference, even if that reference is rebound after acceptance. Old
+acceptance cannot finish a different production operation. No release gate is
+waived.
 A clock moving backwards fails rather than inventing a duration.
 
 `finish` requires this run's matching, hash-verified production acceptance in
