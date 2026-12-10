@@ -15,8 +15,8 @@ describe('Fixed-gain student model', () => {
     const expectation = projectFixedGainChoice(facts, { targetKind: 'expectation', targetId: 'a' }, action);
     const misconception = projectFixedGainChoice(facts, { targetKind: 'misconception', targetId: 'm' }, action);
     assert.deepEqual(expectation, misconception);
-    assert.equal(expectation.before, logistic(boundedLogit(.6) + .5), 'text uses assessed ability plus its canonical assistance');
-    assert.equal(expectation.best, logistic(boundedLogit(.6) + .5 + 2.8));
+    assert.equal(expectation.before, logistic(boundedLogit(.6)), 'question-only text has zero assistance');
+    assert.equal(expectation.best, logistic(boundedLogit(.6) + 2.8));
   });
   it('projects each fixed award from assisted mastery without changing the stored award', () => {
     const facts = [{ factType: 'instructional.activeCycle',

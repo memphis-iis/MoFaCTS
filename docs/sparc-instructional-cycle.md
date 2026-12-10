@@ -751,14 +751,15 @@ The review workbook in `docs/sparc-primitive-instructions-proposal.xlsx`
 contains the earlier 42 text/MC specifications and ten initial target assignments;
 the runtime now composes 112 specifications across all four response formats.
 
-Complete-move assistance logits are:
+Complete-move assistance is the sum of the move composition effect and the
+question response format effect, both in logits. Text is the reference format.
 
-| Composition | Text | Cloze | Multiple choice | True/false |
-| --- | ---: | ---: | ---: | ---: |
-| Question | 0.5 | 0.75 | 1 | 1.25 |
-| Explanation → Question | 1.5 | 1.75 | 2 | 2.25 |
-| Explanation → Written example/comparison → Question | 2.5 | 2.75 | 3 | 3.25 |
-| Explanation → Visual support → Question | 2.5 | 2.75 | 3 | 3.25 |
+| Move composition | Effect | Question response format | Effect |
+| --- | ---: | --- | ---: |
+| Question | 0 | Text | 0 |
+| Explanation → Question | 1 | Cloze | 0.25 |
+| Explanation → Written example/comparison → Question | 2 | Multiple choice | 0.5 |
+| Explanation → Visual support → Question | 2 | True/false | 0.75 |
 
 Selection temperature is 0.2.
 The expectation floor remains 0.2, OET is fixed at 0.8, and the current-target boundary is unchanged.
@@ -974,7 +975,7 @@ policies are retired together with their seven source packages in six variant
 directories and identified upload archives. Admin redirection to the competitive
 policy is removed. The categorized agent still uses `-abs(theta + assistance - OET)`,
 stable Boltzmann probabilities, temperature 0.2, expectancy floor 0.2, and fixed OET
-0.8. Its twelve assistance values and category-specific options remain as specified above.
+0.8. Its additive assistance effects and category-specific options remain as specified above.
 The categorized student retains the offered option and its target.
 
 ## History, installed lessons, and verification

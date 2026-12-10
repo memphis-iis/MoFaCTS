@@ -949,7 +949,7 @@ describe('Dynamic instruction production cycles', () => {
         && ['autotutor.expectation', 'autotutor.misconception'].includes(condition.factType)
         && JSON.stringify(condition.slots?.category) === JSON.stringify({ type: 'literal', value: category }))));
     }
-    assert.deepEqual(SPARC_CATEGORIZED_MOVE_DEFINITIONS.map(move => move.assistance), [.5, .75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.25, 2.5, 2.75, 3, 3.25]);
+    assert.deepEqual(SPARC_CATEGORIZED_MOVE_DEFINITIONS.map(move => move.assistance), [0, .25, .5, .75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 2, 2.25, 2.5, 2.75]);
   });
   it('routes every student category/composition/format combination to the same composed primitive and retains target transitions', async () => {
     for (const category of SPARC_TARGET_CATEGORIES) for (const option of SPARC_CATEGORIZED_MENU_OPTIONS.filter(option => option.id !== 'next-target')) {

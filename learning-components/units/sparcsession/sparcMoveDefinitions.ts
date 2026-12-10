@@ -196,14 +196,21 @@ export const SPARC_AUTOTUTOR_DIALOGUE_MOVE_DEFINITIONS = Object.freeze([
   }),
 ] as const satisfies readonly SparcMoveDefinition[]);
 
+const questionFormatAssistance: Readonly<Record<NonNullable<SparcMoveDefinition['responseFormat']>, number>> = {
+  text: 0,
+  cloze: 0.25,
+  'multiple-choice': 0.5,
+  'true-false': 0.75,
+};
+
 const categorizedMoveTemplates: readonly (Omit<SparcMoveDefinition, 'assistance'> & {
   readonly components: NonNullable<SparcMoveDefinition['components']>;
-  readonly assistance: Readonly<Record<NonNullable<SparcMoveDefinition['responseFormat']>, number>>;
+  readonly moveAssistance: number;
 })[] = [
-  { moveId: 'instruction.dynamic.question', components: ['question'], assistance: { text: 0.5, cloze: 0.75, 'multiple-choice': 1, 'true-false': 1.25 } },
-  { moveId: 'instruction.dynamic.explanation-question', components: ['explanation', 'question'], assistance: { text: 1.5, cloze: 1.75, 'multiple-choice': 2, 'true-false': 2.25 } },
-  { moveId: 'instruction.dynamic.explanation-rich-question', supportKind: 'written' as const, components: ['explanation', 'richContent', 'question'], assistance: { text: 2.5, cloze: 2.75, 'multiple-choice': 3, 'true-false': 3.25 } },
-  { moveId: 'instruction.dynamic.explanation-visual-question', supportKind: 'visual' as const, components: ['explanation', 'richContent', 'question'], assistance: { text: 2.5, cloze: 2.75, 'multiple-choice': 3, 'true-false': 3.25 } },
+  { moveId: 'instruction.dynamic.question', components: ['question'], moveAssistance: 0 },
+  { moveId: 'instruction.dynamic.explanation-question', components: ['explanation', 'question'], moveAssistance: 1 },
+  { moveId: 'instruction.dynamic.explanation-rich-question', supportKind: 'written' as const, components: ['explanation', 'richContent', 'question'], moveAssistance: 2 },
+  { moveId: 'instruction.dynamic.explanation-visual-question', supportKind: 'visual' as const, components: ['explanation', 'richContent', 'question'], moveAssistance: 2 },
 ].map((definition) => ({
   ...definition, components: definition.components as NonNullable<SparcMoveDefinition['components']>,
   version: 'v1', family: 'sparc-component', status: 'active', requiredFacts: ['controller.selectedAction'],
@@ -214,10 +221,10 @@ const categorizedMoveTemplates: readonly (Omit<SparcMoveDefinition, 'assistance'
 }));
 
 /** Four compositions in four response formats share the component generator and node renderer. */
-export const SPARC_CATEGORIZED_MOVE_DEFINITIONS: readonly SparcMoveDefinition[] = categorizedMoveTemplates.flatMap(definition =>
+export const SPARC_CATEGORIZED_MOVE_DEFINITIONS: readonly SparcMoveDefinition[] = categorizedMoveTemplates.flatMap(({ moveAssistance, ...definition }) =>
   SPARC_QUESTION_RESPONSE_FORMATS.map(responseFormat => ({
     ...definition, moveId: `${definition.moveId}.${responseFormat}`, responseFormat,
-    assistance: definition.assistance[responseFormat],
+    assistance: moveAssistance + questionFormatAssistance[responseFormat],
     version: 'v3', promptId: `${definition.promptId}.${responseFormat}`, promptVersion: definition.components.includes('richContent') ? 'v4' : 'v3',
     outputSchemaVersion: 'v3',
     // Category-aware learning-process focuses are composed at request construction.
