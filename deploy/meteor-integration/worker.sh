@@ -149,7 +149,7 @@ available_kib=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
 
 docker network create --label "$label" "$name" > /dev/null
 docker run -d --name "$name-mongodb" --label "$label" --network "$name" --network-alias mongodb \
-  --memory 384m --memory-swap 384m --cpus 0.25 \
+  --memory 768m --memory-swap 768m --cpus 0.5 \
   mongo:8.0.34 --replSet mofacts-ci-rs --bind_ip_all --wiredTigerCacheSizeGB 0.25 > /dev/null
 coordinator node "$job/source/mofacts/scripts/ciMongoReadiness.cjs" wait "$name-mongodb" ping
 docker exec "$name-mongodb" mongosh --quiet --eval \

@@ -52,7 +52,7 @@ const resourceLimit = (value, memoryMiB, nanoCpus) => {
   return { memoryMiB: row.memoryBytes / 1024 ** 2, cpus: row.nanoCpus / 1e9 };
 };
 const workerLimits = resourceLimit(resources.worker, 8192, 2e9);
-const mongoLimits = resourceLimit(resources.mongo, 384, 0.25e9);
+const mongoLimits = resourceLimit(resources.mongo, 768, 0.5e9);
 let startupRegistryDigestSha256;
 if (flag === '--with-startup-registry') {
   const { readNativeStartupRegistry } = require(path.join(app, 'scripts/security-audit/qualification/registryProjection.mjs'));

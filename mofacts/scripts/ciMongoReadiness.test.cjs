@@ -23,14 +23,18 @@ test('CI MongoDB accepts compatible host kernels and rejects the allocator incom
   }
 });
 
-test('CI Mongo readiness tolerates initial connection refusal while the container is running', async () => {
+test('CI Mongo readiness requires a native reply after connection refusal or empty zero-exit output', async () => {
   let probes = 0;
   let sleeps = 0;
   await waitForCiMongo(container, 'ping', undefined, {
     runDocker: async (args) => {
       if (args[0] === 'inspect') return result(0, 'running\n');
       probes += 1;
-      return result(probes < 3 ? 1 : 0);
+      if (probes === 1) return result(1);
+      if (probes === 2) return result(0);
+      let stdout = '';
+      vm.runInNewContext(args.at(-1), { db: { adminCommand: () => ({ ok: 1 }) }, print: (value) => { stdout = value; } });
+      return result(0, stdout);
     },
     sleep: async () => { sleeps += 1; },
   });
@@ -87,9 +91,9 @@ test('primary readiness requires a successful hello, the configured set, and a w
     const operation = waitForCiMongo(container, 'primary', 'mofacts-ci-rs', {
       runDocker: async (args) => {
         if (args[0] === 'inspect') return result(0, 'running');
-        let code;
-        vm.runInNewContext(args.at(-1), { db: { hello: () => hello }, quit: (value) => { code = value; } });
-        return result(code);
+        let stdout = '';
+        vm.runInNewContext(args.at(-1), { db: { hello: () => hello }, print: (value) => { stdout = value; } });
+        return result(0, stdout);
       },
       sleep: async () => {},
     });

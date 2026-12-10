@@ -85,8 +85,12 @@ after test-driver cleanup. Do not normalize a retained capture after testing
 or waive the source-integrity check to turn a failed run into a pass.
 
 The complete suite uses a fresh MongoDB 8.0.34 replica set and synthetic CI
-settings. Setup is capped at 2 GiB. The current test-worker cap is 8 GiB/two CPUs
-and MongoDB at 384 MiB/0.25 CPUs; there is no swap allowance beyond RAM.
+settings. The Mongo readiness probe requires a successful native response before
+replica-set initialization and confirms a writable primary before Meteor starts.
+Setup is capped at 2 GiB. The current test-worker cap is 8 GiB/two CPUs
+and MongoDB at 768 MiB/half a CPU; there is no swap allowance beyond RAM. A
+December 10 readiness reproduction recorded Docker OOM kills in the former
+384 MiB Mongo container while its local admin shell was checking startup.
 At least 10,240 MiB available host memory is required before starting that profile.
 The 2026-12-07 SPARC candidate completed server tests under the former 6 GiB cap,
 then Docker reported an OOM kill during the client phase. Preserve that failed

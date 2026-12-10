@@ -11,9 +11,9 @@ test('protected host auditor enforces explicit helper absence and exact Mongo ob
 }, () => {
   const harness = fileURLToPath(new URL('./helpers/hostExposureHarness.py', import.meta.url));
   const result = spawnSync(root ? 'python3' : 'sudo', root ? [harness] : ['-n', 'python3', harness], {
-    // The harness still limits each case to 15 seconds. Allow headroom for the
-    // complete set of Bash and jq fixtures on the operator's Linux worker.
-    encoding: 'utf8', timeout: 180000, maxBuffer: 16 * 1024,
+    // Each case is limited to 15 seconds by the harness. This aggregate limit
+    // also covers process startup across all cases on a busy release worker.
+    encoding: 'utf8', timeout: 8 * 60 * 1000, maxBuffer: 16 * 1024,
   });
   assert.ifError(result.error);
   assert.equal(result.status, 0, 'Protected host exposure fixtures failed: ' + result.stderr);

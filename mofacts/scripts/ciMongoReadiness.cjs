@@ -3,6 +3,7 @@ const { promisify } = require('node:util');
 
 const execFileAsync = promisify(execFile);
 const MAX_ATTEMPTS = 60;
+const READY = 'mofacts-ci-mongo-ready';
 const DIAGNOSTIC_FORMAT = 'status={{.State.Status}} exitCode={{.State.ExitCode}} oomKilled={{.State.OOMKilled}} error={{json .State.Error}} image={{.Config.Image}} imageId={{.Image}}';
 
 // MongoDB 8.0's allocator is incompatible with Linux 6.19 through 7.0.13.
@@ -41,11 +42,12 @@ async function runDocker(args) {
 }
 
 function readinessProbe(phase, replicaSetName) {
-  if (phase === 'ping') return 'quit(db.adminCommand({ping:1}).ok === 1 ? 0 : 1)';
+  const confirm = `print(${JSON.stringify(READY)});`;
+  if (phase === 'ping') return `const ping = db.adminCommand({ping:1}); if (ping.ok === 1) ${confirm}`;
   if (phase !== 'primary' || typeof replicaSetName !== 'string' || !/^[A-Za-z0-9_-]+$/.test(replicaSetName)) {
     throw new Error('Primary readiness requires the explicitly configured replica-set name.');
   }
-  return `const hello = db.hello(); quit(hello.ok === 1 && hello.setName === ${JSON.stringify(replicaSetName)} && hello.isWritablePrimary === true ? 0 : 1)`;
+  return `const hello = db.hello(); if (hello.ok === 1 && hello.setName === ${JSON.stringify(replicaSetName)} && hello.isWritablePrimary === true) ${confirm}`;
 }
 
 async function waitForCiMongo(containerName, phase, replicaSetName, dependencies = {}) {
@@ -59,8 +61,8 @@ async function waitForCiMongo(containerName, phase, replicaSetName, dependencies
     if (state.stdout.trim() !== 'running') {
       throw new Error(`CI MongoDB container stopped before ${phase} readiness.`);
     }
-    const result = await invoke(['exec', containerName, 'mongosh', '--quiet', '--eval', probe]);
-    if (result.exitCode === 0) return;
+    const result = await invoke(['exec', containerName, 'mongosh', '--quiet', '--norc', '--eval', probe]);
+    if (result.exitCode === 0 && result.stdout.trim() === READY) return;
     if (result.exitCode === -1) throw new Error(`CI MongoDB ${phase} probe could not complete.`);
     if (attempt < MAX_ATTEMPTS) await sleep(1000);
   }

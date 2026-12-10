@@ -24,7 +24,7 @@ function fixture(changes = () => {}, registry) {
     'meteor-run.json': run, 'test-state.json': { Running: false, OOMKilled: false, ExitCode: 0 },
     'resource-limits.json': {
       worker: { memoryBytes: 8192 * 1024 ** 2, memorySwapBytes: 8192 * 1024 ** 2, nanoCpus: 2e9 },
-      mongo: { memoryBytes: 384 * 1024 ** 2, memorySwapBytes: 384 * 1024 ** 2, nanoCpus: 0.25e9 },
+      mongo: { memoryBytes: 768 * 1024 ** 2, memorySwapBytes: 768 * 1024 ** 2, nanoCpus: 0.5e9 },
     },
     'isolation.json': { schema: 'NativeIntegrationIsolationV1', dockerSocketAbsent: true,
       workerUid: 2000, effectiveCapabilitiesZero: true, readOnlyMountsVerified: 2, readOnlyFileOperationsRefused: 4, testCopyWritable: true } };
@@ -55,7 +55,7 @@ test('native receipt preserves pending outcomes and cannot overwrite evidence', 
   assert.equal(receipt.mongoImageId, 'sha256:' + '3'.repeat(64));
   assert.equal(Object.hasOwn(receipt, 'toolImageConfig'), false);
   assert.equal(Object.hasOwn(receipt, 'mongoImageConfig'), false);
-  assert.deepEqual(receipt.limits, { workerMemoryMiB: 8192, mongoMemoryMiB: 384, workerCpus: 2, mongoCpus: 0.25 });
+  assert.deepEqual(receipt.limits, { workerMemoryMiB: 8192, mongoMemoryMiB: 768, workerCpus: 2, mongoCpus: 0.5 });
   assert.notEqual(repeatedStatus, 0);
 });
 

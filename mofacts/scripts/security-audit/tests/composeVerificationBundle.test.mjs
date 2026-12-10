@@ -57,7 +57,7 @@ function fixture({ omitCase = false, amendReceipt = () => {} } = {}) {
     startedAt: '2026-11-24T00:00:00Z', finishedAt: '2026-11-24T00:05:00Z',
     environments: environments.map(({ side, modules, counts, hookFailures }) =>
       ({ side, moduleCount: modules.length, counts, hookFailures })),
-    limits: { workerMemoryMiB: 8192, mongoMemoryMiB: 384, workerCpus: 2, mongoCpus: 0.25 },
+    limits: { workerMemoryMiB: 8192, mongoMemoryMiB: 768, workerCpus: 2, mongoCpus: 0.5 },
     isolation: { schema: 'NativeIntegrationIsolationV1', dockerSocketAbsent: true, workerUid: 2000,
       effectiveCapabilitiesZero: true, readOnlyMountsVerified: 2, readOnlyFileOperationsRefused: 4, testCopyWritable: true },
   };
