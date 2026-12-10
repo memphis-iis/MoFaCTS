@@ -1,17 +1,13 @@
 # Official MongoDB binaries and entrypoint with maintained Wolfi runtime packages.
 # Preserve the existing UID/GID, database layout and complete database tool set.
 # MoFaCTS owns this container integration; see the complete-system release guide.
-FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS go
+FROM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS go
 FROM node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS yaml
 WORKDIR /yaml
 RUN npm pack js-yaml@3.15.2 \
     && tar -xzf js-yaml-3.15.2.tgz
 
-FROM mongo:8.0.38@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4 AS runtime
-
-RUN apt-get update \
-    && apt-get upgrade -y \
-    && rm -rf /var/lib/apt/lists/*
+FROM mongo:8.0.40@sha256:c64925bc6136f6046740ea268a9d0e6a989121bbc4bb788c944520005c368fb6 AS runtime
 
 FROM runtime AS utilities
 COPY --from=go /usr/local/go /usr/local/go
@@ -27,7 +23,7 @@ WORKDIR /gosu
 RUN go get golang.org/x/sys@v0.44.0 \
     && CGO_ENABLED=0 go build -trimpath -o /out/gosu .
 WORKDIR /tools
-RUN go mod edit -require=golang.org/x/crypto@v0.59.0 -require=golang.org/x/net@v0.62.0 \
+RUN go mod edit -require=golang.org/x/crypto@v0.59.0 -require=golang.org/x/net@v0.64.0 \
     && go mod tidy \
     && go mod vendor \
     && ./make build
@@ -43,8 +39,10 @@ COPY --from=utilities /out/gosu /usr/local/bin/gosu
 COPY --from=runtime /usr/local/bin/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 COPY --from=runtime /js-yaml.js /js-yaml.js
 COPY --from=yaml /yaml/package/ /opt/js-yaml/
-ENV HOME=/data/db MONGO_VERSION=8.0.38
-RUN gosu mongodb true && mongod --version && mongosh --version && mongodump --version && mongorestore --version
+ENV HOME=/data/db MONGO_VERSION=8.0.40
+RUN gosu mongodb true \
+    && mongod --version | grep -Fx "db version v$MONGO_VERSION" \
+    && mongosh --version && mongodump --version && mongorestore --version
 VOLUME /data/db /data/configdb
 EXPOSE 27017
 ENTRYPOINT ["docker-entrypoint.sh"]

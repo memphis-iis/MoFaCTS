@@ -222,6 +222,11 @@ probe and process inspection tools. A successful `mongod --version` check is
 not a startup or upgrade test. Do not edit the upstream entrypoint merely to
 bypass a missing dependency.
 
+Select security patch versions through the digest-pinned official MongoDB
+image. Keep its server binaries and entrypoint together. The image build checks
+the server binary against the declared patch version. Scan the Go-built
+database utilities and privilege helper as well as the runtime packages.
+
 Before freezing the candidate, test both clean initialization and an upgrade
 from the exact production version using isolated synthetic records. Verify
 existing records and indexes, anonymous denial, least privilege, Change
