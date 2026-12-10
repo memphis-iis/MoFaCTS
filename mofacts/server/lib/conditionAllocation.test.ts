@@ -89,7 +89,6 @@ function fixture(mode = 'not-max', countcompletion = 'end') {
         }
         return { matchedCount: 1 };
       },
-      insertOne: async () => { throw Error('not used'); },
     },
     states: {
       findOne: async (selector, options) => { check(options); return structuredClone(states.find(s => s.userId === selector.userId && s.TDFId === selector.TDFId) || null); },

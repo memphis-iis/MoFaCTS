@@ -93,7 +93,7 @@ describe('approved progress-privacy selection on the registered Meteor publicati
     const conditionRowId = Random.id();
     const sharedRowId = Random.id();
     const otherRowId = Random.id();
-    const rows = [[ids.root, rootRowId], [ids.condition, conditionRowId], [ids.shared, sharedRowId], [ids.other, otherRowId]];
+    const rows = [[ids.root, rootRowId], [ids.condition, conditionRowId], [ids.shared, sharedRowId], [ids.other, otherRowId]] as const;
     const sockets: WebSocket[] = [];
 
     function openConnection() {

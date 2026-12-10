@@ -62,7 +62,7 @@ export type ConditionStateWrite = {
   allocateCondition?: boolean;
 };
 export type ConditionAllocationDeps = {
-  tdfs: RawCollection;
+  tdfs: Pick<RawCollection, 'findOne' | 'updateOne'>;
   states: RawCollection;
   transaction: <T>(work: (session: unknown) => Promise<T>) => Promise<T>;
   newId: () => string;

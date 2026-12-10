@@ -149,6 +149,15 @@ receipt mounts. Preserve least-privilege MCP accounts and loopback bindings only
 on environments where those optional services remain intentionally enabled;
 production MCP services are retired.
 
+The application's npm lockfile and Meteor's packaged dependencies have separate
+owners. When an advisory affects a Meteor-owned package, check the final image
+for its installed path as well as every nested copy. The build's locked runtime
+dependency manifest owns version replacements for Meteor's bundled MongoDB
+driver and selector parser. The image build checks package loading and version
+resolution. Qualify authenticated MongoDB, Change Streams, and app startup on the
+resulting image before promotion. Recheck these replacements against the official
+Meteor packages when changing the pinned release.
+
 Inventory all running and restartable containers on each target using
 metadata-only Docker inspection. For each service record its Compose project
 and configuration owner, immutable registry digest, Linux platform digest,

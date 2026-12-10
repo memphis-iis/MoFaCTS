@@ -8,6 +8,7 @@ SERVER_NPM_ROOT="$APP_BUNDLE_FOLDER/bundle/programs/server/npm/node_modules/mete
 ACCOUNTS_NPM_ROOT="$SERVER_NPM_ROOT/accounts-password/node_modules"
 EMAIL_NPM_ROOT="$SERVER_NPM_ROOT/email/node_modules"
 MINIFIER_CSS_NPM_ROOT="$SERVER_NPM_ROOT/minifier-css/node_modules"
+MONGO_NPM_ROOT="$SERVER_NPM_ROOT/npm-mongo/node_modules"
 WEBAPP_NPM_ROOT="$SERVER_NPM_ROOT/webapp/node_modules"
 REPLACEMENT_MANIFEST="$(dirname -- "${BASH_SOURCE[0]}")/runtime-npm"
 HARDENING_WORKDIR="$(mktemp -d)"
@@ -62,6 +63,8 @@ assert_package_version "$MINIFIER_CSS_NPM_ROOT/postcss/package.json" '8.5.1'
 assert_package_version "$MINIFIER_CSS_NPM_ROOT/nanoid/package.json" '3.3.15'
 assert_package_version "$MINIFIER_CSS_NPM_ROOT/source-map-js/package.json" '1.2.1'
 assert_package_version "$MINIFIER_CSS_NPM_ROOT/svgo/package.json" '2.8.2'
+assert_package_version "$MINIFIER_CSS_NPM_ROOT/css-what/package.json" '6.2.2'
+assert_package_version "$MONGO_NPM_ROOT/mongodb/package.json" '6.16.0'
 assert_package_version "$MINIFIER_CSS_NPM_ROOT/browserslist/package.json" '4.28.4'
 DDP_NPM_ROOT="$SERVER_NPM_ROOT/ddp-server/node_modules"
 SOCKJS_NPM_ROOT="$DDP_NPM_ROOT/sockjs/node_modules"
@@ -88,6 +91,8 @@ replace_package "$EMAIL_NPM_ROOT" openpgp
 replace_package "$WEBAPP_NPM_ROOT" tmp
 replace_package "$SOCKJS_NPM_ROOT" websocket-driver
 replace_package "$WEBAPP_NPM_ROOT" cookie
+replace_package "$MONGO_NPM_ROOT" mongodb
+replace_package "$MINIFIER_CSS_NPM_ROOT" css-what
 for owner in logging ecmascript ecmascript-runtime; do
   replace_package "$SERVER_NPM_ROOT/$owner/node_modules" @babel/runtime
 done
@@ -118,15 +123,26 @@ assert.equal(require(minifier + '/colord').colord('#fff').toHex(), '#ffffff');
 assert.equal(require(minifier + '/postcss-selector-parser')().processSync('.lesson'), '.lesson');
 NODE
 
-node - "$WEBAPP_NPM_ROOT" "$MINIFIER_CSS_NPM_ROOT" "$EMAIL_NPM_ROOT" <<'NODE'
-const [webappRoot, minifierRoot, emailRoot] = process.argv.slice(2);
+node - "$WEBAPP_NPM_ROOT" "$MINIFIER_CSS_NPM_ROOT" "$EMAIL_NPM_ROOT" "$MONGO_NPM_ROOT" <<'NODE'
+const assert = require('node:assert/strict');
+const { createRequire } = require('node:module');
+const [webappRoot, minifierRoot, emailRoot, mongoRoot] = process.argv.slice(2);
 const tmp = require(webappRoot + '/tmp');
 const postcss = require(minifierRoot + '/postcss');
 const { nanoid } = require(minifierRoot + '/nanoid');
 const { optimize } = require(minifierRoot + '/svgo');
 const browserslist = require(minifierRoot + '/browserslist');
 const nodemailer = require(emailRoot + '/nodemailer');
-const emailRequire = require('node:module').createRequire(emailRoot + '/package.json');
+const emailRequire = createRequire(emailRoot + '/package.json');
+const resolveFromSvgo = createRequire(minifierRoot + '/svgo/package.json');
+const resolveFromCssSelect = createRequire(resolveFromSvgo.resolve('css-select'));
+assert.equal(resolveFromCssSelect('css-what/package.json').version, '8.1.0');
+const { parse, stringify } = resolveFromCssSelect('css-what');
+assert.equal(stringify(parse('svg > path[data-kind="line"]')), 'svg > path[data-kind="line"]');
+const { MongoClient } = require(mongoRoot + '/mongodb');
+const mongo = new MongoClient('mongodb://mongodb:27017/mofacts?replicaSet=rs0');
+assert.equal(mongo.db().databaseName, 'mofacts');
+assert.equal(mongo.options.replicaSet, 'rs0');
 const temporaryFile = tmp.fileSync();
 temporaryFile.removeCallback();
 const css = postcss.parse('a{color:red}', { from: 'input.css' }).toResult({ map: { inline: false } });

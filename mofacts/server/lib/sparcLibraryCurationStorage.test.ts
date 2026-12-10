@@ -47,7 +47,10 @@ describe('Instructional library curation Mongo contract', () => {
     assert.deepEqual(removedAssets, [assetId]);
     assert.deepEqual(Object.keys((await SparcInstructionalRemovals.findOneAsync(assetId))!).sort(), ['_id', 'removedAt']);
     assert.equal(await library().countDocuments({ _id: { $in: ['curationTestUnrelatedText', 'curationTestUnrelatedVideo'] } }), 2);
-    for (const { name, row } of retained) assert.deepEqual(await db().collection(collectionMongoName(name)).findOne({ _id: row._id }), row);
+    for (const { name, row } of retained) {
+      const collection = db().collection<{ _id: string }>(collectionMongoName(name));
+      assert.deepEqual(await collection.findOne({ _id: row._id }), row);
+    }
   });
   it('resumes pending image cleanup when its catalog entry is already gone', async () => {
     const assetId = 'curationTestUncataloguedImage';

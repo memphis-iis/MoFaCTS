@@ -1,5 +1,6 @@
 import { Meteor } from 'meteor/meteor';
 import { Mongo } from 'meteor/mongo';
+import type { Document } from 'mongodb';
 import { Roles } from 'meteor/alanning:roles';
 import { FilesCollection } from 'meteor/ostrio:files';
 import { collectionMongoName } from './collectionOwnership';
@@ -14,11 +15,14 @@ import { dailyLessonPackageLimit, contentMediaStimuliSetId, validateDynamicAsset
  * are split into dedicated modules.
  */
 
-const Tdfs = new Mongo.Collection(collectionMongoName('Tdfs'));
+// These collections persist Meteor string IDs, including in raw Mongo queries.
+type StringIdDocument = Document & { _id: string };
+
+const Tdfs = new Mongo.Collection<StringIdDocument>(collectionMongoName('Tdfs'));
 const Assignments = new Mongo.Collection(collectionMongoName('Assignments'));
-const Courses = new Mongo.Collection(collectionMongoName('Courses'));
+const Courses = new Mongo.Collection<StringIdDocument>(collectionMongoName('Courses'));
 const GlobalExperimentStates = new Mongo.Collection(collectionMongoName('GlobalExperimentStates'));
-const Histories = new Mongo.Collection(collectionMongoName('Histories'));
+const Histories = new Mongo.Collection<StringIdDocument>(collectionMongoName('Histories'));
 const StimulusCrowdStats = new Mongo.Collection(collectionMongoName('StimulusCrowdStats'));
 const Items = new Mongo.Collection(collectionMongoName('Items'));
 const Stims = new Mongo.Collection(collectionMongoName('Stims'));
@@ -85,7 +89,7 @@ const DynamicAssets = new FilesCollection({
       if (!tdf || (!isAdmin && (tdf as any).ownerId !== userId && !hasSharedAccess)) {
         throw new Meteor.Error('not-authorized', 'You cannot upload media for this content');
       }
-      const stimuliSetId = contentMediaStimuliSetId(tdf);
+      const stimuliSetId = contentMediaStimuliSetId({ stimuliSetId: tdf.stimuliSetId });
       if (stimuliSetId === null || stimuliSetId !== meta.stimuliSetId) {
         throw new Meteor.Error('invalid-upload-target', 'The media stimuli set does not match the selected content');
       }

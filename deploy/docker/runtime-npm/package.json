@@ -8,7 +8,9 @@
     "caniuse-lite": "1.0.30001810",
     "colord": "2.9.4",
     "cookie": "0.7.2",
+    "css-what": "8.1.0",
     "electron-to-chromium": "1.5.420",
+    "mongodb": "7.8.0",
     "nanoid": "3.3.18",
     "node-releases": "2.0.54",
     "openpgp": "5.11.3",
@@ -32,6 +34,11 @@
     "postcss": {
       "nanoid": "$nanoid",
       "source-map-js": "$source-map-js"
+    },
+    "svgo": {
+      "css-select": {
+        "css-what": "$css-what"
+      }
     }
   }
 }
