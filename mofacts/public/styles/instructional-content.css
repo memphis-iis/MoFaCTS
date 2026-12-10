@@ -1557,7 +1557,13 @@
 }
 
 /* Route-owned SPARC tools. Only clearance is measured; CSS owns placement. */
-.sparc-tools-route { position: relative; min-width: 0; }
+.sparc-tools-route {
+  --lesson-tools-clearance: 0px;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
 .sparc-tools-stack {
   font-family: var(--app-font-family); font-size: var(--app-font-size-base); line-height: var(--app-line-height-normal);
   position: absolute; top: var(--app-space-2); inset-inline-end: var(--app-space-2); z-index: 4;
@@ -1566,7 +1572,7 @@
 }
 .sparc-tools-stack[hidden], .sparc-tools-stack [hidden] { display: none !important; }
 .sparc-tools-route .sparc-surface:not(.sparc-auto-tutor-dialogue-surface), .sparc-tools-route .worksheet {
-  padding-block-start: calc(var(--sparc-tools-clearance, 0px) + var(--app-space-3));
+  padding-block-start: calc(var(--lesson-tools-clearance) + var(--app-space-3));
 }
 .sparc-tools-stack .sparc-auto-tutor-progress-popout { position: static; max-width: 100%; flex-shrink: 0; }
 .sparc-tools-popout {
@@ -1880,7 +1886,7 @@ body.sparc-tools-math {
   background: var(--app-state-disabled-surface-color);
   color: color-mix(in srgb, var(--app-text-color) 70%, var(--learning-card-surface-color));
 }
-.sparc-student-menu-column button:hover:not(:disabled) {
+.sparc-student-menu-column button[aria-pressed="false"]:hover:not(:disabled) {
   background: var(--app-state-hover-surface-color);
   color: var(--app-text-color);
 }
@@ -1904,6 +1910,9 @@ body.sparc-tools-math {
 .sparc-learning-preview-track {
   position: relative;
   isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   min-block-size: var(--app-button-height);
   border: var(--app-border-width) solid var(--app-text-color);
   border-radius: var(--app-border-radius-sm);
@@ -1933,16 +1942,13 @@ body.sparc-tools-math {
     transparent calc(var(--app-border-width) * 2) calc(var(--app-space-1) * 2));
 }
 .sparc-learning-preview-labels {
-  box-sizing: border-box;
-  min-inline-size: min(100%, 22em);
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: var(--app-space-1);
-  min-block-size: inherit;
   padding-inline: var(--app-space-2);
 }
-.sparc-learning-preview-labels span {
+.sparc-learning-preview-labels span, .sparc-learning-preview-delta {
   /* Theme surfaces keep labels readable over both fill and hatching. */
   background: var(--learning-card-surface-color);
   color: var(--app-text-color);
@@ -1950,7 +1956,12 @@ body.sparc-tools-math {
   padding-inline: var(--app-space-1);
   white-space: nowrap;
 }
-.sparc-learning-preview-labels.is-loss .sparc-learning-preview-delta { order: 1; }
+.sparc-learning-preview-delta-row { display: flex; }
+.sparc-learning-preview-delta {
+  flex: none;
+  margin-inline: auto;
+}
+.sparc-learning-preview-delta-row.near-end { flex-direction: row-reverse; }
 .sparc-learning-preview-endpoint {
   position: absolute;
   inset-block: 0;
@@ -1979,6 +1990,11 @@ body.sparc-tools-math {
   gap: var(--app-space-2);
   padding-block-start: var(--app-space-2);
   border-block-start: var(--app-border-width) solid var(--border-color);
+}
+.sparc-learning-preview-actions .btn[aria-pressed="true"]:hover {
+  background-color: var(--app-primary-action-surface-color);
+  border-color: var(--btn-border-color);
+  color: var(--app-primary-action-text-color);
 }
 
 /* Only opted-in menus use the preview card; ordinary selection keeps its layout. */

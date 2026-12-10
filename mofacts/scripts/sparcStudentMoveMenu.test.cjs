@@ -53,7 +53,8 @@ it('keeps single choices, submits one combined move, and scales unwrapped column
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   try {
-    await page.setContent('<main id="menu" style="width:420px;max-width:100%;margin:auto"></main>');
+    await page.setContent('<!doctype html><main id="menu" style="width:420px;max-width:100%;margin:auto"></main>');
+    await page.addStyleTag({ path: path.join(app, 'public/vendor/bootstrap/5.2.3/css/bootstrap.min.css') });
     await page.addStyleTag({ content: fs.readFileSync(path.join(app, 'public/styles/classic.css'), 'utf8') + '\n' + fs.readFileSync(path.join(app, 'public/styles/instructional-content.css'), 'utf8') });
     await page.addScriptTag({ content: fs.readFileSync(path.join(directory, 'bundle.js'), 'utf8') });
     await page.evaluate(node => window.mountMenu(node), node);
@@ -65,15 +66,27 @@ it('keeps single choices, submits one combined move, and scales unwrapped column
     await page.locator('.sparc-student-menu-column').nth(1).getByRole('button').first().click();
     await page.getByRole('button', { name: 'Text answer' }).click();
     const track = page.locator('.sparc-learning-preview-track');
+    const assertDeltaCentered = async () => {
+      const offset = await track.evaluate(element => {
+        const center = selector => {
+          const rect = element.querySelector(selector).getBoundingClientRect();
+          return (rect.left + rect.right) / 2;
+        };
+        return center('.sparc-learning-preview-delta') - center('.sparc-learning-preview-gain');
+      });
+      assert.ok(Math.abs(offset) < 1, 'Gain or loss text is centered on the hatched interval');
+    };
     assert.equal(await track.count(), 1);
     await track.evaluate(element => { window.previewTrack = element; });
     assert.match(await track.innerText(), /Mastery 40%/);
     assert.match(await track.innerText(), /Gain 40%/);
+    await assertDeltaCentered();
     assert.match(await page.locator('.sparc-learning-preview .sr-only').textContent(), /Best Case: 80%/);
     await page.getByRole('button', { name: 'Worst Case' }).click();
     assert.match(await page.locator('.sparc-learning-preview .sr-only').textContent(), /Worst Case: 50%/);
     assert.equal(await track.evaluate(element => element === window.previewTrack), true);
     assert.match(await track.innerText(), /Gain 10%/);
+    await assertDeltaCentered();
     assert.doesNotMatch(await track.innerText(), /logits/);
     assert.equal(await track.locator('.sparc-learning-preview-goal').evaluate(el => el.style.insetInlineStart), '80%');
     assert.equal(await track.locator('svg').count(), 1);
@@ -90,6 +103,7 @@ it('keeps single choices, submits one combined move, and scales unwrapped column
     const loss = track.locator('.sparc-learning-preview-gain.is-loss');
     assert.equal(await loss.count(), 1);
     assert.match(await track.innerText(), /Loss 19.7%/);
+    await assertDeltaCentered();
     assert.equal(await loss.evaluate(el => el.style.insetInlineStart), '40.3%');
     assert.ok(await loss.evaluate(el => parseFloat(el.style.inlineSize) > 19));
     await page.locator('.sparc-assisted-menu').screenshot({ path: path.join(directory, 'loss-preview.png') });
@@ -158,7 +172,12 @@ it('keeps single choices, submits one combined move, and scales unwrapped column
         same: { choices: { 'question.text': { before: 0.405, best: 0.735, worst: 0.578, bestGain: 1.4, worstGain: 0.7 } } },
       } }), node);
       await page.evaluate(() => { window.menuLocale = 'en'; });
-      await page.locator('.sparc-student-menu-column').nth(1).getByRole('button').first().click();
+      const moveButton = page.locator('.sparc-student-menu-column').nth(1).getByRole('button').first();
+      await moveButton.click();
+      assert.ok(await moveButton.evaluate(button => button.matches('button:hover')));
+      const selectedColor = await moveButton.evaluate(button => getComputedStyle(button).backgroundColor);
+      await page.mouse.move(0, 0);
+      assert.equal(await moveButton.evaluate(button => getComputedStyle(button).backgroundColor), selectedColor);
       await page.locator('.sparc-student-menu-column').nth(2).getByRole('button').first().click();
       const preview = page.locator('.sparc-learning-preview');
       assert.equal(await page.locator('.sparc-student-menu-column').nth(1).getByRole('button').first().getAttribute('aria-pressed'), 'true');
@@ -168,6 +187,7 @@ it('keeps single choices, submits one combined move, and scales unwrapped column
         await page.evaluate(width => { document.querySelector('#menu').style.width = width === 900 ? '800px' : '100%'; }, width);
         await page.locator('.sparc-assisted-menu').screenshot({ path: path.join(directory, themeName + '-' + width + '-preview.png') });
         assert.ok(await track.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'Preview labels stay inside the bar');
+        await assertDeltaCentered();
         assert.doesNotMatch(await track.innerText(), /Criterion:|Best Case:|Current knowledge|Chance of/);
         assert.equal(await preview.locator('.sr-only').evaluate(el => getComputedStyle(el).clip), 'rect(0px, 0px, 0px, 0px)');
       }
@@ -187,8 +207,13 @@ it('keeps single choices, submits one combined move, and scales unwrapped column
       assert.deepEqual(initialColors.best, initialColors.confirm, themeName);
       assert.notDeepEqual(initialColors.worst, initialColors.best, themeName);
       assert.equal(initialColors.bar, initialColors.best[0], themeName);
-      await preview.locator('button[aria-pressed="false"]').click();
+      const worst = preview.getByRole('button', { name: 'Worst Case' });
+      await worst.click();
+      assert.ok(await worst.evaluate(button => button.matches('button:hover')));
+      await worst.evaluate(button => Promise.all(button.getAnimations().map(animation => animation.finished)));
+      assert.deepEqual((await controlColors()).worst, initialColors.best, themeName);
       await page.mouse.move(0, 0);
+      await preview.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)));
       const switchedColors = await controlColors();
       assert.deepEqual(switchedColors.worst, initialColors.best, themeName);
       assert.deepEqual(switchedColors.best, initialColors.worst, themeName);
@@ -298,7 +323,15 @@ it('keeps single choices, submits one combined move, and scales unwrapped column
     const marker = projectSparcMenuOperations(JSON.parse(JSON.stringify(replay)))[0].node;
     for (const themeName of ['mofacts-default', 'dark-industrial']) for (const width of [390, 1000]) {
       await page.setViewportSize({ width, height: 550 });
-      await page.setContent('<main id="fixture" style="height:500px"></main>');
+      await page.setContent(`<!doctype html><div class="theme-bootstrap theme-bootstrap-ready">
+        <header style="flex:0 0 50px"></header>
+        <div id="content-root" class="content-container">
+          <div class="sparc-tools-route">
+            <div class="sparc-tools-stack" hidden></div>
+            <main id="fixture" style="height:100%;display:flex;flex-direction:column;overflow:hidden"></main>
+          </div>
+        </div>
+      </div>`);
       await page.addStyleTag({ content: fs.readFileSync(path.join(app, 'public/styles/classic.css'), 'utf8') + '\n' + fs.readFileSync(path.join(app, 'public/styles/instructional-content.css'), 'utf8') });
       const theme = JSON.parse(fs.readFileSync(path.join(app, `public/themes/${themeName}.json`), 'utf8'));
       await page.evaluate(properties => {
@@ -313,6 +346,15 @@ it('keeps single choices, submits one combined move, and scales unwrapped column
       await page.waitForFunction(() => {
         const chat = document.querySelector('.sparc-auto-tutor-chat');
         return chat.scrollHeight > chat.clientHeight && chat.scrollHeight - chat.clientHeight - chat.scrollTop <= 1;
+      });
+      const chat = page.locator('.sparc-auto-tutor-chat');
+      const bounds = await chat.boundingBox();
+      assert.ok(bounds.y + bounds.height <= 551, 'The lesson scrollbar stays within the viewport');
+      await chat.hover();
+      await page.mouse.wheel(0, -150);
+      await page.waitForFunction(() => {
+        const chat = document.querySelector('.sparc-auto-tutor-chat');
+        return chat.scrollHeight - chat.clientHeight - chat.scrollTop > 50;
       });
       await page.locator('.sparc-auto-tutor-chat').evaluate(chat => { chat.scrollTop = 0; });
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));

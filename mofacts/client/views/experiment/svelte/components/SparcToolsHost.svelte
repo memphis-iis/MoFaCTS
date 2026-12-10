@@ -10,9 +10,9 @@
   let stack;
   function trackClearance(element) {
     const route = element.parentElement;
-    const measure = () => route.style.setProperty('--sparc-tools-clearance', `${element.hidden ? 0 : element.getBoundingClientRect().height}px`);
+    const measure = () => route.style.setProperty('--lesson-tools-clearance', `${element.hidden ? 0 : element.getBoundingClientRect().height}px`);
     const observer = new ResizeObserver(measure); observer.observe(element); measure();
-    return { destroy() { observer.disconnect(); route.style.removeProperty('--sparc-tools-clearance'); } };
+    return { destroy() { observer.disconnect(); route.style.removeProperty('--lesson-tools-clearance'); } };
   }
   $: active = Boolean(identity && allowed && $presentation);
   $: visible = active && Boolean(toolsEnabled || $presentation?.progress);
