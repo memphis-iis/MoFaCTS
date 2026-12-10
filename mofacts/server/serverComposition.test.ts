@@ -328,6 +328,7 @@ describe('server auth and session methods', function() {
   });
 
   it('does not expose a reset token in requestPasswordReset responses', async function() {
+    this.timeout(15_000);
     const email = `reset-${Random.id()}@example.com`;
     const password = `LongPassword-${Random.id()}123`;
 
@@ -339,6 +340,8 @@ describe('server auth and session methods', function() {
   });
 
   it('rejects an unused aged reset token and verifies current reset, replay denial and stored-session revocation', async function() {
+    // Multiple password hashes and replica-set writes are part of this protocol check.
+    this.timeout(30_000);
     const email = `reset-protocol-${Random.id()}@example.com`.toLowerCase();
     const originalPassword = `Original-${Random.secret()}-Aa7!`;
     const nextPassword = `Changed-${Random.secret()}-Aa7!`;

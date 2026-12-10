@@ -58,5 +58,8 @@ No Meteor invocation occurs, and this command consumes no Meteor allowance.
 The source job invokes the V2 aggregate once; it already imports the complete
 original suite. Do not pass both entry points to Node, which duplicates the
 original tests and runs their expensive host fixtures concurrently.
+The operator run retains native source TAP in `source-tests.tap` and diagnostics
+in `source-tests.log`. Reuse the hashed TAP for repository audit evidence when
+the committed revision and test environment match the qualification inputs.
 Run it for changed security inputs and before the relevant release milestone;
 reuse exact unchanged evidence instead of repeating it for documentation edits.

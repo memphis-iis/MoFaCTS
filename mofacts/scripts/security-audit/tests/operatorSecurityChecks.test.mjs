@@ -14,7 +14,8 @@ test('operator security lane preserves four jobs and the existing dependency pol
   assert.equal(calls.filter(row => row.executable === 'npm' && row.args[0] === 'audit').length, 4);
   assert.deepEqual(calls.find(row => row.name === 'source-surfaces').args, ['scripts/security-audit/checkRegistrationBypasses.mjs']);
   assert.deepEqual(calls.find(row => row.name === 'source-tests').args,
-    ['--test', 'scripts/security-audit/source-security-v2.test.mjs']);
+    ['--test', '--test-reporter=tap', 'scripts/security-audit/source-security-v2.test.mjs']);
+  assert.match(calls.find(row => row.name === 'source-tests').output, /[\\/]source-tests\.tap$/);
   assert.deepEqual(calls.filter(row => ['source-lint', 'source-typecheck'].includes(row.name)).map(row => row.args),
     [['run', 'lint'], ['run', 'typecheck']]);
   assert.equal(calls.filter(row => row.name === 'source-install').length, 1);

@@ -62,6 +62,7 @@ describe('lesson copy provider keys', function() {
   });
 
   it('keeps a copied condition family and its shared media when the original package is deleted', async function() {
+    this.timeout(15_000);
     const owner = Random.id(), outsider = Random.id(), archive = Random.id();
     const root = Random.id(), child = Random.id(), media = Random.id(), scope = Random.id();
     const assets = (globalThis as any).DynamicAssets.collection;

@@ -6,6 +6,8 @@ import { Tdfs } from '../../common/Collections';
 // deliberately separate from the dependency-injected standalone contracts.
 describe('packageTdfIdentity MongoDB ownership constraint', function() {
   it('characterizes single-parent database enforcement and its existing-data requirement', async function() {
+    // Index creation and the competing writes use the isolated Mongo replica set.
+    this.timeout(15_000);
     const collection = Tdfs.rawDatabase().collection<{ _id: string }>(`testConditionOwnership_${Random.id()}`);
     const field = 'content.tdfs.tutor.setspec.conditionTdfIds';
     const root = (_id: string, conditionTdfIds: string[]) => ({ _id, content: { tdfs: { tutor: { setspec: { conditionTdfIds } } } } });

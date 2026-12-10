@@ -38,8 +38,8 @@ export function runSecurityLanes(source, evidence, execute) {
     command('source-surfaces', process.execPath, ['scripts/security-audit/checkRegistrationBypasses.mjs'], app);
     // V2 imports the complete original suite. Running both entry points repeats
     // every original test and makes their host fixtures compete for worker CPU.
-    command('source-tests', process.execPath, ['--test',
-      'scripts/security-audit/source-security-v2.test.mjs'], app);
+    command('source-tests', process.execPath, ['--test', '--test-reporter=tap',
+      'scripts/security-audit/source-security-v2.test.mjs'], app, [0], path.join(evidence, 'source-tests.tap'));
   });
   for (const [name, directory] of [
     ['application', app], ['sidecar-mongo', path.join(source, 'mofacts-mcp-sidecar/services/mongo-mcp')],

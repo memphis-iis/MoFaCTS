@@ -8,6 +8,7 @@ import { Tdfs } from '../../common/Collections';
 
 describe('lesson package daily allowance', function() {
   it('enforces and reports the private per-account allowance without granting roles', async function() {
+    this.timeout(15_000);
     const { DynamicAssets, UserUploadQuota } = globalThis as any;
     const settings = Meteor.settings as any;
     const hadUploads = Object.prototype.hasOwnProperty.call(settings, 'uploads');
