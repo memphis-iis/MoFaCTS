@@ -32,20 +32,29 @@ export function isBlankIdentityValue(value: unknown): boolean {
   return value === undefined || value === null || (typeof value === 'string' && value.trim().length === 0);
 }
 
-type HistoryOrigin = { levelUnitType?: unknown; modelEvidenceSource?: unknown; tdfDeletedAt?: unknown };
+type HistoryOrigin = { isMockUser?: unknown; levelUnitType?: unknown; modelEvidenceSource?: unknown; tdfDeletedAt?: unknown };
 
 /** Permanent exclusion of the redundant copies written by the old assessment logger. */
 export function isAssessmentHistoryCopy(record: HistoryOrigin): boolean {
   return record.levelUnitType === 'model' && record.modelEvidenceSource === 'assessment';
 }
 
-export function isOperationalHistoryRecord(record: HistoryOrigin): boolean {
+/** Lesson downloads retain simulated learners and identify them in the TSV. */
+export function isDownloadableHistoryRecord(record: HistoryOrigin): boolean {
   return record.tdfDeletedAt === undefined && !isAssessmentHistoryCopy(record);
+}
+
+export function downloadableHistorySelector() {
+  return { tdfDeletedAt: { $exists: false }, $nor: [{ levelUnitType: 'model', modelEvidenceSource: 'assessment' }] };
+}
+
+export function isOperationalHistoryRecord(record: HistoryOrigin): boolean {
+  return record.isMockUser !== true && isDownloadableHistoryRecord(record);
 }
 
 /** Compose with the caller's authorization and activity scope; never use for raw backups. */
 export function operationalHistorySelector() {
-  return { tdfDeletedAt: { $exists: false }, $nor: [{ levelUnitType: 'model', modelEvidenceSource: 'assessment' }] };
+  return { isMockUser: { $ne: true }, ...downloadableHistorySelector() };
 }
 
 export function modelPracticeHistorySelector() {

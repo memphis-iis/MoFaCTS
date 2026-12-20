@@ -1,6 +1,10 @@
 import { historyWriteDigest } from './historyWriteIdentity';
 import { assertSimulationActivityHistory } from '../../common/simulationActivityHistory';
 
+export function sparcTransitionHistoryId(record: Record<string, unknown>, pageKey: string, transitionId: string): string {
+  return `sparc:${historyWriteDigest([record.userId, record.TDFId, record.levelUnit, record.sessionID, pageKey, transitionId])}`;
+}
+
 /** The existing Mongo _id index arbitrates retries, including competing writes. */
 export function sparcHistoryWriteId(record: Record<string, unknown>): string | undefined {
   if (record.eventType !== 'sparc') return undefined;
@@ -21,6 +25,5 @@ export function sparcHistoryWriteId(record: Record<string, unknown>): string | u
     || transition.event.source?.pageKey !== extension.pageKey) {
     throw new Error('Invalid SPARC transition history identity');
   }
-  return `sparc:${historyWriteDigest([record.userId, record.TDFId, record.levelUnit, record.sessionID,
-    extension.pageKey, transition.transitionId])}`;
+  return sparcTransitionHistoryId(record, extension.pageKey, transition.transitionId);
 }

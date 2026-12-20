@@ -221,12 +221,13 @@ const categorizedMoveTemplates: readonly (Omit<SparcMoveDefinition, 'assistance'
 }));
 
 /** Four compositions in four response formats share the component generator and node renderer. */
-export const SPARC_CATEGORIZED_MOVE_DEFINITIONS: readonly SparcMoveDefinition[] = categorizedMoveTemplates.flatMap(({ moveAssistance, ...definition }) =>
+export const SPARC_CATEGORIZED_MOVE_DEFINITIONS: readonly (SparcMoveDefinition & { readonly moveAssistance: number })[] = categorizedMoveTemplates.flatMap(({ moveAssistance, ...definition }) =>
   SPARC_QUESTION_RESPONSE_FORMATS.map(responseFormat => ({
     ...definition, moveId: `${definition.moveId}.${responseFormat}`, responseFormat,
-    assistance: moveAssistance + questionFormatAssistance[responseFormat],
-    version: 'v3', promptId: `${definition.promptId}.${responseFormat}`, promptVersion: definition.components.includes('richContent') ? 'v4' : 'v3',
-    outputSchemaVersion: 'v3',
+    moveAssistance, assistance: moveAssistance + questionFormatAssistance[responseFormat],
+    version: 'v3', promptId: `${definition.promptId}.${responseFormat}`,
+    promptVersion: responseFormat === 'text' || responseFormat === 'cloze' ? 'v5' : definition.components.includes('richContent') ? 'v4' : 'v3',
+    outputSchemaVersion: responseFormat === 'text' || responseFormat === 'cloze' ? 'v4' : 'v3',
     // Category-aware learning-process focuses are composed at request construction.
     promptPolicy: `Generate only the selected composition and response format. Teach the selected KC using the shared KLI category instructions. ${SPARC_INSTRUCTION_FORMAT_POLICY} Do not wrap the complete response in a code fence. Generate the selected instruction without repeating prior feedback.`,
   })));

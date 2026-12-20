@@ -1,4 +1,4 @@
-import { operationalHistorySelector } from '../../common/historyEnvelope';
+import { downloadableHistorySelector } from '../../common/historyEnvelope';
 import { boundedExternalSort } from './boundedExternalSort';
 import type { BoundedExternalSortOptions } from './boundedExternalSort';
 import { compareHistoryExportRecords } from './historyExportOrder';
@@ -30,7 +30,7 @@ export async function* sortedOwnedHistoryRecords(
     for (let offset = 0; offset < tdfIds.length; offset += LESSON_IDS_PER_QUERY) {
       options.signal?.throwIfAborted();
       const lessonIds = tdfIds.slice(offset, offset + LESSON_IDS_PER_QUERY);
-      const cursor = histories.find({ TDFId: { $in: lessonIds }, ...operationalHistorySelector() }, { projection: HISTORY_EXPORT_SOURCE_PROJECTION, batchSize: 500 });
+      const cursor = histories.find({ TDFId: { $in: lessonIds }, ...downloadableHistorySelector() }, { projection: HISTORY_EXPORT_SOURCE_PROJECTION, batchSize: 500 });
       const closeOnAbort = () => { void cursor.close().catch(() => undefined); };
       options.signal?.addEventListener('abort', closeOnAbort, { once: true });
       try {

@@ -115,12 +115,16 @@ export function createSparcContentUseStorage(deps: {
       const operation = write?.value;
       const node = operation?.node;
       if (!['append-node', 'insert-node'].includes(operation?.type) || !node || node.speaker !== 'tutor' || node.administrativeRemoval) continue;
+      // Binary simulator feedback is a repeatable result label, never a reusable instructional component.
+      if (row.isMockUser === true && node.action === 'instruction.feedback'
+        && (node.value === 'Correct.' || node.value === 'Incorrect.')) continue;
       requireIdentity(row._id); requireIdentity(row.TDFId); requireIdentity(row.sessionID); requireIdentity(node.id);
       const eventId = node.turnEventId ?? transition.event?.eventId;
       requireIdentity(eventId);
       const entryId = node.primitiveReference?.entryId;
       if (entryId !== undefined) requireIdentity(entryId);
       const content: SparcPrimitiveContent = { text: node.value, ...(node.figure ? { figure: node.figure } : {}), ...(node.video ? { video: node.video } : {}),
+        ...(node.referenceAnswer ? { referenceAnswer: node.referenceAnswer } : {}),
         ...(node.choices ? { choices: node.choices } : {}), ...(node.supportHeading ? { supportHeading: node.supportHeading } : {}) };
       receipts.push({ _id: `presentation-use:${hash(JSON.stringify([row._id, node.id]))}`, kind: 'presentation-use', userId: row.userId,
         sourceHistoryId: row._id, scope: { tdfId: row.TDFId, sessionId: row.sessionID, eventId },
@@ -141,7 +145,7 @@ export function createSparcContentUseStorage(deps: {
             : state.phase === 'figures' ? { kind: 'decision' } : { eventType: 'sparc' }) };
         const projection = state.phase === 'requests' ? { _id: 1, entryId: 1, contentUseKeys: 1 }
           : state.phase === 'figures' ? { _id: 1, assetId: 1, video: 1, contentUseKeys: 1 }
-          : { _id: 1, userId: 1, TDFId: 1, sessionID: 1, 'sparc.stateTransition.event.eventId': 1,
+          : { _id: 1, userId: 1, isMockUser: 1, TDFId: 1, sessionID: 1, 'sparc.stateTransition.event.eventId': 1,
             'sparc.stateTransition.writes.value.type': 1, 'sparc.stateTransition.writes.value.node': 1 };
         const rows = await source.find(selector, { projection, sort: { _id: 1 }, limit: PAGE_SIZE, session }).toArray();
         let next: Initialization;

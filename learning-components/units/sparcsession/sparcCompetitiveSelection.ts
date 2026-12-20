@@ -1,5 +1,5 @@
-import { probabilityLogit as boundedLogit } from '../../models/adaptive-logistic/probabilityCalculation';
-export { probabilityLogit as boundedLogit } from '../../models/adaptive-logistic/probabilityCalculation';
+import { probabilityLogit as boundedLogit } from '../../runtime/probabilityScale';
+export { probabilityLogit as boundedLogit, logistic } from '../../runtime/probabilityScale';
 import type { SparcProductionRule, SparcProductionRuleFiring, SparcWorkingMemoryFact } from './sparcSessionContracts';
 /** Probability-authored defaults. Initial expectancy is also its minimum. Selection uses natural logits. */
 export const SPARC_COMPETITIVE_DEFAULTS = Object.freeze({
@@ -9,10 +9,6 @@ export const SPARC_INSTRUCTIONAL_COMPETITION_MODULE = 'dialogue.instructional-co
 const MODULE = SPARC_INSTRUCTIONAL_COMPETITION_MODULE;
 const MODEL = 'instructional.modelObservation';
 const OET = 'instructional.oet';
-export function logistic(logit: number): number {
-  if (!Number.isFinite(logit)) throw new Error('SPARC model logit must be finite');
-  return 1 / (1 + Math.exp(-logit));
-}
 function finite(value: unknown, label: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`SPARC competition requires finite ${label}`);
   return value;

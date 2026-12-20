@@ -1,25 +1,36 @@
 import { SPARC_INSTRUCTIONAL_NEED_VERSION } from '../../../learning-components/runtime/sparcInstructionalNeed';
 import { strict as assert } from 'node:assert';
-import { createSparcFigureBrowseStore, SparcFigureBrowse, invalidateSparcFigureBrowse } from './sparcFigureBrowseStorage';
-import { SparcFigureLibrary, withSparcFigureLibraryLock } from './sparcFigureLibraryStorage';
+import { createSparcFigureBrowseStore, SparcFigureBrowse, ensureSparcFigureBrowseIndexes, recordBrowseChanges, withInstructionalTransaction } from './sparcFigureBrowseStorage';
+import { SparcFigureLibrary } from './sparcFigureLibraryStorage';
 import { SparcInstructionalLibrary } from './sparcInstructionalLibraryStorage';
-import { SPARC_FIGURE_BROWSE_VERSION } from './sparcFigureBrowseService';
+import { type BrowsePatch } from './sparcFigureBrowseService';
 import { SPARC_VIDEO_EMBEDDING_VERSION } from '../../../learning-components/runtime/sparcVideo';
 
 // Supported isolated Meteor/Mongo environment only; never run against the localhost learner database.
-describe('SPARC semantic browse Mongo snapshots', function() {
-  const snapshotId = 'test-browse-snapshot'; const staleId = 'test-browse-stale';
-  let priorCurrent: string | undefined;
-  beforeEach(async function() { priorCurrent = (await SparcFigureBrowse.findOneAsync('state'))?.current; });
-  afterEach(async function() {
+describe('SPARC persistent browse Mongo index', function() {
+  const store = createSparcFigureBrowseStore(SparcInstructionalLibrary);
+  const owner = 'test-browse-owner';
+  beforeEach(async () => { await ensureSparcFigureBrowseIndexes(); });
+  afterEach(async () => {
+    await store.release(owner);
     await SparcFigureLibrary.removeAsync({ _id: /^test-browse-source-/ });
-    await SparcFigureBrowse.removeAsync({ snapshotId: { $in: [snapshotId, staleId] } });
-    await SparcFigureBrowse.rawCollection().updateOne({ _id: 'state', current: snapshotId },
-      priorCurrent ? { $set: { current: priorCurrent } } : { $unset: { current: '' } });
-    await invalidateSparcFigureBrowse();
+    await SparcFigureBrowse.removeAsync({ _id: /^(item|change):test-browse-source-/ });
   });
-  it('publishes complete membership atomically and preserves the current cache on discard', async function() {
-    const store = createSparcFigureBrowseStore(SparcInstructionalLibrary, work => withSparcFigureLibraryLock(work, 'browse'));
+  it('rolls back the source and notification together', async () => {
+    const before = await store.state();
+    const id = 'test-browse-source-rollback';
+    await assert.rejects(withInstructionalTransaction(async session => {
+      await SparcFigureLibrary.rawCollection().insertOne({ _id: id, kind: 'image', embeddingVersion: SPARC_INSTRUCTIONAL_NEED_VERSION,
+        version: 'test', imageModel: 'test', embeddingModel: 'test', dimensions: 2, embedding: [1, 0],
+        situation: '{}', ready: true, createdAt: new Date() }, { session });
+      await recordBrowseChanges(session, [id], 'addition');
+      throw new Error('abort test');
+    }), /abort test/);
+    assert.equal(await SparcFigureLibrary.findOneAsync(id), undefined);
+    assert.ok(!(await store.changes(false)).changed.includes(id));
+    assert.equal((await store.state()).revision, before.revision);
+  });
+  it('checks ownership, rolls back stale publication, and pages current members by kind and score', async function() {
     const entry = { _id: 'test-browse-source-a', kind: 'image' as const, embeddingVersion: SPARC_INSTRUCTIONAL_NEED_VERSION, version: 'synthetic-version', imageModel: 'synthetic-model', embeddingModel: 'synthetic-embedding',
       dimensions: 2, embedding: [1, 0], situation: JSON.stringify({ target: { texts: ['Concept'] }, assistance: 1, evidence: [] }), ready: true, createdAt: new Date() };
     await SparcFigureLibrary.insertAsync(entry);
@@ -34,25 +45,25 @@ describe('SPARC semantic browse Mongo snapshots', function() {
     assert.ok(source.some(row => row._id === entry._id));
     assert.ok(source.some(row => row._id === videoId && row.kind === 'video'));
     const state = await store.state();
-    await store.addMembers([{ snapshotId, clusterId: 'cluster', assetId: entry._id, similarity: .9 },
-      { snapshotId, clusterId: 'cluster', assetId: 'test-browse-source-b', similarity: .8 },
-      { snapshotId, clusterId: 'cluster', assetId: videoId, similarity: .99 }]);
-    const snapshot = { snapshotId, sourceRevision: state.revision, algorithm: SPARC_FIGURE_BROWSE_VERSION, total: 3,
-      clusters: [{ id: 'topic', label: 'Teaching concepts', count: 3, representativeAssetId: entry._id,
-        subclusters: [{ id: 'cluster', label: 'Specific concept', count: 3, representativeAssetId: entry._id }] }] };
-    assert.equal(await store.publish(snapshot), true);
-    assert.equal((await store.state()).current, snapshotId);
-    const members = await store.members(snapshotId, 'cluster');
-    assert.deepEqual(members.map(member => member.similarity), [.9, .8, .99]);
-    assert.deepEqual(members.map(member => member.kind), ['image', 'image', 'video']);
-    const afterImages = await store.members(snapshotId, 'cluster', { kind: 'image', similarity: .8, assetId: 'test-browse-source-b' });
-    assert.deepEqual(afterImages.map(member => member.assetId), [videoId]);
-    assert.deepEqual(await store.members(snapshotId, 'cluster', { kind: 'video', similarity: .99, assetId: videoId }), []);
-    await store.discard(snapshotId);
-    assert.deepEqual(await store.snapshot(snapshotId), snapshot);
-    await invalidateSparcFigureBrowse();
-    assert.equal(await store.publish({ ...snapshot, snapshotId: staleId }), false);
-    await store.discard(staleId);
-    assert.equal(await store.snapshot(staleId), undefined);
+    assert.equal(await store.claim(owner), true);
+    assert.equal(await store.claim('other'), false);
+    assert.equal(await store.renew('other'), false);
+    const members = [entry._id, 'test-browse-source-b', videoId].map((assetId,i) => ({
+      topicId: 'test-topic', clusterId: 'test-cluster', assetId, similarity: [.9, .8, .99][i]!,
+    }));
+    const patch: BrowsePatch = { initial: false, total: 3, members, groups: [], removeMembers: [], removeGroups: [] };
+    await assert.rejects(store.publish('other', state, patch), /superseded/);
+    assert.equal((await store.assignments([entry._id])).length, 0);
+    await assert.rejects(store.publish(owner, { ...state, revision: state.revision + 1 }, patch), /superseded/);
+    assert.equal((await store.assignments([entry._id])).length, 0);
+    // Isolate fixture memberships from any other catalog state in this test environment.
+    await SparcFigureBrowse.rawCollection().insertMany(members.map(member => ({
+      _id: 'item:' + member.assetId, kind: 'assignment' as const, member,
+    })));
+    const page = await store.members('test-cluster');
+    assert.deepEqual(page.map(m => m.similarity), [.9, .8, .99]);
+    assert.deepEqual(page.map(m => m.kind), ['image', 'image', 'video']);
+    assert.deepEqual((await store.members('test-cluster', page[1])).map(m => m.assetId), [videoId]);
+    assert.deepEqual(await store.members('test-cluster', page[2]), []);
   });
 });

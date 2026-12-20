@@ -134,6 +134,15 @@
                             </small>
                         </div>
                         <div class="col text-end">
+                            {{themeText 'theme.questionFontFamily'}}
+                        </div>
+                        <div class="col">
+                            <input type="text" class="currentThemeProp form-control" value="{{currentTheme.properties.app_question_font_family}}" data-id="app_question_font_family" placeholder="Georgia, Cambria, serif" aria-label="{{themeText 'theme.questionFontFamily'}}">
+                            <small class="form-text text-muted">
+                                {{themeText 'theme.questionFontFamilyHelp'}}
+                            </small>
+                        </div>
+                        <div class="col text-end">
                             {{themeText 'theme.webFontStylesheetUrl'}}
                         </div>
                         <div class="col">

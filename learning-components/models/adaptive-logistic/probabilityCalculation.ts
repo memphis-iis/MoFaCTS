@@ -2,13 +2,8 @@ import { createProbabilityFunctionHelpers } from './probabilityFunctions';
 import { readExpectationLogitHistory, type ExpectationHistoryScope } from '../../runtime/expectationLogitHistory';
 import type { CanonicalHistoryRecord } from '../../runtime/historyEnvelope';
 
-export function probabilityLogit(value: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) {
-    throw new Error('Expectation coverage must be a finite probability');
-  }
-  const bounded = Math.min(0.9999, Math.max(0.0001, value));
-  return Math.log(bounded / (1 - bounded));
-}
+import { probabilityLogit } from '../../runtime/probabilityScale';
+export { probabilityLogit } from '../../runtime/probabilityScale';
 
 export function expectationLogitChange(previous: number, current: number): number {
   return probabilityLogit(current) - probabilityLogit(previous);

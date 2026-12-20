@@ -4,13 +4,13 @@ const assert = require('node:assert/strict');
 const { SparcWorksheet, worksheetEvent } = require('../../learning-components/units/sparcsession/sparcWorksheet.ts');
 const { worksheetHistoryWriteId, sameWorksheetWrite } = require('../server/lib/worksheetHistoryWrite.ts');
 const { isModelPracticeHistoryRecord } = require('../common/historyEnvelope.ts');
-function fixture(overrides = {}) {
+function fixture(overrides = {}, count = 2) {
   let time = 1000, serial = 0;
   const records = [];
   const display = { type: 'sparc', schema: 'tutorscript-sparc/2.0', pageKey: 'page', worksheet: { workDurationSeconds: 600, reviewDurationSeconds: 300, randomizeQuestions: false },
-    nodes: [0, 1].map(i => ({ id: `q${i}`, nodeType: 'semantic', semanticType: 'multiple-choice', clusterIndex: i,
+    nodes: Array.from({length: count}, (_, i) => i).map(i => ({ id: `q${i}`, nodeType: 'semantic', semanticType: 'multiple-choice', clusterIndex: i,
       prompt: { value: 'Pick' }, choices: [{ id: `a${i}`, value: 'a', label: 'A', correct: true }, { id: `b${i}`, value: 'b', label: 'B' }] })),
-    clusterTargets: [0, 1].map(i => ({ clusterIndex: i, stimuliSetId: 'set', stimulusKC: `q${i}`, clusterKC: `kc${i}`, KCId: `q${i}`, KCDefault: `q${i}`, KCCluster: `kc${i}` })) };
+    clusterTargets: Array.from({length: count}, (_, i) => i).map(i => ({ clusterIndex: i, stimuliSetId: 'set', stimulusKC: `q${i}`, clusterKC: `kc${i}`, KCId: `q${i}`, KCDefault: `q${i}`, KCCluster: `kc${i}` })) };
   const deps = { display, core: { userId: 'synthetic', TDFId: 'tdf', sessionID: 'session', levelUnit: 1 }, checkpointIndex: 0,
     now: () => time, random: () => 0, id: () => `synthetic-${++serial}`, write: async record => records.push(structuredClone(record)), ...overrides };
   return { deps, records, setTime: t => time = t, create: () => new SparcWorksheet(deps) };
@@ -114,4 +114,43 @@ test('interrupted omission recording resumes without duplicating accepted blank 
   assert.equal(answers.length, 2); assert.ok(answers.every(record => record.outcome === 'incorrect' && record.responseValue === ''));
   await f.create().initialize(f.records);
   assert.equal(restored.selection(restored.questions[0]), undefined);
+});
+
+test('DataShop includes all ten worksheet questions, including both unanswered items', async () => {
+  const { writeHistoryExport } = require('../server/lib/historyExport.ts');
+  const f = fixture({}, 10), worksheet = f.create();
+  await worksheet.initialize([]);
+  f.setTime(1100);
+  worksheet.questionsDisplayed();
+  f.setTime(1400);
+  for (let i = 0; i < 8; i++) await worksheet.answer('a' + i);
+  await worksheet.finishWork();
+  f.setTime(1500);
+  await worksheet.feedbackAppeared();
+  f.setTime(2300);
+  await worksheet.complete();
+  const chunks = [];
+  const { createSparcSourceLoader } = require('../server/lib/sparcHistorySources.ts');
+  const empty = async () => [];
+  const load = createSparcSourceLoader(empty, empty, { answerKeys: false, readLessons: empty, readMocks: empty,
+    readWorksheetEvents: async scopes => {
+      assert.equal(scopes.length, 1);
+      return f.records.filter(r => ['start', 'exposure', 'complete'].includes(worksheetEvent(r).kind));
+    } });
+  await writeHistoryExport(f.records, line => chunks.push(line.slice(0, -1).split('\t')), e => { throw e; }, undefined, load);
+  const header = chunks.shift();
+  assert.equal(chunks.length, 10);
+  const values = field => chunks.map(row => row[header.indexOf(field)]);
+  assert.equal(values('Outcome').filter(outcome => outcome === 'CORRECT').length, 8);
+  assert.deepEqual(values('Input').slice(-2), ['', '']);
+  assert.deepEqual(values('Outcome').slice(-2), ['INCORRECT', 'INCORRECT']);
+  assert.deepEqual(values('Problem Name'), worksheet.order);
+  for (const [field, expected] of Object.entries({
+    'CF (Turn Start Time)': 1000, 'Problem Start Time': 1100, Time: 1400,
+    'CF (Start Latency)': 300, 'CF (Response Duration)': 0, 'CF (End Latency)': 300,
+    'CF (Feedback Start Time)': 1500, 'CF (Feedback Latency)': 800,
+  })) assert.deepEqual(values(field), Array(10).fill(String(expected)), field);
+  assert.ok(values('Event Type').every(value => value === 'assess'));
+  assert.ok(values('CF (SPARC Question Text)').every(value => value === 'Pick'));
+  assert.ok(!header.some(name => /omission/i.test(name)));
 });

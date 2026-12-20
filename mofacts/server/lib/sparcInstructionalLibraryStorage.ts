@@ -1,4 +1,5 @@
 import { Mongo, MongoInternals } from 'meteor/mongo';
+import { recordBrowseChanges } from './sparcFigureBrowseStorage';
 import { transferInstructionalBatch } from './sparcInstructionalLibraryMigration';
 import { collectionMongoName } from '../../common/collectionOwnership';
 import type { MoveEntry } from './sparcMoveLibraryService';
@@ -26,6 +27,7 @@ export async function consolidateSparcInstructionalLibrary(progress: (source: st
         await session.withTransaction(async () => {
           const batch = await source.find({}, { session }).sort({ _id: 1 }).limit(100).toArray();
           count = batch.length;
+          if (count) await recordBrowseChanges(session, batch.map(row => row._id), 'addition');
           await transferInstructionalBatch(name, batch, {
             async insert(entry) { await target.updateOne({ _id: String(entry._id) }, { $setOnInsert: entry as InstructionalLibraryEntry }, { upsert: true, session }); },
             async read(id) { return await target.findOne({ _id: id }, { session }); },

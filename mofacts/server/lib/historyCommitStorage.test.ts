@@ -142,6 +142,16 @@ describe('Committed history source storage', () => {
     assert.deepEqual(await test.storage.readSource('learner'), { sequence: 1, repairRevision: 0 });
   });
 
+  it('allows exact retries but rejects a competing mock tab before publishing new rows', async () => {
+    const test = fixture();
+    await test.storage.insert('learner', [row('question')], 0);
+    assert.deepEqual(await test.storage.insert('learner', [row('question')], 0), []);
+    await assert.rejects(test.storage.insert('learner', [row('other')], 0), HistoryCommitConflictError);
+    assert.equal(test.database().histories.size, 1);
+    await test.storage.insert('learner', [row('assessment')], 1);
+    assert.equal(test.database().histories.size, 2);
+  });
+
   it('publishes single and batch sequences only with their committed rows', async () => {
     const test = fixture();
     let observedUncommitted = 0;

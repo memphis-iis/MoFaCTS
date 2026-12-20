@@ -42,7 +42,14 @@ export async function loadParticipantExportKeys(rows: any[]) {
     if (byUser.has(row.userId)) return byUser.get(row.userId);
     const rootId = row.currentRootTdfId ?? savedRoots.get(JSON.stringify([row.userId, row.TDFId])) ?? lessonRoots.get(row.TDFId);
     if (rootId === '') throw new Error('Ambiguous experiment root for historical row');
-    if (rootId) return createHmac('sha256', key).update(JSON.stringify([rootId, row.userId])).digest('hex');
+    if (rootId) {
+      const label = createHmac('sha256', key).update(JSON.stringify([rootId, row.userId])).digest('hex');
+      return row.levelUnitType === 'sparc' || row.eventType === 'sparc' ? label.slice(0, 55) : label;
+    }
+    if (row.isMockUser === true) return row.userId;
+    if ((row.levelUnitType === 'sparc' || row.eventType === 'sparc') && row.userId) {
+      return createHmac('sha256', key).update(JSON.stringify(['sparc', row.userId])).digest('hex').slice(0, 55);
+    }
     if (!row.anonStudentId) return ordinaryLabels.get(row.userId);
   };
 }

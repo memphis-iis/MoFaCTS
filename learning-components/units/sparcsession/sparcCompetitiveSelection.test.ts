@@ -5,15 +5,19 @@ import { createSparcDynamicInstructionRules } from './sparcDynamicInstructionRul
 import { fixedGainKnowledge, fixedGainObservations, projectFixedGainChoice } from './sparcFixedGainModel';
 
 describe('Fixed-gain student model', () => {
-  it('uses evaluated ability rather than accumulated awards and reverses misconception support', () => {
+  it('keeps the evaluated bars distinct from the tracer forecast and reverses misconception support', () => {
     const facts = [
       { factType: 'learningTarget.score', slots: { clusterKC: 'a', coverage: .6 } },
       { factType: 'diagnostic.misconceptionScore', slots: { id: 'm', supportStrength: .4 } },
-      { factType: 'instructional.modelObservation', slots: { targetKey: 'expectation:a', delta: 8 } },
+      { factType: 'instructional.modelObservation', slots: { targetKey: 'expectation:a', kind: 'initial', delta: boundedLogit(.2) } },
+      { factType: 'instructional.modelObservation', slots: { targetKey: 'expectation:a', kind: 'gain', delta: 1.4 } },
     ];
     const action = 'instruction.dynamic.question.text';
-    const expectation = projectFixedGainChoice(facts, { targetKind: 'expectation', targetId: 'a' }, action);
-    const misconception = projectFixedGainChoice(facts, { targetKind: 'misconception', targetId: 'm' }, action);
+    const { tracer, ...expectation } = projectFixedGainChoice(facts, { targetKind: 'expectation', targetId: 'a' }, action);
+    const { tracer: unseen, ...misconception } = projectFixedGainChoice(facts, { targetKind: 'misconception', targetId: 'm' }, action);
+    assert.equal(unseen.expectedSeconds, 18);
+    assert.equal(tracer.probabilityCorrect, logistic(boundedLogit(.2) + 1.4));
+    assert.equal(tracer.expectedSeconds, 10 + 10 * (1 - tracer.probabilityCorrect));
     assert.deepEqual(expectation, misconception);
     assert.equal(expectation.before, logistic(boundedLogit(.6)), 'question-only text has zero assistance');
     assert.equal(expectation.best, logistic(boundedLogit(.6) + 2.8));

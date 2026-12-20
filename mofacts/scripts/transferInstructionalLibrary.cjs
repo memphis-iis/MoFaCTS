@@ -249,7 +249,7 @@ async function importLibrary({ db, client, root, bundle, checked, apply = false,
         }
       }
       await db.collection(collectionMongoName('SparcFigureBrowse')).updateOne({ _id: 'state' },
-        { $inc: { revision: 1 }, $setOnInsert: { kind: 'state' } }, { upsert: true, session });
+        { $inc: { revision: 1 }, $set: { blocked: true }, $unset: { algorithm: '' }, $setOnInsert: { kind: 'state' } }, { upsert: true, session });
     }, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });
   } finally { await session.endSession(); }
   log(JSON.stringify({ imported: checked.manifest.counts, browseCacheInvalidated: true }));

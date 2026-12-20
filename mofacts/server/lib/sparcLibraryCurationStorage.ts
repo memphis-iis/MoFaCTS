@@ -2,7 +2,7 @@ import { Mongo, MongoInternals } from 'meteor/mongo';
 import type { ClientSession } from 'mongodb';
 import { collectionMongoName } from '../../common/collectionOwnership';
 import { SparcInstructionalLibrary } from './sparcInstructionalLibraryStorage';
-import { invalidateSparcFigureBrowse } from './sparcFigureBrowseStorage';
+import { recordBrowseChanges, withInstructionalTransaction } from './sparcFigureBrowseStorage';
 
 type Removal = { _id: string; removedAt: Date; removeAsset?: true; cleanupKind?: string };
 /** IDs only, not an archive: distinguishes deliberate deletion from corruption or storage failure. */
@@ -19,6 +19,7 @@ export async function deleteSparcInstructionalEntries(ids: string[], session: Cl
     filter: { _id }, update: { $setOnInsert: { removedAt: new Date() } }, upsert: true,
   } })), { session });
   await SparcInstructionalLibrary.rawCollection().deleteMany({ _id: { $in: ids } }, { session });
+  await recordBrowseChanges(session, ids, 'mutation');
 }
 
 export function createSparcLibraryCuration(removeAsset: (id: string) => Promise<void>) {
@@ -36,16 +37,10 @@ export function createSparcLibraryCuration(removeAsset: (id: string) => Promise<
     const entry = await SparcInstructionalLibrary.findOneAsync(id);
     const receipt = await SparcInstructionalRemovals.findOneAsync(id);
     if (!entry && !receipt) throw new Error('Instructional component not found');
-    const mongo = MongoInternals.defaultRemoteCollectionDriver().mongo;
-    const transaction = async (work: (session: ClientSession) => Promise<void>) => {
-      const session = mongo.client.startSession();
-      try { await session.withTransaction(() => work(session), { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } }); }
-      finally { await session.endSession(); }
-    };
     const kind = entry?.kind ?? receipt?.cleanupKind;
     if (entry) {
       if (kind === undefined) throw new Error('Instructional removal requires its content kind');
-      await transaction(async session => {
+      await withInstructionalTransaction(async session => {
         await deleteSparcInstructionalEntries([id], session);
         await SparcInstructionalRemovals.rawCollection().updateOne({ _id: id }, { $set: { cleanupKind: kind } }, { session });
       });
@@ -53,7 +48,7 @@ export function createSparcLibraryCuration(removeAsset: (id: string) => Promise<
     const removeDependents = async (selector: Record<string, unknown>) => {
       for (;;) {
         let count = 0;
-        await transaction(async session => {
+        await withInstructionalTransaction(async session => {
           const rows = await SparcInstructionalLibrary.rawCollection().find(selector, { session, projection: { _id: 1 } }).limit(100).toArray();
           count = rows.length;
           if (count) await deleteSparcInstructionalEntries(rows.map(row => row._id), session);
@@ -66,7 +61,6 @@ export function createSparcLibraryCuration(removeAsset: (id: string) => Promise<
       await removeDependents({ $or: [{ 'content.figure.assetId': id }, { 'content.support.figure.assetId': id }] });
       await SparcInstructionalRemovals.updateAsync(id, { $set: { removeAsset: true } });
     }
-    await invalidateSparcFigureBrowse();
     await cleanupAssets();
     await SparcInstructionalRemovals.updateAsync(id, { $unset: { cleanupKind: '' } });
   };
@@ -108,6 +102,7 @@ export function createSparcLibraryCuration(removeAsset: (id: string) => Promise<
             if (current !== old._id) {
               if (await raw.findOne({ _id: current }, { session })) throw new Error('Image revision retirement identity conflict');
               await raw.insertOne(entry as typeof old, { session });
+              await recordBrowseChanges(session, [current], 'addition');
               await deleteSparcInstructionalEntries([old._id], session);
               await SparcInstructionalRemovals.rawCollection().updateOne({ _id: old._id }, { $set: { cleanupKind: 'image' } }, { session });
             } else await raw.replaceOne({ _id: old._id }, entry as typeof old, { session });

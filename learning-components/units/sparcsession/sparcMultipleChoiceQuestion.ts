@@ -41,11 +41,15 @@ export function sparcQuestionAnswerNodes(node: Record<string, unknown>, readOnly
   })) };
 }
 
-export function savedSparcQuestions(replay: SparcReplayState): Record<string, unknown>[] {
+export function savedSparcInstructionNodes(replay: SparcReplayState): Record<string, unknown>[] {
   // Resolve stable node identities exactly as the display does, including corrections.
   return applySparcProgressiveNodeOperations([], collectSparcProgressiveNodeOperations(replay.transitions))
     .filter((node): node is Record<string, unknown> => Boolean(node && typeof node === 'object'
-      && 'id' in node && String(node.id).endsWith(':question')));
+      && 'id' in node && /:(question|explanation|richContent)$/.test(String(node.id))));
+}
+
+export function savedSparcQuestions(replay: SparcReplayState): Record<string, unknown>[] {
+  return savedSparcInstructionNodes(replay).filter(node => String(node.id).endsWith(':question'));
 }
 
 export function projectSparcAnsweredQuestionOperations(replay: SparcReplayState): SparcProgressiveNodeOperation[] {

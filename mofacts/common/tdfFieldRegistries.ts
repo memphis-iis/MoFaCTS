@@ -536,7 +536,7 @@ export const SPARC_SESSION_FIELD_REGISTRY: SectionFieldRegistry = {
   ...LEARNING_SESSION_FIELD_REGISTRY,
   learningPreview: simpleField({ type: 'boolean', default: false }, {
     brief: 'Show the student SPARC learning prediction.',
-    verbose: 'Enables the prediction and fixed-gain model for student-selected SPARC.',
+    verbose: 'Enables the prediction and fixed-gain model for agent-controlled and student-controlled SPARC.',
   }),
   orientationMode: simpleField(enumStringField([...SPARC_ORIENTATION_MODES], 'full', 12), {
     brief: 'KC headings and transition bridges.',

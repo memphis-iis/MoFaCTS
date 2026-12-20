@@ -1,8 +1,8 @@
 import type { CanonicalHistoryRecord } from '../../../../../../learning-components/runtime/historyEnvelope';
 import { projectSparcTurnOrientations, SPARC_TURN_ORIENTATIONS_VALUE_KEY } from './sparcTurnHeadings';
-import { projectSparcAnsweredQuestionOperations, projectSparcResponseCorrectness } from '../../../../../../learning-components/units/sparcsession/sparcMultipleChoiceQuestion';
+import { savedSparcQuestions, projectSparcAnsweredQuestionOperations, projectSparcResponseCorrectness } from '../../../../../../learning-components/units/sparcsession/sparcMultipleChoiceQuestion';
 import { isSparcCompetitivePolicy, isSparcCategorizedPolicy, SPARC_PROGRESSIVE_SCAFFOLDING_POLICY_ID } from '../../../../../../learning-components/runtime/sparcInstructionalPolicies';
-import { fixedGainKnowledge } from '../../../../../../learning-components/units/sparcsession/sparcFixedGainModel';
+import { fixedGainKnowledge, projectFixedGainChoice } from '../../../../../../learning-components/units/sparcsession/sparcFixedGainModel';
 import { logistic, targetExpectancy } from '../../../../../../learning-components/units/sparcsession/sparcCompetitiveSelection';
 import { calculateExpectationProbabilities } from '../../../../../../learning-components/models/adaptive-logistic/probabilityCalculation';
 import { buildSparcWorkingMemoryFacts } from '../../../../../../learning-components/units/sparcsession/sparcWorkingMemoryFacts';
@@ -133,6 +133,7 @@ function createDisplaySignature(display: SparcControllerDisplay): string {
 
 export function projectSparcReplayStateToNodeValues(
   params: {
+    readonly assistanceDiscount?: number;
     readonly document: SparcAuthoredDocument;
     readonly replayState: SparcReplayState;
   },
@@ -152,8 +153,18 @@ export function projectSparcReplayStateToNodeValues(
       nodeValues[`${nodeId}::${key}`] = cell.value;
     }
   }
-  const progressiveNodeOperations = [...projectSparcAnsweredQuestionOperations(replayState), ...projectSparcMenuOperations(replayState, document)];
+  const progressiveNodeOperations = [...projectSparcAnsweredQuestionOperations(replayState), ...projectSparcMenuOperations(replayState, document, params.assistanceDiscount)];
   Object.assign(nodeValues, projectSparcResponseCorrectness(document, replayState));
+  if (document.instructionalController?.learningPreview && isSparcCompetitivePolicy(document.instructionalController.policyId)) {
+    const question = savedSparcQuestions(replayState).at(-1);
+    const last = replayState.transitions.at(-1);
+    if (question && !question.administrativeRemoval && last?.transitionId === question.turnEventId + ':cycle') {
+      const facts = buildSparcWorkingMemoryFacts(params);
+      nodeValues.sparcAgentPrediction = projectFixedGainChoice(facts, {
+        targetKind: question.targetType === 'learningTarget' ? 'expectation' : 'misconception', targetId: String(question.targetId),
+      }, String(question.action), params.assistanceDiscount);
+    }
+  }
   if (progressiveNodeOperations.length > 0) {
     nodeValues[SPARC_PROGRESSIVE_NODE_OPERATIONS_VALUE_KEY] = progressiveNodeOperations;
   }

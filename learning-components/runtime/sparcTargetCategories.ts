@@ -19,6 +19,14 @@ export function isSparcChoiceFormat(format: unknown): format is 'multiple-choice
   return format === 'multiple-choice' || format === 'true-false';
 }
 
+export function requireSparcReferenceAnswer(value: unknown, format: string): string {
+  if (format !== 'text' && format !== 'cloze') throw new Error('Only typed questions use a reference answer');
+  if (typeof value !== 'string' || !value.trim() || value.includes('_____')) {
+    throw new Error('A typed question requires a nonblank reference answer without a blank marker');
+  }
+  return value.trim();
+}
+
 export function validateSparcClozeQuestion(text: string): void {
   const blanks = text.match(/_{2,}/g) ?? [];
   if (blanks.length !== 1 || blanks[0] !== '_____' || !text.replace('_____', '').trim()) {

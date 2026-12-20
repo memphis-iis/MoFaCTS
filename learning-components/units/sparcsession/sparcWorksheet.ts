@@ -1,3 +1,4 @@
+import { sparcResponseLatencies } from '../../runtime/sparcReporting';
 import type { CanonicalHistoryRecord } from '../../runtime/historyEnvelope';
 import { withCanonicalHistorySchemaVersion } from '../../runtime/historyEnvelope';
 import type { SparcTrialDisplay } from '../../trial-displays/sparc/SparcTrialDisplayAdapter';
@@ -20,6 +21,10 @@ export type WorksheetEvent = {
   writeId: string;
   kind: 'start' | 'answer' | 'review' | 'exposure' | 'complete';
   order?: string[];
+  questionId?: string;
+  questionText?: string;
+  displayOrder?: number;
+  problemStartTime?: number;
   deadline?: number;
 };
 export type WorksheetQuestion = {
@@ -71,6 +76,19 @@ export class SparcWorksheet {
   attemptId = '';
   closing = false;
   private sequence = 0;
+  private presentedAt?: number;
+  questionsDisplayed() {
+    if (this.phase === 'work') this.presentedAt ??= this.deps.now();
+  }
+  private async saveAnswer(question: WorksheetQuestion, answer: CanonicalHistoryRecord) {
+    const text = children(question.node).find(child => child.id === question.id + '-prompt')?.value;
+    await this.save('answer', {
+      questionId: question.id, displayOrder: this.order.indexOf(question.id) + 1,
+      ...(typeof text === 'string' ? { questionText: text } : {}),
+      ...(this.presentedAt !== undefined ? { problemStartTime: this.presentedAt } : {}),
+    }, { ...answer, ...sparcResponseLatencies(this.presentedAt, answer.time, Number(answer.time)),
+      CFCorrectAnswer: question.expected, CFButtonOrder: question.choices.map(c => c.label).join(' | ') });
+  }
   private queue: Promise<void> = Promise.resolve();
   private failure: unknown;
   private records: CanonicalHistoryRecord[] = [];
@@ -161,12 +179,12 @@ export class SparcWorksheet {
       const address = { pageKey: this.display.pageKey!, nodeId };
       const document = createSparcAuthoredDocumentFromTrialDisplay({ pageKey: address.pageKey, display: this.display });
       const processed = processSparcResponseOutcome(this.deps.core, {
-        observationId: this.deps.id(), sourceAddress: address, time, problemStartTime: time,
+        observationId: this.deps.id(), sourceAddress: address, time, problemStartTime: this.presentedAt ?? time,
         outcome: choice.value === question.expected ? 'correct' : 'incorrect', responseValue: choice.value,
         modelTarget: resolveSparcClusterTarget(document, Number(choice.clusterIndex), address),
       });
       // Intentionally save the canonical record without applying modelUpdateRequest.
-      await this.save('answer', {}, processed.historyRecord);
+      await this.saveAnswer(question, processed.historyRecord);
     });
   }
   private enqueue(action: () => Promise<void>): Promise<void> {
@@ -189,11 +207,11 @@ export class SparcWorksheet {
         const time = this.deps.now();
         const address = { pageKey: this.display.pageKey!, nodeId: question.id };
         const processed = processSparcResponseOutcome(this.deps.core, {
-          observationId: this.deps.id(), sourceAddress: address, time, problemStartTime: time,
+          observationId: this.deps.id(), sourceAddress: address, time, problemStartTime: this.presentedAt ?? time,
           outcome: 'incorrect', responseValue: '', input: '',
           modelTarget: resolveSparcClusterTarget(document, Number(question.choices[0]!.clusterIndex), address),
         });
-        await this.save('answer', {}, processed.historyRecord);
+        await this.saveAnswer(question, processed.historyRecord);
       }
       const deadline = this.deps.now() + this.config.reviewDurationSeconds * 1000;
       await this.save('review', { deadline });

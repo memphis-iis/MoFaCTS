@@ -2,7 +2,7 @@ import { stableMoveJson } from '../../../learning-components/runtime/sparcMoveLi
 import { Mongo } from 'meteor/mongo';
 import { collectionMongoName } from '../../common/collectionOwnership';
 import { SparcInstructionalLibrary } from './sparcInstructionalLibraryStorage';
-import { invalidateSparcFigureBrowse } from './sparcFigureBrowseStorage';
+import { recordBrowseChanges, withInstructionalTransaction } from './sparcFigureBrowseStorage';
 import { withSparcFigureLibraryLock } from './sparcFigureLibraryStorage';
 import { parseSparcVideoSegment, type SparcVideoSegment } from '../../../learning-components/runtime/sparcVideo';
 import { searchSparcVideo, fetchSparcVideoCaptions } from './sparcVideoProviders';
@@ -26,12 +26,22 @@ export function createMongoSparcVideoCatalog(deps: Pick<Parameters<typeof create
     async insertSource(value) { await Sources.rawCollection().updateOne({ _id: value._id }, { $setOnInsert: value }, { upsert: true }); },
     async updateSource(id, value) { await Sources.updateAsync(id, { $set: value }); },
     async segmentIds(ids) { return ids.length ? [...(await SparcInstructionalLibrary.find({ _id: { $in: ids } }, { fields: { _id: 1 } }).fetchAsync()).map(row => row._id), ...await readSparcAdministrativeRemovals(ids)] : []; },
-    async insertSegments(entries) { if (entries.length) await SparcInstructionalLibrary.rawCollection().bulkWrite(entries.map(entry => ({ updateOne: { filter: { _id: entry._id }, update: { $setOnInsert: { ...entry, contentUseKeys: sparcContentUseKeys(entry.content, entry._id) } }, upsert: true } }))); },
+    async insertSegments(entries) {
+      if (!entries.length) return;
+      await withInstructionalTransaction(async session => {
+        const saved = await SparcInstructionalLibrary.rawCollection().bulkWrite(entries.map(entry => ({
+          updateOne: { filter: { _id: entry._id }, update: { $setOnInsert: {
+            ...entry, contentUseKeys: sparcContentUseKeys(entry.content, entry._id),
+          } }, upsert: true },
+        })), { session });
+        await recordBrowseChanges(session, Object.keys(saved.upsertedIds).map(i => entries[Number(i)]!._id), 'addition');
+      });
+    },
     async associate(ids, target) {
       if (ids.length) await SparcInstructionalLibrary.rawCollection().updateMany({ _id: { $in: ids } },
         { $addToSet: { origins: { tdfId: target.tdfId, pageId: target.pageId, targetId: target.targetId, targetKind: target.targetKind, text: target.text } } });
     },
-    withLock: withSparcFigureLibraryLock, invalidate: invalidateSparcFigureBrowse,
+    withLock: withSparcFigureLibraryLock,
   };
   return createSparcVideoCatalog({ ...deps, store, search: searchSparcVideo, captions: fetchSparcVideoCaptions,
     wait: ms => new Promise(resolve => setTimeout(resolve, ms)) });

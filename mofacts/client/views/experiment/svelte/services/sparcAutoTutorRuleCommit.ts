@@ -1,3 +1,4 @@
+import { observeSparcFeedback, type SparcFeedbackObserver } from '../../../../../../learning-components/units/sparcsession/sparcStateTransitionHistory';
 import { sparcPolicyForAccount, isSparcCategorizedPolicy } from '../../../../../../learning-components/runtime/sparcInstructionalPolicies';
 import { clientConsole } from '../../../../lib/clientLogger';
 import { reportRecoverableWarning } from '../../../../lib/recoverableWarnings';
@@ -102,8 +103,17 @@ function requireSparcControllerDialogueDisplay(display: unknown): SparcControlle
   return sparcDisplay as unknown as SparcControllerDialogueDisplay;
 }
 
+async function personaCode(profile?: object) {
+  if (!profile) return 'none';
+  const canonical = JSON.stringify(profile, Object.keys(profile).sort());
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 type SparcAutoTutorCommitParams = {
+  readonly personas?: import('../../../../../../learning-components/runtime/sparcPersonas').SparcPersonas;
   readonly signal?: AbortSignal;
+  readonly onFeedback?: SparcFeedbackObserver;
   readonly submissionPresentation?: SparcAnswerSubmissionPresentation;
   readonly engine: UnitEngineLike | null | undefined;
   readonly currentDisplay: unknown;
@@ -175,6 +185,9 @@ async function commitSparcAutoTutorEvent(params: SparcAutoTutorCommitParams): Pr
   try {
     await engine.commitSparcTrialDisplayAutoTutorRules({
       core: {
+        ...(params.personas ? { personaCodes: {
+          student: await personaCode(params.personas.student), teacher: await personaCode(params.personas.teacher),
+        } } : {}),
         TDFId: tdfId,
         sessionID: String(priorHistoryRecords.at(-1)?.sessionID ?? `${attemptId}:${sparcDisplay.instructionalController!.policyId}:${startedAt}`),
         levelUnit,
@@ -226,6 +239,10 @@ async function commitSparcAutoTutorEvent(params: SparcAutoTutorCommitParams): Pr
             await insertCompressedHistory(historyRecord as Record<string, unknown>);
           }
           rememberSparcRuntimeHistoryRecord(historyRecord);
+          observeSparcFeedback(historyRecord, async timing => {
+            if (params.deps?.writeHistory) await params.deps.writeHistory(timing);
+            else await insertCompressedHistory(timing);
+          }, params.onFeedback);
           writtenHistoryCount += 1;
           // An already-issued write may finish after navigation. Retain its
           // durable checkpoint, but never continue the abandoned controller.

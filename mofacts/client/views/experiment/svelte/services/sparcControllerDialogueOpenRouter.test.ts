@@ -3,7 +3,7 @@ import { expect } from 'chai';
 // The domain suite is discovered through this app-owned Meteor test entry.
 import '../../../../../../learning-components/units/sparcsession/sparcDialogueOpenRouterAdapter.test';
 import type { SparcControllerDisplay } from './sparcController';
-import type { SparcUtteranceRequest } from '../../../../../../learning-components/units/sparcsession/sparcUtteranceRequest';
+import { previewInstructionRequest, type SparcUtteranceRequest } from '../../../../../../learning-components/units/sparcsession/sparcUtteranceRequest';
 import type { SparcInstructionComponents } from '../../../../../../learning-components/units/sparcsession/sparcInstructionalPrimitives';
 import { requireActiveSparcMoveDefinition } from '../../../../../../learning-components/units/sparcsession/sparcMoveDefinitions';
 import { SPARC_CATEGORIZED_MOVE_DEFINITIONS } from '../../../../../../learning-components/units/sparcsession/sparcMoveDefinitions';
@@ -303,7 +303,8 @@ describe('SPARC dialogue OpenRouter provider', function() {
           generated.push(system);
           if (params.intent.schemaName.includes('instruction_primitive') && 'workedExample' in (params.intent.schema as { properties: Record<string, unknown> }).properties) return { parsedContent: { tutorMessage: 'A complete explanation.', kind: 'worked-example', heading: 'Worked Example',
             workedExample: 'A complete teaching example.', imagePrompt: null, figureDescription: null, displayWidth: null } };
-          return { parsedContent: { tutorMessage: 'A complete tutor response.' } };
+          return { parsedContent: { tutorMessage: 'A complete tutor response.',
+            ...(params.intent.schemaName.includes('question_primitive') ? { referenceAnswer: 'A complete answer.' } : {}) } };
         },
       });
       await provider.generateTutorUtterance(utteranceRequest);
@@ -333,7 +334,7 @@ describe('SPARC dialogue OpenRouter provider', function() {
         generated.push(params.intent.schemaName);
         if (params.intent.schemaName.includes('instruction_primitive') && 'workedExample' in (params.intent.schema as { properties: Record<string, unknown> }).properties) return { parsedContent: { tutorMessage: text, kind: 'worked-example', heading: 'Worked Example',
           workedExample: text, imagePrompt: null, figureDescription: null, displayWidth: null } };
-        return { parsedContent: { tutorMessage: text } };
+        return { parsedContent: { tutorMessage: text, referenceAnswer: 'A complete answer.' } };
       },
     });
     const result = await provider.generateTutorUtterance({ ...utteranceRequest, action: definition.moveId, moveDefinition: definition,
@@ -361,7 +362,7 @@ describe('SPARC dialogue OpenRouter provider', function() {
           imagePrompt: null, figureDescription: null, displayWidth: null,
         } };
         expect(JSON.parse(String(params.messages[1]!.content)).supportHeading).to.equal(heading);
-        return { parsedContent: { tutorMessage: 'Compare the conditions in each case.' } };
+        return { parsedContent: { tutorMessage: 'Compare the conditions in each case.', referenceAnswer: 'Case A applies.' } };
       },
     });
     const result = await provider.generateTutorUtterance({ ...utteranceRequest, action: definition.moveId, moveDefinition: definition,
@@ -407,7 +408,7 @@ describe('SPARC dialogue OpenRouter provider', function() {
           expect(query.context.specification).to.contain(definition.promptVersion);
           order.push(`lookup:${query.context.kind}`);
           return { status: 'hit', content: { text: `Saved ${query.context.kind}`,
-            ...(query.context.kind === 'instruction' ? { support: { text: 'A complete saved worked case.', supportHeading: 'Worked Example' } } : {}) },
+            ...(query.context.kind === 'instruction' ? { support: { text: 'A complete saved worked case.', supportHeading: 'Worked Example' } } : { referenceAnswer: 'Saved answer' }) },
           reference: { entryId: `saved-${query.context.kind}`, version: 'sparc-moves-v1', source: 'retrieved', similarity: .99 } };
         },
         async publish() { throw new Error('Retrieved content must not be republished'); },
@@ -418,6 +419,7 @@ describe('SPARC dialogue OpenRouter provider', function() {
       onInstructionCheckpoint: async checkpoint => { order.push(`persist:instruction:${checkpoint.stage}`); },
       onInstructionComponent: async kind => { order.push(`persist:${kind}`); } }) as SparcInstructionComponents;
     expect(result.question).to.equal('Saved question');
+    expect(result.referenceAnswer).to.equal('Saved answer');
     expect(result.richContent).to.equal('A complete saved worked case.');
     expect(order).to.deep.equal(['lookup:instruction', 'persist:instruction:accepted', 'lookup:question', 'persist:question']);
   });
@@ -429,8 +431,9 @@ describe('SPARC dialogue OpenRouter provider', function() {
       prompts.push(String(params.messages[0]?.content));
       expect(String(params.messages[1]?.content)).to.contain('"lessonTopic":"Confidence intervals"');
       expect(String(params.messages[1]?.content)).not.to.contain('openingContext');
-      return { parsedContent: { tutorMessage: params.intent.schemaName.includes('instruction_primitive')
-        ? 'When first thinking about interval construction, begin with an estimate.' : 'How is the interval constructed?' } };
+      return { parsedContent: params.intent.schemaName.includes('instruction_primitive')
+        ? { tutorMessage: 'When first thinking about interval construction, begin with an estimate.' }
+        : { tutorMessage: 'How is the interval constructed?', referenceAnswer: 'Add and subtract the margin of error from the estimate.' } };
     } });
     await provider.generateTutorUtterance({ ...utteranceRequest, action: definition.moveId, moveDefinition: definition,
       problemStatement: 'Confidence intervals', learnerText: '', dialogueHistory: [], plannerState: { decision: { transition: 'start' } } });
@@ -469,7 +472,7 @@ describe('SPARC dialogue OpenRouter provider', function() {
           choices: [{ id: 'true', label: 'True', correct: true }, { id: 'false', label: 'False', correct: false }],
         } : definition.responseFormat === 'multiple-choice' ? {
           choices: [{ id: 'a', label: 'Case A', correct: true }, { id: 'b', label: 'Case B', correct: false }, { id: 'c', label: 'Neither case', correct: false }],
-        } : {}) } };
+        } : { referenceAnswer: definition.responseFormat === 'cloze' ? 'condition' : 'Case A' }) } };
       } });
       const output = await provider.generateTutorUtterance({ ...utteranceRequest, action: definition.moveId,
         targetContent: { clusterKC: 'kc-a', text: 'A target text', category },
@@ -478,7 +481,10 @@ describe('SPARC dialogue OpenRouter provider', function() {
       expect(output.question).to.contain('Which case');
       expect(observed).to.have.length(definition.components!.includes('explanation') ? 2 : 1);
       if (definition.responseFormat === 'multiple-choice' || definition.responseFormat === 'true-false') expect(output.choices!.filter(choice => choice.correct)).to.have.length(1);
-      else expect(output.choices).to.equal(undefined);
+      else {
+        expect(output.choices).to.equal(undefined);
+        expect(output.referenceAnswer).to.equal(definition.responseFormat === 'cloze' ? 'condition' : 'Case A');
+      }
       if (definition.supportKind === 'visual') { expect(output.figure?.assetId).to.equal('image123'); expect(output.supportHeading).to.equal(undefined); }
       else if (definition.components!.includes('richContent')) expect(output.supportHeading).to.equal('Comparison');
     }
@@ -498,15 +504,72 @@ describe('SPARC dialogue OpenRouter provider', function() {
       const definition = requireActiveSparcMoveDefinition(action);
       const output = { explanation: definition.components!.includes('explanation') ? 'An explanation.' : null,
         richContent: definition.components!.includes('richContent') ? 'In this worked case, A is 1 because of the rule.' : null,
-        question: 'What follows?', ...(definition.components!.includes('richContent') ? { supportHeading: 'Worked Example' } : {}) };
+        question: 'What follows?', referenceAnswer: 'The rule applies.', ...(definition.components!.includes('richContent') ? { supportHeading: 'Worked Example' } : {}) };
       const provider = createSparcDialogueOpenRouterProvider({ async callResolvedOpenRouterJson(params) {
         expect(params.intent.schema).to.have.property('additionalProperties', false);
         expect(params.messages[0]!.content).to.include(definition.promptPolicy);
         if (params.intent.schemaName.includes('instruction_primitive') && 'workedExample' in (params.intent.schema as { properties: Record<string, unknown> }).properties) return { parsedContent: { tutorMessage: output.explanation, kind: 'worked-example', heading: 'Worked Example', workedExample: output.richContent, imagePrompt: null, figureDescription: null, displayWidth: null } };
-        return { parsedContent: { tutorMessage: params.intent.schemaName.includes('instruction_primitive') ? output.explanation : output.question } };
+        return { parsedContent: params.intent.schemaName.includes('instruction_primitive') ? { tutorMessage: output.explanation }
+          : { tutorMessage: output.question, referenceAnswer: output.referenceAnswer } };
       } });
       expect(await provider.generateTutorUtterance({ ...utteranceRequest, action, moveDefinition: definition })).to.deep.equal(output);
     }
+  });
+
+  it('keeps preview instruction, visual and question requests identical across answers for the same teaching history', async () => {
+    async function capture(answer: string, coverage: number) {
+      const prompts: unknown[] = [], searches: unknown[] = [];
+      const provider = createSparcDialogueOpenRouterProvider({ tdfId: 'lesson', sessionId: 'session',
+        async callResolvedOpenRouterJson(params) {
+          prompts.push(params.messages);
+          const context = JSON.parse(String(params.messages[1]!.content));
+          expect(context).not.to.have.property('assessment');
+          expect(context.priorTeaching.map((entry: { text: string }) => entry.text)).to.deep.equal(['Earlier explanation.', 'Worked example.']);
+          expect(String(params.messages[0]!.content)).to.include('Earlier question?').and.not.include('unresolved authored requirements');
+          if (params.intent.schemaName.includes('instruction_primitive')) return { parsedContent: { tutorMessage: 'Compare these cases.',
+            kind: 'figure', workedExample: null, heading: null, imagePrompt: 'Draw two cases.', figureDescription: 'Two cases.', displayWidth: 360 } };
+          return { parsedContent: { tutorMessage: 'How do these cases differ?', referenceAnswer: 'Only the first case meets the condition.' } };
+        },
+        async callSparcVisualSupport(params) {
+          searches.push(params.situation);
+          return { figure: { assetId: 'image123', description: params.figureDescription, displayWidth: 360 } };
+        },
+        moveLibrary: {
+          async lookup(query) {
+            searches.push(JSON.parse(query.queryText));
+            expect(query.context.focus).to.equal('[]');
+            expect(query.previousQuestions).to.deep.equal([{ text: 'Earlier question?' }]);
+            return { status: 'generate', ticket: { query, embedding: [1, 0] }, previousQuestions: query.previousQuestions };
+          },
+          async publish(ticket, content) {
+            return { accepted: true, content, reference: { entryId: ticket.query.context.kind, version: 'sparc-moves-v1', source: 'generated', similarity: null } };
+          },
+        },
+      });
+      const definition = requireActiveSparcMoveDefinition('instruction.dynamic.explanation-visual-question.text');
+      const request = previewInstructionRequest({ ...utteranceRequest, action: definition.moveId, moveDefinition: definition,
+        learnerText: answer, selectedAction: { snapshotId: 'turn' }, historySessionId: 'lesson-session',
+        selectionDiagnostic: { targetKind: 'expectation', currentValue: coverage, goalValue: .8, rankWithinKind: 1 },
+        plannerState: { evidence: [{ id: 'kc-a', kind: 'expectation', demonstrated: [answer], unresolved: ['PRIVATE'] }] },
+      }, [
+        { speaker: 'tutor', component: 'explanation', text: 'Earlier explanation.' },
+        { speaker: 'tutor', component: 'richContent', text: 'Worked example.' },
+        { speaker: 'tutor', component: 'question', text: 'Earlier question?' },
+        { speaker: 'learner', text: answer },
+        { speaker: 'tutor', action: 'instruction.feedback', text: 'PRIVATE feedback' },
+        { speaker: 'tutor', component: 'explanation', eventId: 'turn', text: 'PRIVATE current checkpoint' },
+      ].map(slots => ({ factType: 'dialogue.utterance', slots: { targetType: 'learningTarget', targetId: 'kc-a', ...slots } })));
+      await provider.generateTutorUtterance({ ...request, onInstructionCheckpoint: async () => {}, onInstructionComponent: async () => {} });
+      expect(prompts).to.have.length(2);
+      expect(searches).to.have.length(3);
+      for (const need of searches) {
+        expect(need).not.to.have.property('currentValue');
+        expect(need).to.have.deep.property('evidence', []);
+      }
+      expect(JSON.stringify({ prompts, searches })).not.to.include('PRIVATE');
+      return { prompts, searches };
+    }
+    expect(await capture('PRIVATE human answer', .75)).to.deep.equal(await capture('[Simulated incorrect]', .1));
   });
 
   it('guides the initial question with earlier questions and accepts the first output without a repetition check', async function() {
@@ -529,7 +592,8 @@ describe('SPARC dialogue OpenRouter provider', function() {
           expect(system).to.include('Do not broaden the target or add requirements');
         }
         calls.push(params.intent.schemaName);
-        return { parsedContent: { tutorMessage: question ? 'Earlier question?' : 'Current explanation.' } };
+        return { parsedContent: question ? { tutorMessage: 'Earlier question?', referenceAnswer: 'Earlier answer.' }
+          : { tutorMessage: 'Current explanation.' } };
       },
     });
     const output = await provider.generateTutorUtterance({ ...utteranceRequest, action: 'instruction.dynamic.explanation-question.text',
@@ -542,7 +606,7 @@ describe('SPARC dialogue OpenRouter provider', function() {
         { role: 'tutor', text: 'Earlier question?', responseId: 'old:question' }, { role: 'student', text: 'UNRELATED answer' }],
     });
     expect(calls).to.have.length(2);
-    expect(output).to.deep.equal({ explanation: 'Current explanation.', richContent: null, question: 'Earlier question?' });
+    expect(output).to.deep.equal({ explanation: 'Current explanation.', richContent: null, question: 'Earlier question?', referenceAnswer: 'Earlier answer.' });
   });
 
   it('rejects rich output that cannot be rendered or invents an image asset', async function() {
@@ -583,7 +647,7 @@ describe('SPARC dialogue OpenRouter provider', function() {
         expect(content).to.be.a('string');
         expect(JSON.stringify(params.messages)).not.to.include('data:image/');
         if (questions === 1) throw new Error('question provider failed');
-        return { parsedContent: { tutorMessage: 'In a new repeated-sampling experiment, which quantity stays fixed?' } };
+        return { parsedContent: { tutorMessage: 'In a new repeated-sampling experiment, which quantity stays fixed?', referenceAnswer: 'The population parameter.' } };
       },
     });
     const request: SparcUtteranceRequest = { ...utteranceRequest, action: 'instruction.dynamic.explanation-visual-question.text',
@@ -619,6 +683,7 @@ describe('SPARC dialogue OpenRouter provider', function() {
       let failed = false, compositions = 0, visuals = 0, questions = 0, publications = 0;
       let accepted: import('../../../../../../learning-components/runtime/sparcMoveLibraryContract').SparcPrimitiveContent | undefined;
       const activities: string[] = [];
+      const earlier = Array.from({ length: 30 }, (_, i) => ({ text: 'Question ' + i + ' ' + 'case '.repeat(120) }));
       const provider = createSparcDialogueOpenRouterProvider({ tdfId: 'lesson', sessionId: 'provider-session',
         onActivity: activity => { activities.push(activity); },
         async callResolvedOpenRouterJson(params) {
@@ -633,7 +698,7 @@ describe('SPARC dialogue OpenRouter provider', function() {
           expect(context.explanation).to.equal('The parameter remains fixed.');
           expect(context.figure.assetId).to.equal('image123');
           if (failure === 'question' && !failed) { failed = true; throw new Error('interrupted'); }
-          return { parsedContent: { tutorMessage: 'What varies across samples?' } };
+          return { parsedContent: { tutorMessage: 'What varies across samples?', referenceAnswer: 'The interval endpoints.' } };
         },
         async callSparcVisualSupport(params) {
           visuals++;
@@ -652,6 +717,7 @@ describe('SPARC dialogue OpenRouter provider', function() {
           },
           async publish(ticket, content) {
             if (ticket.query.context.kind === 'instruction') {
+              expect(ticket.query.previousQuestions).to.deep.equal(earlier);
               publications++;
               accepted ??= structuredClone(content);
               if (failure === 'publish-after' && !failed) { failed = true; throw new Error('interrupted'); }
@@ -662,9 +728,13 @@ describe('SPARC dialogue OpenRouter provider', function() {
         },
       });
       const attempt = () => provider.generateTutorUtterance({ ...utteranceRequest, action: definition.moveId, moveDefinition: definition,
+        dialogueHistory: earlier.map(({ text }) => ({ role: 'tutor', component: 'question', text })),
         selectedAction: { snapshotId: 'same-event' }, historySessionId: 'lesson-session', ...(checkpoint ? { instructionCheckpoint: structuredClone(checkpoint) } : {}),
         onInstructionCheckpoint: async next => {
-          if (next.ticket) expect(next.ticket).not.to.have.property('embedding');
+          if (next.ticket) {
+            expect(next.ticket).not.to.have.property('embedding');
+            expect(next.ticket.query).not.to.have.property('previousQuestions');
+          }
           createSparcStateTransitionHistoryRecord({ core: { userId: 'user', TDFId: 'lesson', sessionID: 'session', levelUnit: 0 },
             transition: { transitionId: `startup:instruction:${next.stage}`, event: { eventId: 'startup', type: 'document-loaded',
               source: { pageKey: 'page', nodeId: 'root' }, time: 1 },

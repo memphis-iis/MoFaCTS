@@ -2813,7 +2813,7 @@
                       },
                       "learningPreview": {
                         "title": "Show the student SPARC learning prediction.",
-                        "description": "Enables the prediction and fixed-gain model for student-selected SPARC.",
+                        "description": "Enables the prediction and fixed-gain model for agent-controlled and student-controlled SPARC.",
                         "type": "boolean",
                         "default": false
                       },
@@ -5285,7 +5285,7 @@
                   },
                   "learningPreview": {
                     "title": "Show the student SPARC learning prediction.",
-                    "description": "Enables the prediction and fixed-gain model for student-selected SPARC.",
+                    "description": "Enables the prediction and fixed-gain model for agent-controlled and student-controlled SPARC.",
                     "type": "boolean",
                     "default": false
                   },

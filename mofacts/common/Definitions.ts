@@ -23,12 +23,14 @@ export const outputFields = [
   'Condition Typed', // howAnswered
   // "Condition Namee", //new field? always == 'button trial'***********
   // "Condition Typee", //wasButtonTrial
+  'Level (Lesson)',
   'Level (Unit)', // unit
   'Level (Unitname)', // unitname
   'Level (Unittype)',
   'Problem Name', // questionValue
   'Step Name', // new field repeats questionValue
   'Time',
+  'Problem View',
   'Problem Start Time',
   'Selection',
   'Action',
@@ -41,9 +43,9 @@ export const outputFields = [
   'Feedback Classification',
   'Feedback Text',
   'KC (Default)',
-  'KC Category(Default)',
+  'KC Category (Default)',
   'KC (Cluster)',
-  'KC Category(Cluster)',
+  'KC Category (Cluster)',
   'CF (Audio Input Enabled)',
   'CF (Audio Output Enabled)',
   'CF (Display Order)', // questionIndex
@@ -71,13 +73,40 @@ export const outputFields = [
   'CF (Video Previous Speed)',
   'CF (Video Previous Volume)',
   'CF (Video Is Playing)',
-  'History Schema Version',
+  'CF (History Schema Version)',
   'Event Type',
   'CF (Simulation Activity)',
   'CF (SPARC Answer)',
   'CF (SPARC Assessment)',
   'CF (SPARC Active Learning Ms)',
   'CF (SPARC Attempt)',
+  'CF (Turn Start Time)',
+  'CF (Feedback Start Time)',
+  'CF (SPARC Policy)',
+  'CF (SPARC Student Persona)',
+  'CF (SPARC Teacher Persona)',
+  'CF (SPARC Move)',
+  'CF (SPARC Instruction Text)',
+  'CF (SPARC Support Text)',
+  'CF (SPARC Question Text)',
+  'CF (SPARC Assistance Logits)',
+  'CF (SPARC Move Probability)',
+  'CF (SPARC Estimated KC Before)',
+  'CF (SPARC Gain Logits)',
+  'CF (SPARC Estimated KC After)',
+  'CF (SPARC Mock KC Before)',
+  'CF (SPARC Mock Probability)',
+  'CF (SPARC Mock KC After)',
+  'CF (SPARC Instruction Source)',
+  'CF (SPARC Instruction Entry ID)',
+  'CF (SPARC Instruction Similarity)',
+  'CF (SPARC Question Source)',
+  'CF (SPARC Question Entry ID)',
+  'CF (SPARC Question Similarity)',
+  'CF (SPARC Figure Source)',
+  'CF (SPARC Figure Entry ID)',
+  'CF (SPARC Figure Similarity)',
+  'CF (Mock User)',
 ];
 
 // Map of numeric codes to history field names for DDP payload compression.

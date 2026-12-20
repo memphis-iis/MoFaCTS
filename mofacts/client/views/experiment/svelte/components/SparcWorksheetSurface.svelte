@@ -78,6 +78,9 @@
       if (disposed) return;
       await worksheet.initialize(history);
       ready = true;
+      await tick();
+      if (disposed) return;
+      worksheet.questionsDisplayed();
       timer = setInterval(() => {
         void run(async () => {
           if (Date.now() >= worksheet.deadline && !worksheet.closing) {

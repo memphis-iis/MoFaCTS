@@ -110,6 +110,7 @@ export interface SparcTrialDisplay {
 }
 
 export interface SparcTrialResult {
+  questionPresentation?: import('../../runtime/sparcReporting').SparcQuestionPresentation;
   simulationActivity?: import('../../runtime/simulationActivityHistory').SimulationActivityHistory;
   submittedNodes: Record<string, unknown>;
   triggeredBy?: string;

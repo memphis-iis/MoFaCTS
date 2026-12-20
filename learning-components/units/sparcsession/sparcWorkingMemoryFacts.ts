@@ -120,7 +120,12 @@ function collectNodeFacts(params: {
   }
 }
 
-function replayStateFacts(replayState: SparcReplayState): readonly SparcWorkingMemoryFact[] {
+function replayStateFacts(replayState: SparcReplayState, learningPreview: boolean): readonly SparcWorkingMemoryFact[] {
+  // Preview has one assessment per answered turn. Reconstruct that count on
+  // resume because older snapshots omitted scored blanks from both counters.
+  const assessedTurns = learningPreview
+    ? replayState.transitions.filter(t => t.transitionId === t.event.eventId + ':assessment').length
+    : undefined;
   return Object.values(replayState.cells).flatMap((cell) => {
     const facts: SparcWorkingMemoryFact[] = [{
       factType: 'interface-state',
@@ -140,7 +145,10 @@ function replayStateFacts(replayState: SparcReplayState): readonly SparcWorkingM
       || cell.key.startsWith(SPARC_STABLE_WORKING_MEMORY_FACT_STATE_KEY_PREFIX)
     ) {
       const workingMemoryFact = stateValueToSparcWorkingMemoryFact(cell.value);
-      if (workingMemoryFact) {
+      if (assessedTurns !== undefined && (workingMemoryFact?.factType === 'session.turnState'
+        || workingMemoryFact?.factType === 'controller.completionState')) {
+        facts.push({ ...workingMemoryFact, slots: { ...workingMemoryFact.slots, turnCount: assessedTurns } });
+      } else if (workingMemoryFact) {
         facts.push(workingMemoryFact);
       }
     }
@@ -350,7 +358,7 @@ export function buildSparcWorkingMemoryFactsWithDerivations(
   });
 
   if (input.replayState) {
-    facts.push(...replayStateFacts(input.replayState));
+    facts.push(...replayStateFacts(input.replayState, input.document.instructionalController?.learningPreview === true));
     // Dialogue nodes are the durable source of truth; working-memory facts are
     // projected from their replayable operations rather than persisted twice.
     facts.push(...progressiveDialogueFacts(input.replayState));

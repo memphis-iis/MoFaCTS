@@ -23,7 +23,7 @@ function fixture() {
     segmentIds: async ids => ids.filter(id => entries.has(id)),
     async insertSegments(rows) { for (const row of rows) entries.set(row._id, row); },
     async associate(ids, row) { for (const id of ids) origins.add(`${id}:${row.id}`); },
-    withLock: async work => work(), invalidate: async () => {},
+    withLock: async work => work(),
   };
   const service = createSparcVideoCatalog({ store, credentials: () => ({ youtubeApiKey: 'test', supadataApiKey: 'test' }), wait: async () => {},
     async search(_key, query) {

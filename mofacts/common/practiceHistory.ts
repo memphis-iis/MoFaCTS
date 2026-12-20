@@ -1,14 +1,15 @@
-import { isOperationalHistoryRecord } from './historyEnvelope';
+import { isDownloadableHistoryRecord, isOperationalHistoryRecord } from './historyEnvelope';
 
-/** Shared response-count contract for Practice and My Learning. */
-export function isPracticeResponseHistoryRecord(record: {
+type HistoryRow = {
+  isMockUser?: unknown;
   levelUnitType?: unknown;
   modelEvidenceSource?: unknown;
   tdfDeletedAt?: unknown;
   outcome?: unknown;
   sparc?: unknown;
-}): boolean {
-  if (!isOperationalHistoryRecord(record)) return false;
+};
+
+function isAnswerEvent(record: HistoryRow): boolean {
   const sparc = record.sparc as {
     activeLearning?: unknown;
     assessment?: unknown;
@@ -35,25 +36,39 @@ export function isPracticeResponseHistoryRecord(record: {
       && !!transition.writes?.some(write => write.value?.node?.speaker === 'learner'));
 }
 
-type ReportingRow = Parameters<typeof isPracticeResponseHistoryRecord>[0] & {
+export function isPracticeResponseHistoryRecord(record: HistoryRow): boolean {
+  return isOperationalHistoryRecord(record) && isAnswerEvent(record);
+}
+
+/** Classify a saved answer independently of which learners a report includes. */
+export function historyResponseMetrics(record: HistoryRow) {
+  const response = isDownloadableHistoryRecord(record) && isAnswerEvent(record);
+  const sparc = record.sparc as {
+    stateTransition?: { event?: { payload?: { choiceId?: string; correct?: boolean } } };
+  } | undefined;
+  const payload = sparc?.stateTransition?.event?.payload;
+  // Simulated typed responses also record a sampled outcome, even for a blank miss.
+  const scoredSubmission = record.levelUnitType === 'sparc' && (record.isMockUser === true || payload?.choiceId !== undefined);
+  const binaryOutcome = !response || record.levelUnitType === 'autotutor' ? null
+    : scoredSubmission && typeof payload?.correct === 'boolean' ? (payload.correct ? 'correct' : 'incorrect')
+      : record.outcome === 'correct' || record.outcome === 'incorrect' ? record.outcome : null;
+  return { response, binaryOutcome };
+}
+
+type ReportingRow = HistoryRow & {
   TDFId?: unknown; levelUnit?: unknown; stimuliSetId?: unknown; stimulusKC?: unknown; KCId?: unknown; KCDefault?: unknown;
 };
 
 /** Both dashboards consume the same recorded evidence, including non-answer time intervals. */
 export function practiceHistoryMetrics(record: ReportingRow) {
-  const response = isPracticeResponseHistoryRecord(record);
   const operational = isOperationalHistoryRecord(record);
+  const { response, binaryOutcome } = operational ? historyResponseMetrics(record) : { response: false, binaryOutcome: null };
   const sparc = record.sparc as {
     pageKey?: string; reportingVersion?: number;
     assessment?: import('../../learning-components/runtime/sparcReporting').SparcAssessmentReport;
     activeLearning?: import('../../learning-components/runtime/sparcReporting').SparcActiveLearningInterval;
-    stateTransition?: { event?: { payload?: { choiceId?: string; correct?: boolean } } };
   } | undefined;
   const isSparc = record.levelUnitType === 'sparc';
-  const payload = sparc?.stateTransition?.event?.payload;
-  const binaryOutcome = !response || record.levelUnitType === 'autotutor' ? null
-    : isSparc && payload?.choiceId !== undefined && typeof payload.correct === 'boolean' ? (payload.correct ? 'correct' : 'incorrect')
-      : record.outcome === 'correct' || record.outcome === 'incorrect' ? record.outcome : null;
   const durationMs = operational && isSparc ? sparc?.activeLearning?.durationMs ?? 0 : 0;
   const itemKeys = !operational ? [] : isSparc
     ? (sparc?.assessment?.practicedTargetIds ?? []).map(id => JSON.stringify(['sparc', record.TDFId, id]))

@@ -1,3 +1,4 @@
+import type { SparcMockRunScope } from './sparcMockHistory';
 import type { SparcSupportedPrompt } from '../../../../../../learning-components/units/sparcsession/sparcSupportedPrompt';
 import { SPARC_PROMPT_IMAGE_SETTINGS } from '../../../../../common/lib/sparcPromptImage';
 import type { OpenRouterUsageSummary } from '../../../../lib/openRouterClient';
@@ -12,7 +13,7 @@ export type CallSparcPromptImage = (params: {
 }) => Promise<SparcSupportedPrompt & { usage?: OpenRouterUsageSummary; embeddingUsage?: OpenRouterUsageSummary;
   libraryMatch?: { source: 'generated' | 'semantic' | 'resume'; similarity: number | null } }>;
 export type ReadSparcPromptImage = (assetId: string) => Promise<SparcSavedImage>;
-export type CallSparcVisualSupport = (params: Parameters<CallSparcPromptImage>[0] & { situation: SparcInstructionalNeed }) => Promise<
+export type CallSparcVisualSupport = (params: Parameters<CallSparcPromptImage>[0] & { situation: SparcInstructionalNeed; mockRun?: SparcMockRunScope }) => Promise<
   ({ figure: SparcSupportedPrompt['figure']; video?: never } | { video: SparcVideoSegment; figure?: never }) & {
     usage?: OpenRouterUsageSummary; embeddingUsage?: OpenRouterUsageSummary;
     libraryMatch?: { source: 'generated' | 'semantic' | 'resume'; similarity: number | null };

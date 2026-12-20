@@ -29,6 +29,7 @@
   export let nodeValues = {};
   export let learningProgressSnapshot = null;
   export let showDialogueSpeaker = true;
+  export let categorizedDialogue = false;
   let diagnosticMarker;
   let diagnosticTooltip;
 
@@ -216,6 +217,17 @@
 
   function dialogueSpeakerLabel(candidate) {
     return dialogueSpeaker(candidate) === 'learner' ? 'Learner' : 'Tutor';
+  }
+
+  // The projection releases ordered primitives as they become ready. Keep the
+  // first bubble mounted when a supported question arrives after its figure.
+  function dialogueBubbles(message, categorized) {
+    const children = message.children;
+    const last = children?.at(-1);
+    if (!categorized || !last || last.id !== `${message.turnEventId}:question`) {
+      return [children];
+    }
+    return children.length === 1 ? [children] : [children.slice(0, -1), [last]];
   }
 
   function dialogueProductionRuleLabel(candidate) {
@@ -560,6 +572,7 @@
   {:else if node.atomType === 'dialogue-utterance'}
     <div
       class={`sparc-atom sparc-dialogue-utterance sparc-dialogue-utterance-${dialogueSpeaker(node)}`}
+      class:sparc-categorized-message={categorizedDialogue}
       class:sparc-authoring-selected={node.id === authoringSelectedNodeId}
       data-node-id={node.id}
       data-sparc-speaker={dialogueSpeaker(node)}
@@ -575,89 +588,94 @@
           ? getNodeCorrectness(node) === 'correct' ? 'feedback.correct' : 'feedback.incorrect'
           : getNodeCorrectness(node) === 'correct' ? 'autoTutor.responseGain' : 'autoTutor.responseNoGain')}: </span>
       {/if}
-      <div class="sparc-dialogue-bubble" class:sparc-has-production-marker={!!dialogueProductionRuleLabel(node)}>
-        {#if node.children?.length}
-          {#each node.children as component (component.id)}
-            {@const workedExample = isWorkedExample(component)}
-            {@const categorizedSupport = component.id === `${component.turnEventId}:richContent` && !!getSparcMoveDefinition(component.action)?.responseFormat}
-            {@const heading = categorizedSupport ? component.supportHeading : workedExample ? sparcText('sparc.workedExample') : undefined}
-            <div
-              class="sparc-instruction-component"
-              id={`sparc-primitive-${encodeURIComponent(component.id)}`}
-              tabindex="-1"
-              class:sparc-worked-example={workedExample || categorizedSupport}
-              role={workedExample || categorizedSupport ? 'group' : undefined}
-              aria-label={heading}
-            >
-              {#if component.administrativeRemoval}
-                <p>{component.value}</p>
-              {:else if component.primitiveReference?.priorNodeId}
-                <a class="sparc-support-reference" data-sparc-reference={`sparc-primitive-${encodeURIComponent(component.primitiveReference.priorNodeId)}`}
-                  href={`#sparc-primitive-${encodeURIComponent(component.primitiveReference.priorNodeId)}`}>Relevant earlier {component.component === 'explanation' ? 'explanation' : 'support'}</a>
-              {:else}
-              {#if heading}
-                <div class="sparc-worked-example-title" aria-hidden="true">{heading}</div>
-              {/if}
-              {#if component.video !== undefined}
-                <SparcVideo video={component.video} />
-              {:else if categorizedSupport && component.figure !== undefined}
-                <SparcPromptFigure figure={component.figure} figureId={component.id} compact={true} {onFigureState} />
-              {:else}
-                <div class="sparc-instruction-content sparc-html-block">{@html renderSparcInstructionMarkdown(getNodeValue(component), DOMPurify.sanitize.bind(DOMPurify), sparcText('sparc.mathRenderError'))}</div>
-              {/if}
-              {#if component.figure !== undefined && !categorizedSupport}
-                <SparcPromptFigure figure={component.figure} figureId={component.id} {onFigureState} />
-              {/if}
-              {/if}
-              {#if component.choices}
-                <svelte:self node={sparcQuestionAnswerNodes(component, !!component.readOnly)} {nodeValues}
-                  {onButtonActivate} {onNodeFocus} {authoringSelectOnly} {adminDiagnosticMode} />
-              {/if}
-            </div>
-          {/each}
-        {:else}
-          {#if node.video !== undefined}
-            <SparcVideo video={node.video} />
-          {:else if dialogueSpeaker(node) === 'tutor'}
-            <div class="sparc-instruction-content sparc-html-block">{@html renderSparcInstructionMarkdown(getNodeValue(node), DOMPurify.sanitize.bind(DOMPurify), sparcText('sparc.mathRenderError'))}</div>
+      {#each dialogueBubbles(node, categorizedDialogue) as components, index}
+        {@const showMarker = index === 0 && !!dialogueProductionRuleLabel(node)}
+        <div class="sparc-dialogue-bubble" class:sparc-has-production-marker={showMarker}>
+          {#if components?.length}
+            {#each components as component (component.id)}
+              {@const workedExample = isWorkedExample(component)}
+              {@const categorizedSupport = component.id === `${component.turnEventId}:richContent` && !!getSparcMoveDefinition(component.action)?.responseFormat}
+              {@const heading = categorizedSupport ? component.supportHeading : workedExample ? sparcText('sparc.workedExample') : undefined}
+              <div
+                class="sparc-instruction-component"
+                id={`sparc-primitive-${encodeURIComponent(component.id)}`}
+                tabindex="-1"
+                class:sparc-worked-example={workedExample || categorizedSupport}
+                role={workedExample || categorizedSupport ? 'group' : undefined}
+                aria-label={heading}
+              >
+                {#if component.administrativeRemoval}
+                  <p>{component.value}</p>
+                {:else if component.primitiveReference?.priorNodeId}
+                  <a class="sparc-support-reference" data-sparc-reference={`sparc-primitive-${encodeURIComponent(component.primitiveReference.priorNodeId)}`}
+                    href={`#sparc-primitive-${encodeURIComponent(component.primitiveReference.priorNodeId)}`}>Relevant earlier {component.component === 'explanation' ? 'explanation' : 'support'}</a>
+                {:else}
+                {#if heading}
+                  <div class="sparc-worked-example-title" aria-hidden="true">{heading}</div>
+                {/if}
+                {#if component.video !== undefined}
+                  <SparcVideo video={component.video} />
+                {:else if categorizedSupport && component.figure !== undefined}
+                  <SparcPromptFigure figure={component.figure} figureId={component.id} compact={true} {onFigureState} />
+                {:else}
+                  <div class="sparc-instruction-content sparc-html-block"
+                    class:sparc-question-text={categorizedDialogue && component.id === `${node.turnEventId}:question`}
+                  >{@html renderSparcInstructionMarkdown(getNodeValue(component), DOMPurify.sanitize.bind(DOMPurify), sparcText('sparc.mathRenderError'))}</div>
+                {/if}
+                {#if component.figure !== undefined && !categorizedSupport}
+                  <SparcPromptFigure figure={component.figure} figureId={component.id} {onFigureState} />
+                {/if}
+                {/if}
+                {#if component.choices}
+                  <svelte:self node={sparcQuestionAnswerNodes(component, !!component.readOnly)} {nodeValues}
+                    {onButtonActivate} {onNodeFocus} {authoringSelectOnly} {adminDiagnosticMode} />
+                {/if}
+              </div>
+            {/each}
           {:else}
-            <div class="sparc-learner-response-text">{getNodeValue(node)}</div>
+            {#if node.video !== undefined}
+              <SparcVideo video={node.video} />
+            {:else if dialogueSpeaker(node) === 'tutor'}
+              <div class="sparc-instruction-content sparc-html-block">{@html renderSparcInstructionMarkdown(getNodeValue(node), DOMPurify.sanitize.bind(DOMPurify), sparcText('sparc.mathRenderError'))}</div>
+            {:else}
+              <div class="sparc-learner-response-text">{getNodeValue(node)}</div>
+            {/if}
+            {#if node.figure !== undefined}
+              <SparcPromptFigure figure={node.figure} figureId={node.id} {onFigureState} />
+            {/if}
           {/if}
-          {#if node.figure !== undefined}
-            <SparcPromptFigure figure={node.figure} figureId={node.id} {onFigureState} />
-          {/if}
-        {/if}
-        {#if dialogueProductionRuleLabel(node)}
-          <button type="button" class="sparc-production-marker"
-            bind:this={diagnosticMarker}
-            aria-label={sparcText('dashboard.details')}
-            aria-describedby={`sparc-production-${node.id}`}
-            on:mouseenter={showProductionDetails}
-            on:mouseleave={(event) => {
-              if (document.activeElement !== diagnosticMarker && !diagnosticTooltip.contains(event.relatedTarget)) hideProductionDetails();
-            }}
-            on:focus={showProductionDetails}
-            on:blur={hideProductionDetails}
-            on:click={showProductionDetails}
-            on:keydown={(event) => {
-              if (event.key === 'Escape') {
-                hideProductionDetails();
-                event.preventDefault();
-                event.stopPropagation();
-              }
-            }}>*</button>
-            <div class="sparc-production-panel" id={`sparc-production-${node.id}`}
-              bind:this={diagnosticTooltip} popover="auto" role="tooltip"
+          {#if showMarker}
+            <button type="button" class="sparc-production-marker"
+              bind:this={diagnosticMarker}
+              aria-label={sparcText('dashboard.details')}
+              aria-describedby={`sparc-production-${node.id}`}
+              on:mouseenter={showProductionDetails}
               on:mouseleave={(event) => {
-                if (!diagnosticMarker.contains(event.relatedTarget)) hideProductionDetails();
-              }}>
-              <div class="sparc-dialogue-diagnostic">production: {dialogueProductionRuleLabel(node)}</div>
-              {#if dialogueSelectionLabel(node)}
-                <div class="sparc-dialogue-diagnostic sparc-dialogue-diagnostic-selection">selected: {dialogueSelectionLabel(node)}</div>
-              {/if}
-            </div>
-        {/if}
-      </div>
+                if (document.activeElement !== diagnosticMarker && !diagnosticTooltip.contains(event.relatedTarget)) hideProductionDetails();
+              }}
+              on:focus={showProductionDetails}
+              on:blur={hideProductionDetails}
+              on:click={showProductionDetails}
+              on:keydown={(event) => {
+                if (event.key === 'Escape') {
+                  hideProductionDetails();
+                  event.preventDefault();
+                  event.stopPropagation();
+                }
+              }}>*</button>
+              <div class="sparc-production-panel" id={`sparc-production-${node.id}`}
+                bind:this={diagnosticTooltip} popover="auto" role="tooltip"
+                on:mouseleave={(event) => {
+                  if (!diagnosticMarker.contains(event.relatedTarget)) hideProductionDetails();
+                }}>
+                <div class="sparc-dialogue-diagnostic">production: {dialogueProductionRuleLabel(node)}</div>
+                {#if dialogueSelectionLabel(node)}
+                  <div class="sparc-dialogue-diagnostic sparc-dialogue-diagnostic-selection">selected: {dialogueSelectionLabel(node)}</div>
+                {/if}
+              </div>
+          {/if}
+        </div>
+      {/each}
     </div>
   {:else if node.atomType === 'skill-bar'}
     <div class="sparc-atom sparc-skill-bar" class:sparc-authoring-selected={node.id === authoringSelectedNodeId} data-node-id={node.id} aria-label={node.label || ''}>

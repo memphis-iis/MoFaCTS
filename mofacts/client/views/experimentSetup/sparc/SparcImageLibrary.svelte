@@ -11,14 +11,32 @@
   let overview, selectedTopic, selectedCluster, selectedId, selectedPanel;
   let view = 'groups', entries = [], nextCursor = null, loading = false, error = '', initialized = false;
   $: selected = entries.find(entry => entry.id === selectedId);
+  function countLabel(count, noun) {
+    return count + ' ' + noun + (count === 1 ? '' : 's');
+  }
   async function selectEntry(id) { selectedId = id; await tick(); if (!lifetime.isDestroyed()) selectedPanel?.scrollIntoView({ block: 'start', behavior: 'instant' }); }
   async function load() {
     if (loading || lifetime.isDestroyed()) return;
     const generation = lifetime.begin(); loading = true; error = '';
     try {
       if (!overview) {
-        const result = await meteorCallAsync('getSparcLibraryClusters');
-        if (!lifetime.isCurrent(generation)) return; overview = result;
+        while (lifetime.isCurrent(generation)) {
+          try {
+            const result = await meteorCallAsync('getSparcLibraryClusters');
+            if (!lifetime.isCurrent(generation)) return;
+            overview = result;
+            break;
+          } catch (failure) {
+            if (failure?.error !== 'sparc-library-indexing') throw failure;
+            await new Promise(resolve => setTimeout(resolve, 1500));
+          }
+        }
+        if (!lifetime.isCurrent(generation)) return;
+      }
+      if (view === 'subgroups' && !selectedTopic.subclusters) {
+        const result = await meteorCallAsync('getSparcLibraryClusters', { snapshotId: overview.snapshotId, topicId: selectedTopic.id });
+        if (!lifetime.isCurrent(generation)) return;
+        selectedTopic = { ...selectedTopic, subclusters: result.clusters };
       }
       if (view === 'cluster') {
         const params = { snapshotId: overview.snapshotId, clusterId: selectedCluster.id, ...(nextCursor ? { cursor: nextCursor } : {}) };
@@ -65,14 +83,14 @@
   </header>
   {#if error}<p role="alert">{error}</p>{/if}
   {#if loading}<p role="status">{view === 'groups' ? 'Organizing instructional components…' : 'Loading instructional components…'}</p>{/if}
-  {#if (view === 'groups' && overview) || view === 'subgroups'}
+  {#if (view === 'groups' && overview) || (view === 'subgroups' && selectedTopic?.subclusters)}
     <div class="thumbnail-grid" aria-label={view === 'groups' ? 'Instructional content topics' : 'Instructional content subgroups'}>
       {#each (view === 'groups' ? overview.clusters : selectedTopic.subclusters) as cluster (cluster.id)}
         <article class="cluster-card">
           <SparcLibraryComponentPreview entry={cluster.representative} onSelect={() => changeView(view === 'groups' ? 'subgroups' : 'cluster', cluster)} selectionLabel={'Open ' + cluster.label + (view === 'groups' ? ' topic' : ' subgroup')} />
           <div class="sparc-library-caption">
             <button type="button" class="sparc-library-group-link" on:click={() => changeView(view === 'groups' ? 'subgroups' : 'cluster', cluster)}>{cluster.label}</button>
-            <span>{cluster.count} components{view === 'groups' ? ' · ' + cluster.subclusters.length + (cluster.subclusters.length === 1 ? ' subgroup' : ' subgroups') : ''}</span>
+            <span>{countLabel(cluster.count, 'component')}{view === 'groups' ? ' · ' + countLabel(cluster.subgroupCount, 'subgroup') : ''}</span>
           </div>
         </article>
       {/each}
@@ -106,6 +124,6 @@
   .instructional-library { padding: var(--app-space-4-px); font-family: var(--app-font-family); font-size: var(--app-font-size-base); color: var(--app-text-color); line-height: var(--app-line-height-normal); }
   .cluster-card { min-width: 0; }
   .selected-image { max-width: calc(960px * var(--app-density-scale)); margin-bottom: var(--app-space-4-px); scroll-margin-top: calc(var(--home-header-height) + var(--app-space-3-px)); }
-  .thumbnail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(160px * var(--app-density-scale))), 1fr)); gap: var(--app-space-3-px); margin-bottom: var(--app-space-4-px); }
+  .thumbnail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(280px * var(--app-density-scale))), 1fr)); gap: var(--app-space-3-px); margin-bottom: var(--app-space-4-px); }
   .thumbnail-card { min-width: 0; }
 </style>

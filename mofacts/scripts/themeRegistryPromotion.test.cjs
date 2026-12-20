@@ -52,6 +52,27 @@ function createRegistry(initialSettings = []) {
 }
 
 describe('bundled theme ownership and defaults', () => {
+  it('supplies question typography to existing themes and preserves custom fonts on reload', async () => {
+    const theme = readTheme('mofacts-default.json');
+    theme.id = 'reading';
+    theme.themeName = theme.properties.themeName = 'Reading';
+    theme.metadata = { name: 'Reading', origin: 'custom' };
+    delete theme.properties.app_question_font_family;
+    const { registry, settings } = createRegistry([{ key: 'themeLibrary', value: [theme] }]);
+    await registry.initialize();
+    assert.equal(registry.getThemeEntry(theme.id).data.properties.app_question_font_family, 'Georgia, Cambria, serif');
+    await registry.updateTheme(theme.id, draft => {
+      draft.properties.app_question_font_family = 'Cambria, serif';
+      return draft;
+    });
+    await registry.setActiveTheme(theme.id);
+    await registry.initialize();
+    const active = settings.get('customTheme').value.properties;
+    assert.equal(active.app_question_font_family, 'Cambria, serif');
+    assert.equal(active.app_font_family, theme.properties.app_font_family);
+    assert.equal(active.app_heading_font_family, theme.properties.app_heading_font_family);
+  });
+
   it('uses the bundled Default properties for server defaults', async () => {
     const { registry, settings } = createRegistry();
     await registry.initialize();

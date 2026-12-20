@@ -20,7 +20,7 @@ export interface VideoCatalogStore {
   updateSource(id: string, value: Partial<VideoSource>): Promise<void>;
   segmentIds(ids: string[]): Promise<string[]>; insertSegments(entries: VideoCatalogEntry[]): Promise<void>;
   associate(ids: string[], target: CatalogTarget): Promise<void>;
-  withLock<T>(work: () => Promise<T>, key: string): Promise<T>; invalidate(): Promise<void>;
+  withLock<T>(work: () => Promise<T>, key: string): Promise<T>;
 }
 
 export function sparcVideoCatalogTargets(tdfId: string, tdf: Record<string, any>): CatalogTarget[] {
@@ -126,7 +126,6 @@ export function createSparcVideoCatalog(deps: { store: VideoCatalogStore; search
         }
         await store.associate(videos.map(video => video.segmentId), target);
         await store.updateSource(source._id, { complete: true });
-        if (passages.length) await store.invalidate();
         return { passages: passages.length };
       }, `video-source:${state.sourceId}`);
     },

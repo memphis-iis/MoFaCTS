@@ -13,12 +13,14 @@ Module._load = function(request, parent, isMain) {
     Error: MeteorError,
     userId: () => { throw new Error('Method contracts must use explicit caller identity'); },
   } };
+  if (request === 'meteor/accounts-base') return { Accounts: {} };
   if (request === 'meteor/check') return { check: () => undefined };
   if (request === 'meteor/random') return { Random: { secret: () => randomBytes(32).toString('hex') } };
   return originalLoad.call(this, request, parent, isMain);
 };
 try {
   require('../server/methods/analyticsMethods.test.ts');
+  require('../server/methods/learnerAnalyticsMethods.test.ts');
 } finally {
   Module._load = originalLoad;
 }

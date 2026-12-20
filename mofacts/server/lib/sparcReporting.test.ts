@@ -30,14 +30,16 @@ describe('SPARC reporting reconciliation', () => {
     assert.equal(stats.totalTimeMinutes, .3); assert.equal(analytics.activeMinutes, .3);
     assert.equal(stats.overallAccuracy, 50); assert.deepEqual(analytics.accuracy, { correct: 1, total: 2 });
     const chunks: string[] = [];
-    await writeHistoryExport(rows, chunk => { chunks.push(chunk); }, error => { throw error; });
+    await writeHistoryExport(rows, chunk => { chunks.push(chunk); }, error => { throw error; }, undefined,
+      async submissions => new Map(submissions.map(row => [row, { assessment: report }])));
     const [header, ...lines] = chunks.join('').trimEnd().split('\n');
     const fields = header!.split('\t');
     const total = (name: string) => lines.reduce((sum, line) => sum + Number(line.split('\t')[fields.indexOf(name)] || 0), 0);
     assert.equal(total('CF (SPARC Attempt)'), stats.totalTrials);
-    assert.equal(total('CF (SPARC Active Learning Ms)'), stats.totalTimeMs);
+    assert.equal(lines.length, 2);
+    assert.equal(total('CF (SPARC Active Learning Ms)'), 0); // Page time cannot be attributed to individual answers.
     assert.equal(HISTORY_EXPORT_SOURCE_PROJECTION['sparc.assessment'], 1);
-    assert.ok(lines.some(line => line.includes('kc-a')));
+    assert.ok(lines.every(line => line.includes('kc-a')));
   });
 
   it('retains historical bundled answers while showing missing timing and item evidence as unrecorded', () => {

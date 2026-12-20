@@ -14,10 +14,12 @@ export function assertSparcReusablePrimitiveKind(kind: unknown): asserts kind is
   }
 }
 export type SparcPrimitiveContent = {
+  /** Model response for text or cloze. Choice questions use the keyed option instead. */
+  referenceAnswer?: string;
   text: string; video?: SparcVideoSegment; figure?: SparcPromptFigure; choices?: readonly SparcQuestionChoice[]; supportHeading?: string;
   administrativeRemoval?: true;
   /** For instruction entries, text is the explanation and support is its jointly composed companion. */
-  support?: Omit<SparcPrimitiveContent, 'support' | 'choices'>;
+  support?: Omit<SparcPrimitiveContent, 'support' | 'choices' | 'referenceAnswer'>;
 };
 export type SparcPrimitiveReference = {
   entryId: string; version: string; source: 'generated' | 'retrieved'; similarity: number | null;
@@ -59,7 +61,7 @@ export type SparcInstructionCheckpoint = {
   stage: 'composed' | 'resolved' | 'accepted';
   content: SparcPrimitiveContent;
   visualBrief?: { imagePrompt: string; displayWidth: number };
-  /** Embeddings are browser-owned derived data, never durable learner history. */
-  ticket?: Pick<SparcPrimitiveTicket, 'query'>;
+  /** The browser derives the embedding and earlier questions from the query and saved dialogue. */
+  ticket?: { query: Omit<SparcPrimitiveQuery, 'previousQuestions'> };
   reference?: SparcPrimitiveReference;
 };

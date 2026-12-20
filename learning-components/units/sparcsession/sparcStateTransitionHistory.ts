@@ -2,6 +2,7 @@ import {
   assertCanonicalHistoryEnvelope,
   withCanonicalHistorySchemaVersion,
 } from '../../runtime/historyEnvelope';
+import { sparcResponseLatencies } from '../../runtime/sparcReporting';
 import { simulationHistoryContext } from '../../runtime/simulationActivityHistory';
 import type { SparcPracticeHistoryCore } from './sparcPracticeHistoryBridge';
 import type {
@@ -54,6 +55,8 @@ export function createSparcStateTransitionHistoryRecord(params: {
   const simulationActivity = simulationHistoryContext(params.transition.event, 'internal');
   const extension: SparcCanonicalHistoryExtension = {
     reportingVersion: 1,
+    ...(params.core.personaCodes && params.transition.transitionId.endsWith(':primitive:question')
+      ? { personaCodes: params.core.personaCodes } : {}),
     ...(params.assessment ? { assessment: params.assessment } : {}),
     ...(params.activeLearning ? { activeLearning: params.activeLearning } : {}),
     pageKey: sourceAddress.pageKey,
@@ -62,6 +65,7 @@ export function createSparcStateTransitionHistoryRecord(params: {
     ...(simulationActivity ? { simulationActivity } : {}),
     ...(params.expectationLogitChanges !== undefined ? { expectationLogitChanges: params.expectationLogitChanges } : {}),
   };
+  const start = params.transition.event.payload?.problemStartTime;
   const record = withCanonicalHistorySchemaVersion({
     TDFId,
     sessionID,
@@ -71,7 +75,10 @@ export function createSparcStateTransitionHistoryRecord(params: {
     levelUnitName: params.core.levelUnitName ?? '',
     levelUnitType: 'sparc',
     time: params.transition.event.time,
-    problemStartTime: params.transition.event.time,
+    ...(params.transition.transitionId.endsWith(':submission')
+      ? sparcResponseLatencies(start, params.transition.event.payload?.firstInputTime, params.transition.event.time) : {}),
+    problemStartTime: params.transition.transitionId.endsWith(':submission') && typeof start === 'number'
+      ? start : params.transition.event.time,
     selection: `${sourceAddress.pageKey}:${sourceAddress.nodeId}`,
     action: params.action ?? 'sparc-state-transition',
     outcome: params.outcome ?? 'unknown',
@@ -85,4 +92,27 @@ export function createSparcStateTransitionHistoryRecord(params: {
 
   assertCanonicalHistoryEnvelope(record);
   return record;
+}
+
+export type SparcFeedbackObserver = (eventId: string, save: (start: number, end?: number) => Promise<void>) => void;
+
+/** Keep presentation times separate from the immutable response and generated
+ * feedback. Each observation has one idempotent identity in the same session. */
+export function observeSparcFeedback(record: Record<string, unknown>, write: (record: SparcCanonicalHistoryRecord) => Promise<void>,
+  observer?: SparcFeedbackObserver) {
+  if (!observer) return;
+  const transition = (record.sparc as SparcCanonicalHistoryExtension).stateTransition;
+  if (!transition || transition.transitionId !== transition.event.eventId + ':feedback') return;
+  const { event } = transition;
+  const core = { TDFId: String(record.TDFId), sessionID: String(record.sessionID),
+    userId: String(record.userId), levelUnit: Number(record.levelUnit) };
+  observer(event.eventId, (start, end) => {
+    const suffix = end === undefined ? 'feedback-start' : 'review-end';
+    const measurement = createSparcStateTransitionHistoryRecord({
+      core, action: 'sparc-' + suffix,
+      transition: { transitionId: event.eventId + ':' + suffix, writes: [],
+        event: { ...event, time: end ?? start, payload: { policyId: event.payload?.policyId } } },
+    });
+    return write(end === undefined ? measurement : { ...measurement, CFFeedbackLatency: end - start });
+  });
 }

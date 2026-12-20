@@ -1,3 +1,4 @@
+import type { RequireMockLibraryUser, Run } from './sparcMockMethods';
 import type { SparcVideoSegment } from '../../../learning-components/runtime/sparcVideo';
 import { requireSparcLessonAccess } from '../lib/sparcLessonAccess';
 import { Meteor } from 'meteor/meteor';
@@ -8,12 +9,19 @@ import type { SparcPrimitiveQuery, SparcPrimitiveContent, SparcPrimitiveTicket }
 import type { SparcRetrievalSelection } from '../../common/lib/sparcRetrieval';
 import { SparcContentAlreadyUsedError, SparcPresentationConflictError } from '../lib/sparcContentUse';
 
-type Context = { userId?: string | null; unblock?: () => void };
+type Context = { userId?: string | null; connection?: { id?: string } | null; unblock?: () => void };
 export function createSparcMoveLibraryMethods(deps: { store: MoveStore;
+  requireMockLibraryUser: RequireMockLibraryUser;
   getMethodAuthorizationDeps(): MethodAuthorizationDeps;
   videoReuseStatus?(videos: readonly SparcVideoSegment[]): Promise<Map<string, boolean>>;
   verifyFigure(assetId: string): Promise<void> }) {
   const auth = (ctx: Context) => requireUserWithRoles(deps.getMethodAuthorizationDeps(), { userId: ctx.userId, roles: ['admin'] });
+  async function libraryUser(context: Context, query: SparcPrimitiveQuery, mockRun?: Run) {
+    const actor = await requireSparcLessonAccess(deps.getMethodAuthorizationDeps(), context.userId, query?.tdfId);
+    const userId = mockRun === undefined ? actor : await deps.requireMockLibraryUser(context, mockRun, query);
+    context.unblock?.();
+    return userId;
+  }
   const service = () => createMoveLibraryService({ store: deps.store, embeddingModel: SPARC_FIGURE_LIBRARY_SETTINGS.embeddingModel,
     ...(deps.videoReuseStatus ? { videoReuseStatus: deps.videoReuseStatus } : {}),
     verifyFigure: deps.verifyFigure });
@@ -29,16 +37,17 @@ export function createSparcMoveLibraryMethods(deps: { store: MoveStore;
     }
   };
   return {
-    async lookupSparcPrimitive(this: Context, query: SparcPrimitiveQuery, selection: SparcRetrievalSelection, embedding: number[]) {
-      const userId = await requireSparcLessonAccess(deps.getMethodAuthorizationDeps(), this.userId, query?.tdfId); this.unblock?.();
+    async lookupSparcPrimitive(this: Context, query: SparcPrimitiveQuery, selection: SparcRetrievalSelection, embedding: number[], mockRun?: Run) {
+      const userId = await libraryUser(this, query, mockRun);
       try { return await checked(service().lookup(userId, query, selection, embedding)); }
       catch (error) {
         if (error instanceof SparcCandidateUnusableError) throw new Meteor.Error('sparc-candidate-unusable', error.message);
         throw error;
       }
     },
-    async publishSparcPrimitive(this: Context, ticket: SparcPrimitiveTicket, content: SparcPrimitiveContent) {
-      const userId = await requireSparcLessonAccess(deps.getMethodAuthorizationDeps(), this.userId, ticket?.query?.tdfId); this.unblock?.(); return checked(service().publish(userId, ticket, content));
+    async publishSparcPrimitive(this: Context, ticket: SparcPrimitiveTicket, content: SparcPrimitiveContent, mockRun?: Run) {
+      const userId = await libraryUser(this, ticket?.query, mockRun);
+      return checked(service().publish(userId, ticket, content));
     },
     async reviseSparcPrimitive(this: Context, id: string, content: SparcPrimitiveContent) {
       const userId = await auth(this); this.unblock?.();

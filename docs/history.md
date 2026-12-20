@@ -95,19 +95,82 @@ measured. Launch/course context is captured before navigation and retained on re
 Practice and My Learning use the same response/evidence projection and round the
 summed recorded milliseconds to one decimal minute. New SPARC dates use the
 recorded event time, so delayed upload does not turn away time into practice time.
-The appended TSV columns are `CF (SPARC Attempt)` (0/1),
-`CF (SPARC Active Learning Ms)` (interval duration, otherwise blank), and
-`CF (SPARC Assessment)` (JSON event ID, target scores and practiced target IDs). Sum the
-attempt/time columns and deduplicate practiced target IDs per lesson to reconcile
-the reports. Older absent measurement fields export as blanks; they are not backfilled.
-No new server method, provider setting, TDF field or destructive migration is required.
+
+## SPARC DataShop download
+
+The regular TSV includes one row per question attempt. An unanswered item
+scored at worksheet close has an empty `Input` and `Outcome` equal to
+`INCORRECT`. The writer attaches assessment and feedback by submission event
+ID. An ungraded submission keeps a blank outcome. Decisions, menus, timing
+intervals and instructional checkpoints remain in history. They add no answer
+rows. Separate authored simulation telemetry and other unit types retain
+their existing row selection.
+
+`Problem Name` identifies a library question by its entry ID. Each distinct
+presentation increments `Problem View` for that learner and problem across
+export batches. A second response to the same display retains its view.
+
+### SPARC timing
+
+Human and simulated dialogue use the same browser clock. Timestamps are Unix
+milliseconds. Durations are in milliseconds. The browser observes the rendered
+conversation after the DOM update.
+
+- `CF (Turn Start Time)` records the turn heading's first appearance, including
+  a move menu when offered. `Problem Start Time` records question display.
+- `Time` records submission. `CF (Start Latency)` runs from question display
+  to the first edit. `CF (Response Duration)` runs from that edit to submission.
+  For a single click or an automatic response the two actions coincide, so
+  duration is zero. Their sum is `CF (End Latency)`.
+- `CF (Feedback Start Time)` records feedback display. Subtract `Time` for
+  the wait after submission. Add `CF (Feedback Latency)` to feedback start
+  to recover review end, when the next turn, menu or completion appears.
+  This interval can include preparation of the next turn. It measures elapsed
+  time and cannot establish how long the student read the feedback.
+
+Worksheet questions share the worksheet start, first feedback exposure and
+completion. Omissions use the time recorded when the worksheet closes.
+The export leaves unobserved times and durations blank, including in older
+histories and interrupted reviews. Page-level active time still feeds dashboards
+and cannot supply per-answer `CF (SPARC Active Learning Ms)`.
+
+### SPARC answer fields
+
+`CF (SPARC Attempt)` marks answers. `CF (SPARC Assessment)` contains the
+matching event ID, target scores and practiced target IDs. Tutor estimates
+use recorded expectancy, assistance and gain when available. Mock proficiency
+starts at the saved initial KC vector and accumulates logged gains in
+submission order. The exporter keeps counters for one learner at a time.
+Only lesson-owner SPARC downloads include answer keys. Profiles appear as
+codes. The database retains the original history.
+
+The TSV also appends Source, Entry ID and Similarity for each of SPARC
+Instruction, Question and Figure. These fields belong on the submission row
+for the answered question. The exporter uses the saved question ID and the
+original learner, lesson, unit, session and page to read the accepted instruction
+and question by their indexed history IDs. The submitting event can generate
+the *next* question. Using that event's generated content would shift the data
+by one turn. Separate visual decisions must match the displayed asset. A figure
+included in a retrieved instruction has no independent similarity. Absent
+evidence stays blank. On SPARC submission rows, `KC (Cluster)` identifies the
+answered question's learning target when a cluster was not already recorded.
+
+Owned lesson downloads include simulation histories. Use `CF (Mock User)` = 1
+for mock learners or 0 for other learners. For simulated question accuracy,
+keep `CF (SPARC Attempt)` = 1 and use the recorded binary `Outcome`, including
+typed responses with an empty incorrect answer. Personal downloads, Practice
+and My Learning continue to exclude mocks.
+
+The simulator's Download JSON uses the same lookup on the owner's selected
+mock run. Only export reads request this metadata. Each trial includes its
+`questionId` and `sources`. The saved history and replay records stay unchanged.
 
 `CF (Response Duration)` measures first input to submission. A single-click
 answer can correctly have zero duration: reading time belongs to Start Latency,
 and reveal-to-submission time belongs to End Latency subject to the existing
 trial-type sentinels. It must not be replaced with Time minus Problem Start Time.
 
-Run `node --test scripts/functionalRegression.test.cjs` from `mofacts/` for the
+Run `node --test scripts/functionalRegression.test.cjs scripts/sparcDataShop.test.cjs scripts/worksheet.test.cjs` from `mofacts/` for the
 isolated retention, video, dashboard, analytics and export regressions. These
 tests do not replace supported Meteor integration or live browser acceptance.
 

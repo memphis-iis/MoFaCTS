@@ -15,7 +15,7 @@ import { createSparcLearnerResponseScoreFacts, expectationLogitChangesFromScoreF
 import { requireSparcInstructionalAdapter } from './sparcInstructionalAdapterRegistry';
 import { SPARC_CATEGORIZED_MOVE_DEFINITIONS } from './sparcMoveDefinitions';
 import { createSparcInstructionTransition, createSparcFeedbackRequest, createSparcInstructionComponentWrite, type SparcInstructionComponents } from './sparcInstructionalPrimitives';
-import { createSparcUtteranceRequestFromFacts, type SparcUtteranceRequest } from './sparcUtteranceRequest';
+import { createSparcUtteranceRequestFromFacts, previewInstructionRequest, type SparcUtteranceRequest } from './sparcUtteranceRequest';
 import { buildSparcWorkingMemoryFacts, progressiveDialogueFacts } from './sparcWorkingMemoryFacts';
 import { createSparcStableWorkingMemoryFactStateWrite } from './sparcWorkingMemoryState';
 import { runSparcProductionRulesWithActions } from './sparcProductionRuleEvaluator';
@@ -27,7 +27,7 @@ import type { SparcPracticeHistoryCore } from './sparcPracticeHistoryBridge';
 import type { SparcReplayState } from './sparcStateReplay';
 import type { SparcCanonicalHistoryRecord, SparcInterfaceEvent, SparcStateTransition, SparcStateWrite, SparcWorkingMemoryFact, SparcProductionActionHandler, SparcProductionRuleExecution } from './sparcSessionContracts';
 
-type MenuOption = { id: string; label: string; action: string; targetId: string; targetKind: 'expectation' | 'misconception' };
+export type MenuOption = { id: string; label: string; action: string; targetId: string; targetKind: 'expectation' | 'misconception' };
 const DECISION_STATE_FACT_TYPES = new Set(['instructional.decision', 'controller.selectedAction', 'instructional.activeCycle']);
 export type SparcCycleResult = {
   readonly transition: SparcStateTransition;
@@ -48,7 +48,7 @@ export function currentSparcMenu(replay: SparcReplayState): SparcWorkingMemoryFa
   return Object.values(replay.cells).map((cell) => cell.value as SparcWorkingMemoryFact)
     .find((fact) => fact?.factType === 'instructional.menu');
 }
-export function projectSparcMenuOperations(replay: SparcReplayState, document?: import('./sparcSessionContracts').SparcAuthoredDocument): SparcProgressiveNodeOperation[] {
+export function projectSparcMenuOperations(replay: SparcReplayState, document?: import('./sparcSessionContracts').SparcAuthoredDocument, assistanceDiscount = 0): SparcProgressiveNodeOperation[] {
   const selected: SparcProgressiveNodeOperation[] = [];
   let anchor = '';
   let firstDialogueNodeId = '';
@@ -100,7 +100,7 @@ export function projectSparcMenuOperations(replay: SparcReplayState, document?: 
   const preview = previewFacts && same ? Object.fromEntries([['same', same], ['next', next]].flatMap(([key, target]) => {
     if (!target || typeof target === 'string') return [];
     const choices = Object.fromEntries(options.filter(option => option.id !== 'next-target')
-      .map(option => [option.id, projectFixedGainChoice(previewFacts, target, option.action)]));
+      .map(option => [option.id, projectFixedGainChoice(previewFacts, target, option.action, assistanceDiscount)]));
     return [[String(key), { choices }]];
   })) : undefined;
   return [...orderedSelections, { type: 'insert-node', boxId: 'dialogue-flow', node: {
@@ -126,10 +126,12 @@ function inputControls(event: SparcInterfaceEvent, enabled: boolean): SparcState
 
 /** Resume and persistence around the existing production engine, for multi-event instructional cycles. */
 export async function commitSparcInstructionalCycle(params: SparcAutoTutorRuleTurnParams & {
+  readonly previewInstruction?: { action: unknown; assistanceDiscount: number };
   readonly core: SparcPracticeHistoryCore;
   readonly runtime: { readonly history: Pick<HistoryRuntime, 'writeCanonicalHistory' | 'writeCanonicalHistoryBatch'> };
 }): Promise<SparcCycleResult> {
   const student = isSparcStudentPolicy(params.document.instructionalController?.policyId);
+  const learningPreview = params.document.instructionalController?.learningPreview === true;
   const competitive = isSparcCompetitivePolicy(params.document.instructionalController?.policyId);
   if (!isSparcCategorizedPolicy(params.document.instructionalController?.policyId)) throw new Error('Instructional cycles require a categorized policy');
   const dynamicMoves = SPARC_CATEGORIZED_MOVE_DEFINITIONS;
@@ -268,8 +270,11 @@ export async function commitSparcInstructionalCycle(params: SparcAutoTutorRuleTu
     const savedRequest = previous.find(entry => entry.transitionId === `${event.eventId}:orientation:decision`)
       ?.writes.find(write => write.key === 'instructionalOrientationRequest')?.value as Omit<SparcSavedOrientation, 'bridge'> | undefined;
     const decision = current.find(fact => fact.factType === 'instructional.decision' && fact.slots?.snapshotId === event.eventId);
-    const context = savedRequest ?? createSparcOrientation({ facts: orientationFacts, candidates: projection(current).candidates,
+    const orientationContext = savedRequest ?? createSparcOrientation({ facts: orientationFacts, candidates: projection(current).candidates,
       previous, eventId: event.eventId, startup: event.type === 'document-loaded', ...(target ? { target } : { completed: true }), selectionReason: String(decision?.slots?.reason ?? 'required-coverage') });
+    const context = learningPreview
+      ? { ...orientationContext, request: { ...orientationContext.request, adjacentFeedback: [] } }
+      : orientationContext;
     if (!savedRequest) await save({ transitionId: `${event.eventId}:orientation:decision`, event,
       writes: [{ target: { pageKey: params.document.id, nodeId: 'root' }, key: 'instructionalOrientationRequest', value: context }] });
     let bridge: string | null = null;
@@ -298,8 +303,8 @@ export async function commitSparcInstructionalCycle(params: SparcAutoTutorRuleTu
       const types = new Set(projected.map(fact => fact.factType));
       current = [...current.filter(fact => !types.has(fact.factType)), ...projected];
     }
-    const request = { ...createSparcUtteranceRequestFromFacts(current), ...(orientationOwned ? { orientationOwned: true } : {}), historySessionId: params.core.sessionID, learnerText: String(event.payload?.input ||
-      current.filter((fact) => fact.factType === 'dialogue.utterance' && fact.slots?.speaker === 'learner').at(-1)?.slots?.text || '') };
+    const request = { ...createSparcUtteranceRequestFromFacts(current), ...(orientationOwned ? { orientationOwned: true } : {}), historySessionId: params.core.sessionID, learnerText: String(event.payload?.input ??
+      current.filter((fact) => fact.factType === 'dialogue.utterance' && fact.slots?.speaker === 'learner').at(-1)?.slots?.text ?? '') };
     if ((!request.learnerText && !isSparcCategorizedPolicy(params.document.instructionalController?.policyId))
       || request.sourceRuleId !== ruleId || request.selectedAction.snapshotId !== event.eventId
       || (actionId !== SPARC_AUTOTUTOR_GENERATE_ACTION && actionId !== request.action)) throw new Error('Instruction requires the firing production decision and response context');
@@ -322,6 +327,7 @@ export async function commitSparcInstructionalCycle(params: SparcAutoTutorRuleTu
       realized.question = node.value;
       if (node.administrativeRemoval) realized.removedComponents = ['question'];
       if (node.choices) realized.choices = node.choices as NonNullable<SparcInstructionComponents['choices']>;
+      if (typeof node.referenceAnswer === 'string') realized.referenceAnswer = node.referenceAnswer;
       savedComponents.add('question');
     }
     const checkpoints = previous.filter(entry => ['composed', 'resolved', 'accepted'].some(stage => entry.transitionId === `${event.eventId}:instruction:${stage}`));
@@ -338,7 +344,8 @@ export async function commitSparcInstructionalCycle(params: SparcAutoTutorRuleTu
         savedComponents.add('richContent');
       }
     }
-    const output = await params.generateTutorUtterance({ ...request, realizedInstruction: realized, ...(instructionCheckpoint ? { instructionCheckpoint } : {}),
+    const generationRequest = learningPreview ? previewInstructionRequest(request, current) : request;
+    const output = await params.generateTutorUtterance({ ...generationRequest, realizedInstruction: realized, ...(instructionCheckpoint ? { instructionCheckpoint } : {}),
       onInstructionCheckpoint: async checkpoint => {
         const writes: SparcStateWrite[] = [{ target: { pageKey: params.document.id, nodeId: 'root' }, key: 'instructionalComposition', value: checkpoint }];
         if (checkpoint.stage === 'accepted') {
@@ -411,11 +418,10 @@ export async function commitSparcInstructionalCycle(params: SparcAutoTutorRuleTu
       }
       else {
         const score = await params.scoreLearnerResponse();
-        const fixedGain = params.document.instructionalController?.learningPreview === true;
         let observations: SparcWorkingMemoryFact[] = [];
-        if (fixedGain && (event.payload?.choiceId !== undefined || score.learnerContribution?.type === 'answer')) {
-          if (typeof score.answerCorrect !== 'boolean') throw new Error('SPARC fixed-gain response requires AI correctness');
-          observations = fixedGainObservations(current, event.eventId, event.payload?.responseFormat, score.answerCorrect);
+        if (learningPreview && (event.payload?.choiceId !== undefined || score.learnerContribution?.type === 'answer')) {
+          if (typeof score.answerCorrect !== 'boolean') throw new Error('SPARC fixed-gain response requires binary correctness');
+          observations = fixedGainObservations(current, event.eventId, event.payload?.responseFormat, score.answerCorrect, params.previewInstruction);
         }
         const scoreFacts = createSparcLearnerResponseScoreFacts({ facts: current, score });
         const scoreTypes = new Set(scoreFacts.map((fact) => fact.factType));
@@ -424,14 +430,14 @@ export async function commitSparcInstructionalCycle(params: SparcAutoTutorRuleTu
         const projected = projection([...scored, ...derived, ...observations]);
         let completed = !projected.candidates.expectations.some((candidate) => candidate.coverage < candidate.goalValue)
           && !projected.candidates.misconceptions.some((candidate) => candidate.eligible);
-        const modelFacts = competitive ? competitiveAssessmentFacts({ facts: current, scoreFacts, snapshotId: event.eventId,
+        const modelFacts = competitive && !learningPreview ? competitiveAssessmentFacts({ facts: current, scoreFacts, snapshotId: event.eventId,
           coverageThreshold: projected.candidates.coverageThreshold,
           misconceptionThreshold: projected.candidates.misconceptionThreshold,
         }) : [];
-        if (competitive) completed = !projection([...scored, ...derived, ...modelFacts]).facts.some((fact) => fact.factType === 'instructional.candidate' && fact.slots?.eligible === true);
+        if (competitive && !learningPreview) completed = !projection([...scored, ...derived, ...modelFacts]).facts.some((fact) => fact.factType === 'instructional.candidate' && fact.slots?.eligible === true);
         acceptedFacts = [...scoreFacts, ...observations, ...derived.map((fact) => fact.factType === 'controller.completionState'
           ? { ...fact, slots: { ...fact.slots, completed, reason: completed ? 'required-coverage' : 'in-progress' } } : fact)];
-        const changes = competitive || fixedGain ? undefined : expectationLogitChangesFromScoreFacts(current, scoreFacts);
+        const changes = competitive || learningPreview ? undefined : expectationLogitChangesFromScoreFacts(current, scoreFacts);
         const scoreChangeFacts = scoreFacts.filter((fact) => {
           const expectation = fact.factType === 'learningTarget.score';
           if (!expectation && fact.factType !== 'diagnostic.misconceptionScore') return false;
@@ -451,11 +457,14 @@ export async function commitSparcInstructionalCycle(params: SparcAutoTutorRuleTu
             event, writes: factWrites([fact], event) }, changes?.filter(change => change.clusterKC === id));
         }));
         records.push(historyRecord({ transitionId: `${event.eventId}:assessment`, event,
-          writes: factWrites(acceptedFacts.filter(fact => !['learningTarget.score', 'diagnostic.misconceptionScore', 'instructional.evidence'].includes(fact.factType)), event) }, undefined, buildSparcAssessmentReport(current, scoreFacts, `${event.eventId}:learner`)));
+          writes: factWrites(acceptedFacts.filter(fact => !['learningTarget.score', 'diagnostic.misconceptionScore', 'instructional.evidence'].includes(fact.factType)), event) }, undefined, {
+            ...buildSparcAssessmentReport(current, scoreFacts, `${event.eventId}:learner`),
+            ...(typeof score.answerCorrect === 'boolean' ? { answerCorrect: score.answerCorrect } : {}),
+          }));
         if (!params.runtime.history.writeCanonicalHistoryBatch) throw new Error('SPARC assessments require an atomic history batch writer');
         await params.runtime.history.writeCanonicalHistoryBatch(records);
       }
-      if (competitive && !acceptedFacts.some(fact => fact.factType === 'instructional.modelObservation')) {
+      if (competitive && !learningPreview && !acceptedFacts.some(fact => fact.factType === 'instructional.modelObservation')) {
         // The assessment is the durable evidence checkpoint. Each target's derived
         // observations form one atomic model update, keeping seven-KC records bounded.
         // Replay reuses the assessment and each accepted update without another AI call.

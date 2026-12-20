@@ -16,8 +16,8 @@ for (const [name, engine, options] of [['chromium', chromium, { channel: 'chrome
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     try {
-      await page.route('http://sparc-fixture.test/**', route => route.fulfill({ contentType: 'text/html', body: '<div id="fixture"></div>' }));
-      await page.goto('http://sparc-fixture.test/submission');
+      await page.route('http://localhost:3200/__sparc-submission', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><div id="fixture"></div>' }));
+      await page.goto('http://localhost:3200/__sparc-submission');
       await page.addScriptTag({ content: fixture.source });
       await page.evaluate(async () => {
         window.submissionProps = { engine: { curUnit: { sparcsession: {} } }, userId: 'synthetic', tdfId: 'synthetic', attemptId: 'synthetic',

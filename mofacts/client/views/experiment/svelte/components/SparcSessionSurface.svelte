@@ -1,9 +1,10 @@
 <script>
   import { sparcMoveLibraryClient, readSparcAdministrativeRemovals } from "../services/sparcMoveLibraryClient";
+  import { createSparcTurnClock } from '../services/sparcTurnClock';
   import { mountSparcActiveLearning } from '../services/sparcActiveLearning';
   import { Session } from 'meteor/session';
   import { Meteor } from 'meteor/meteor';
-  import { parseSparcPersonas } from '../../../../../../learning-components/runtime/sparcPersonas';
+  import { parseSparcPersonas, parseSparcPreviewPersonas } from '../../../../../../learning-components/runtime/sparcPersonas';
   import { sparcContentReferenceIds, projectSparcAdministrativeRemovals } from '../../../../../../learning-components/runtime/sparcAdministrativeRemoval';
   import { createEventDispatcher, onMount, onDestroy, tick, setContext, getContext } from 'svelte';
   import { SPARC_TOOLS_CONTEXT } from '../services/sparcToolsContext';
@@ -21,7 +22,7 @@
     createSparcDialogueOpenRouterProvider,
   } from '../services/sparcControllerDialogueOpenRouter';
   import { createSparcOpenRouterSession } from '../services/sparcOpenRouterSession';
-  import { readSparcResumeSnapshot } from '../services/sparcRuntimeState';
+  import { projectSparcReplayStateToNodeValues, readSparcResumeSnapshot } from '../services/sparcRuntimeState';
   import { isSparcCategorizedPolicy } from '../../../../../../learning-components/runtime/sparcInstructionalPolicies';
   import { projectSparcInstructionMessages } from '../../../../../../learning-components/units/sparcsession/sparcInstructionalPrimitives';
   import { commitSparcProductionRuleAction } from '../services/sparcProductionRuleActionCommit';
@@ -33,6 +34,10 @@
   import { parseSparcQuestionChoices } from '../../../../../../learning-components/runtime/sparcQuestionChoiceContract';
   import { sparcQuestionFormatFromAction, isSparcChoiceFormat } from '../../../../../../learning-components/runtime/sparcTargetCategories';
   import SparcNode from './SparcNode.svelte';
+  import SparcLearningPrediction from './SparcLearningPrediction.svelte';
+  import SparcStudentSimulator from './SparcStudentSimulator.svelte';
+  import SparcStudentMoveMenu from './SparcStudentMoveMenu.svelte';
+  import { resolveSparcSessionOrientationMode } from '../../../../../../learning-components/units/sparcsession/sparcSessionRuntimeConfig';
   import SparcAutoTutorProgress from './SparcAutoTutorProgress.svelte';
   import {
     buildSparcAutoTutorProgressSnapshot,
@@ -226,6 +231,34 @@
     return () => { learningClock?.destroy(); learningClock = null; mounted = false; dialogueLifetime.abort(); };
   });
 
+  let observingSimulator = false;
+  let questionPresentation = null;
+  let reviewSaveFailed = false;
+  const turnClock = createSparcTurnClock(Date.now, failed => { reviewSaveFailed = failed; });
+  let renderVersion = 0;
+  async function observeTurn(scope, messages, headings, question, completed, restoring) {
+    const version = ++renderVersion;
+    await tick();
+    if (!mounted || version !== renderVersion || restoring) return;
+    questionPresentation = turnClock.observe(scope, messages, headings, question?.id,
+      questionTurnStart(messages, headings, question), completed);
+  }
+  let simulationView = null;
+  function learnerPersonas(currentDisplay) {
+    const parse = currentDisplay.instructionalController?.learningPreview ? parseSparcPreviewPersonas : parseSparcPersonas;
+    return parse({ student: Meteor.user()?.profile?.sparcPersona, teacher: engine.curUnit.sparcsession.teacherPersona });
+  }
+  function simulationTutor(mockRun, personas) {
+    const provider = createSparcDialogueOpenRouterProvider({
+      personas,
+      contentLanguage: Session.get('currentTdfFile')?.tdfs?.tutor?.setspec?.contentLanguage,
+      readingLevel: resolveSparcReadingLevel(engine.curUnit.sparcsession.readingLevel),
+      policyId: mockRun.policyId, tdfId: mockRun.TDFId, sessionId: mockRun.sessionID, mockRun,
+    });
+    return { generateTutorUtterance: provider.generateTutorUtterance, generateOrientation: provider.generateOrientation,
+      orientationMode: resolveSparcSessionOrientationMode(engine.curUnit) };
+  }
+
   async function startCategorizedDialogue(currentDisplay, scope) {
     if (dialogueSubmitPending && startedDialogueScope === scope) return;
     const signal = dialogueLifetime.signal;
@@ -240,14 +273,15 @@
       restoringDialogue = !initialPresentationComplete && readSparcResumeSnapshot({
         userId, TDFId: tdfId, levelUnit, pageKey: currentDisplay.pageKey, display: currentDisplay,
       }).retainedHistoryRecords.length > 0;
+      const personas = learnerPersonas(currentDisplay);
       const provider = createSparcDialogueOpenRouterProvider({
-        personas: parseSparcPersonas({ student: Meteor.user()?.profile?.sparcPersona, teacher: engine.curUnit.sparcsession.teacherPersona }),
+        personas,
         contentLanguage: Session.get('currentTdfFile')?.tdfs?.tutor?.setspec?.contentLanguage,
         readingLevel: resolveSparcReadingLevel(engine.curUnit.sparcsession.readingLevel), onActivity: activity => { if (!signal.aborted && mounted && dialogueScope === scope) reportDialogueActivity(activity); }, ...(isSparcCategorizedPolicy(currentDisplay.instructionalController?.policyId) ? { moveLibrary: sparcMoveLibraryClient } : {}), policyId: currentDisplay.instructionalController.policyId,
         tdfId, sessionId: openRouterSession.sessionIdForScope({ tdfId, attemptId, pageKey: currentDisplay.pageKey }) });
       await provider.prepareAssessment(currentDisplay);
       signal.throwIfAborted();
-      const result = await commitSparcAutoTutorDocumentLoad({ signal, engine, currentDisplay, tdfId, userId, attemptId, levelUnit,
+      const result = await commitSparcAutoTutorDocumentLoad({ signal, engine, currentDisplay, personas, onFeedback: turnClock.arm, tdfId, userId, attemptId, levelUnit,
         scoreLearnerResponse: provider.scoreLearnerResponse, generateTutorUtterance: provider.generateTutorUtterance,
         generateOrientation: provider.generateOrientation,
         onNodeValues: async values => {
@@ -458,6 +492,7 @@
   }
 
   function handleNodeValueChange(nodeId, value) {
+    if (!simulationView && nodeId === 'learner-response-input' && value !== '') turnClock.input();
     nodeValues = {
       ...nodeValues,
       [nodeId]: value,
@@ -741,8 +776,9 @@
       if (!sparcResult) {
         throw new Error(describeSparcBoundaryContext(currentDisplay, '[SparcSessionSurface] SPARC dialogue submit received for non-SPARC display'));
       }
+      const personas = learnerPersonas(currentDisplay);
       const provider = createSparcDialogueOpenRouterProvider({
-        personas: parseSparcPersonas({ student: Meteor.user()?.profile?.sparcPersona, teacher: engine.curUnit.sparcsession.teacherPersona }),
+        personas,
         contentLanguage: Session.get('currentTdfFile')?.tdfs?.tutor?.setspec?.contentLanguage,
         readingLevel: resolveSparcReadingLevel(engine.curUnit.sparcsession.readingLevel), onActivity: activity => { if (mounted && dialogueScope === scope) reportDialogueActivity(activity); }, ...(isSparcCategorizedPolicy(currentDisplay.instructionalController?.policyId) ? { moveLibrary: sparcMoveLibraryClient } : {}),
         ...(currentDisplay.instructionalController?.policyId ? { policyId: currentDisplay.instructionalController.policyId } : {}),
@@ -767,7 +803,9 @@
           submissionPresentation,
           engine,
           currentDisplay,
-          sparcResult,
+          onFeedback: turnClock.arm,
+          sparcResult: { ...sparcResult, questionPresentation },
+          personas,
           tdfId,
           userId,
           attemptId,
@@ -960,6 +998,19 @@
     ].join(':')).join('|');
   }
 
+  // A bridge can own the heading even when the question belongs to a later
+  // message. Use the same visual-turn boundaries as the conversation.
+  function questionTurnStart(messages, starts, question) {
+    if (!question) return;
+    let start;
+    for (const message of messages) {
+      if (starts.has(message.id)) start = message.id;
+      if (message.turnEventId === question.turnEventId && (message.id === question.id || message.children?.some(child => child.id === question.id))) {
+        return start;
+      }
+    }
+  }
+
   function showTurnSpeaker(messages, index, starts) {
     const node = messages[index];
     if (starts.has(node.id)) return true;
@@ -1020,7 +1071,9 @@
       }
       const first = content.firstElementChild?.matches('.sparc-dialogue-turn-label, .sparc-dialogue-turn-heading')
         ? content.firstElementChild.nextElementSibling : content.firstElementChild;
-      const row = first?.matches('.sparc-student-move-history') ? first.querySelector('.sparc-student-menu-size') : null;
+      // The menu owns a wrapper around its measured history row.
+      const row = first?.matches('.sparc-agent-prediction') ? first
+        : first?.querySelector('.sparc-student-move-history .sparc-student-menu-size');
       if (row !== observedRow) {
         if (observedRow) observer.unobserve(observedRow);
         observedRow = row;
@@ -1104,15 +1157,21 @@
     sparcDisplay?.initialState || [],
   );
   $: nodeValues = mergeRuntimeNodeValues(authoredNodeValues, runtimeNodeValues);
+  // Project the mock replay only for display. Keep the learner's in-progress
+  // input, history, submission handlers and runtime snapshot independent.
+  $: conversationValues = simulationView ? projectSparcReplayStateToNodeValues(simulationView) : nodeValues;
+  $: conversationNodes = simulationView
+    ? applySparcProgressiveNodeOperations(sparcDisplay.nodes || [], getProgressiveNodeOperations(conversationValues))
+    : topLevelNodes;
   $: autoTutorDialogueMode = isAutoTutorDialogueDisplay(sparcDisplay);
   $: currentAutoTutorProgressSnapshot = buildSparcAutoTutorProgressSnapshot({
     display: sparcDisplay,
-    runtimeNodeValues: nodeValues,
+    runtimeNodeValues: conversationValues,
   });
   $: autoTutorProgressSnapshot = selectSparcAutoTutorProgressSnapshotForRender({
     currentSnapshot: currentAutoTutorProgressSnapshot,
     pendingSnapshot: pendingAutoTutorProgressSnapshot,
-    submissionPending: dialogueSubmitPending,
+    submissionPending: !simulationView && dialogueSubmitPending,
   });
   $: if (toolsRegistration && attemptId) toolsRegistration.update({
     scope: JSON.stringify([userId, tdfId, attemptId, levelUnit]),
@@ -1142,8 +1201,9 @@
     startCategorizedDialogue(sparcDisplay, dialogueScope);
   }
   $: autoTutorDialoguePrompt = autoTutorDialogueMode && !categorizedDialogue ? dialoguePrompt(topLevelNodes) : '';
-  $: savedDialogueMessages = autoTutorDialogueMode ? dialogueNodes(topLevelNodes).map((node) => dialogueSubmitPending
-    ? { ...node, readOnly: true, children: (node.children || []).map((child) => ({ ...child, readOnly: true })) } : node) : [];
+  $: savedDialogueMessages = autoTutorDialogueMode ? dialogueNodes(conversationNodes).map((node) =>
+    (simulationView ? node.id !== 'instructional-choice-menu' : dialogueSubmitPending)
+    ? { ...node, readOnly: true, children: node.children?.map((child) => ({ ...child, readOnly: true })) } : node) : [];
   $: contentReferenceIds = sparcContentReferenceIds(savedDialogueMessages);
   $: initialPresentationSettled = !!(removalError || dialogueSubmitError
       || (!dialogueSubmitPending && savedDialogueMessages.length > 0
@@ -1151,7 +1211,7 @@
         && projectSparcAdministrativeRemovals(savedDialogueMessages, removedContentIds)
           .every(node => componentReady(node, dialogueScope, figureReadyKeys)
             || figureFailedKeys.has(JSON.stringify([dialogueScope, node.id, node.figure?.assetId])))));
-  $: if (mounted && !initialPresentationComplete && !restoreRevealPending && initialPresentationSettled) {
+  $: if (mounted && !simulationView && !initialPresentationComplete && !restoreRevealPending && initialPresentationSettled) {
     revealInitialPresentation(dialogueScope);
   }
   $: contentReferenceSignature = JSON.stringify([dialogueScope, contentReferenceIds]);
@@ -1171,7 +1231,14 @@
     .some(node => node.id === latestDialogueQuestion.id && componentReady(node, dialogueScope, figureReadyKeys));
   $: autoTutorDialogueSignature = buildAutoTutorDialogueSignature(autoTutorDialogueMessages);
   $: autoTutorTurnStarts = categorizedDialogue ? buildSparcTurnHeadings(autoTutorDialogueMessages,
-    nodeValues[SPARC_TURN_ORIENTATIONS_VALUE_KEY]) : new Map();
+    conversationValues[SPARC_TURN_ORIENTATIONS_VALUE_KEY]) : new Map();
+  $: if (mounted && categorizedDialogue) observeTurn(simulationView?.sessionID ?? dialogueScope,
+    autoTutorDialogueMessages, autoTutorTurnStarts,
+    currentQuestionVisible && !currentQuestionRemoved ? latestDialogueQuestion : undefined,
+    simulationView ? simulationView.complete : autoTutorDialogueCompleted, restoringDialogue && !simulationView);
+  $: predictionHeading = conversationValues.sparcAgentPrediction && (simulationView || !dialogueSubmitPending)
+    && !currentQuestionRemoved && currentQuestionVisible
+    ? questionTurnStart(autoTutorDialogueMessages, autoTutorTurnStarts, latestDialogueQuestion) : undefined;
   $: if (
     autoTutorDialogueMode
     && autoTutorDialogueSignature !== observedAutoTutorDialogueSignature
@@ -1181,7 +1248,7 @@
   }
   $: autoTutorDialogueInputNode = autoTutorDialogueMode ? firstNodeById(topLevelNodes, 'learner-response-input') : null;
   $: autoTutorDialogueSubmitNode = autoTutorDialogueMode ? firstNodeById(topLevelNodes, 'learner-response-submit') : null;
-  $: showAutoTutorTextResponse = autoTutorDialogueMode
+  $: showAutoTutorTextResponse = autoTutorDialogueMode && !simulationView
     && !!autoTutorDialogueInputNode && !!autoTutorDialogueSubmitNode
     && !autoTutorDialogueInputNode.readOnly && !autoTutorDialogueSubmitNode.readOnly
     && !dialogueSubmitPending && !autoTutorDialogueCompleted
@@ -1195,15 +1262,15 @@
   // Existing readable messages remain learning material during provider work.
   // The initial skeleton and retention/instruction screens are not this surface.
   $: if (mounted) syncLearningClock(engine && !onAuthoringNodeValueChange && !authoringSelectOnly ? dialogueScope : '',
-    !restoringDialogue && (autoTutorDialogueMode
+    !observingSimulator && !restoringDialogue && (autoTutorDialogueMode
       ? !!autoTutorDialoguePrompt || autoTutorDialogueMessages.flatMap(node => node.children || [node]).some(node => !node.administrativeRemoval && componentReady(node, dialogueScope, figureReadyKeys) && (typeof node.value === 'string' && node.value.trim() || node.video || node.figure))
       : topLevelNodes.length > 0));
 </script>
 
 <div bind:this={surfaceElement} class="sparc-surface" class:sparc-auto-tutor-dialogue-surface={autoTutorDialogueMode}>
-  {#if timingSaveFailed}
+  {#if timingSaveFailed || reviewSaveFailed}
     <p role="alert">{platformText('sparc.timingSaveFailed')}
-      <button type="button" class="btn btn-secondary" on:click={() => { if (learningClock) learningClock.retry(); else { learningClockScope = ''; syncLearningClock(dialogueScope, false); } }}>{platformText('common.tryAgain')}</button>
+      <button type="button" class="btn btn-secondary" on:click={() => { if (reviewSaveFailed) void turnClock.flush(); if (learningClock) learningClock.retry(); else { learningClockScope = ''; syncLearningClock(dialogueScope, false); } }}>{platformText('common.tryAgain')}</button>
     </p>
   {/if}
   {#if showQuestionNumber}
@@ -1217,15 +1284,21 @@
       </div>
     </header>{/if}
     {#if toolsPresentation === 'standalone'}<SparcAutoTutorProgress snapshot={autoTutorProgressSnapshot} />{/if}
-    {#if restoringDialogue}<p class="sparc-restore-status" role="status">{platformText('common.loading')}</p>{/if}
+    {#if restoringDialogue && !simulationView}<p class="sparc-restore-status" role="status">{platformText('common.loading')}</p>{/if}
 
     {#key dialogueScope}
+    {#if adminDiagnosticMode && categorizedDialogue && sparcDisplay.instructionalController.learningPreview && engine && userId && tdfId && attemptId && subsetKind === 'question'}
+      <SparcStudentSimulator display={sparcDisplay} {tdfId} {levelUnit} createTutor={simulationTutor}
+        bind:observing={observingSimulator} bind:view={simulationView} {questionPresentation} {turnClock}
+        ready={!removalError && (!simulationView?.question || (currentQuestionVisible && !currentQuestionRemoved))} />
+    {/if}
+    {#key simulationView?.sessionID}
     <section
       class="sparc-auto-tutor-chat"
-      class:sparc-restoring-dialogue={restoringDialogue}
-      inert={restoringDialogue}
+      class:sparc-restoring-dialogue={restoringDialogue && !simulationView}
+      inert={restoringDialogue && !simulationView}
       aria-label={platformText('autoTutor.conversation')}
-      aria-busy={dialogueSubmitPending || restoringDialogue}
+      aria-busy={!simulationView && (dialogueSubmitPending || restoringDialogue)}
       use:followDialogue
     >
       <div class="sparc-auto-tutor-content" use:keepHistoryClearOfProgress>
@@ -1241,30 +1314,38 @@
           {:else}
             <h2 class="sparc-dialogue-turn-label">{platformText('autoTutor.turnLabel', { count: heading.count })}</h2>
           {/if}
+          {#if predictionHeading === node.id}
+            <SparcLearningPrediction prediction={conversationValues.sparcAgentPrediction} agentControlled />
+          {/if}
         {/if}
-        {#if node.completionOrientation && nodeValues[SPARC_TURN_ORIENTATIONS_VALUE_KEY]?.[node.turnEventId]?.reason === 'completion'}
-          <p class="sparc-dialogue-turn-progress sparc-dialogue-completion-progress" role="status">{platformText('autoTutor.turnProgress', nodeValues[SPARC_TURN_ORIENTATIONS_VALUE_KEY][node.turnEventId].progress)}</p>
+        {#if node.completionOrientation && conversationValues[SPARC_TURN_ORIENTATIONS_VALUE_KEY]?.[node.turnEventId]?.reason === 'completion'}
+          <p class="sparc-dialogue-turn-progress sparc-dialogue-completion-progress" role="status">{platformText('autoTutor.turnProgress', conversationValues[SPARC_TURN_ORIENTATIONS_VALUE_KEY][node.turnEventId].progress)}</p>
         {/if}
-        {#if !node.navigationOnly || node.value}
+        {#if simulationView && node.id === 'instructional-choice-menu'}
+          {#if simulationView.choosing}
+            <fieldset disabled class="border-0 p-0 m-0"><SparcStudentMoveMenu {node} /></fieldset>
+          {/if}
+        {:else if !node.navigationOnly || node.value}
         <SparcNode
           {node}
           showDialogueSpeaker={showTurnSpeaker(autoTutorDialogueMessages, index, autoTutorTurnStarts)}
+          {categorizedDialogue}
           {adminDiagnosticMode}
-          {nodeValues}
+          nodeValues={conversationValues}
           {learningProgressSnapshot}
           {authoringSelectedNodeId}
           {authoringSelectOnly}
           {inputLanguage}
           {inputTextDirection}
-          onNodeValueChange={handleNodeValueChange}
-          onNodeCommit={handleNodeValueCommit}
-          onNodeFocus={handleNodeFocus}
-          onButtonActivate={handleButtonActivate}
+          onNodeValueChange={simulationView ? undefined : handleNodeValueChange}
+          onNodeCommit={simulationView ? undefined : handleNodeValueCommit}
+          onNodeFocus={simulationView ? undefined : handleNodeFocus}
+          onButtonActivate={simulationView ? undefined : handleButtonActivate}
           onFigureState={reportFigureState}
         />
         {/if}
       {/each}
-      {#if dialogueSubmitPending}
+      {#if dialogueSubmitPending && !simulationView}
         <div
           class="sparc-auto-tutor-pending-turn"
           data-sparc-speaker="tutor"
@@ -1281,7 +1362,7 @@
         </div>
       {/if}
 
-      {#if autoTutorDialogueCompleted}
+      {#if autoTutorDialogueCompleted && !simulationView}
         <button
           type="button"
           class="btn btn-primary sparc-auto-tutor-continue"
@@ -1330,7 +1411,7 @@
         </div>
       </div>
       {/if}
-    {#if dialogueSubmitError}
+    {#if dialogueSubmitError && !simulationView}
       <p class="sparc-auto-tutor-submit-error" role="alert">
         {dialogueSubmitError}
       </p>
@@ -1349,6 +1430,7 @@
     {/if}
       </div>
     </section>
+    {/key}
     {/key}
   {:else if sparcDisplay?.topbar?.title}
     <div class="sparc-topbar">

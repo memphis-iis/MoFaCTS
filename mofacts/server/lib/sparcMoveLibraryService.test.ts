@@ -15,6 +15,25 @@ function fixture() {
     return { entries, requests, removed, reads, service: createMoveLibraryService({ store, embeddingModel: 'fixture', videoReuseStatus: async videos => new Map(videos.map(video => [video.segmentId, true])), verifyFigure: async () => { } }) };
 }
 describe('Client-selected instructional persistence', () => {
+    for (const format of ['text', 'cloze']) it('persists the ' + format + ' answer without filtering retrieval by key', async () => {
+        const f = fixture(), q = query('keyed', 'question');
+        q.context.responseFormat = format;
+        const text = format === 'cloze' ? 'Two plus one is _____.' : 'What is two plus one?';
+        const ticket = { query: q, embedding: [1, 0] };
+        await assert.rejects(f.service.publish('author', ticket, { text }), /reference answer/);
+        await assert.rejects(f.service.publish('author', ticket, { text, referenceAnswer: '  ' }), /reference answer/);
+        assert.equal(f.entries.size, 0);
+        const content = { text, referenceAnswer: 'three' };
+        const saved = await f.service.publish('author', ticket, content);
+        const selection = { entryId: saved.reference.entryId, similarity: 1 };
+        const hit = await f.service.lookup('student', q, selection, ticket.embedding);
+        assert.equal(hit.status, 'hit');
+        if (hit.status === 'hit') assert.deepEqual(hit.content, content);
+        const entry = f.entries.get(selection.entryId)!;
+        delete entry.content.referenceAnswer;
+        assert.equal((await f.service.lookup('other', q, selection, ticket.embedding)).status, 'hit');
+        assert.deepEqual(entry.embedding, ticket.embedding);
+    });
     it('ignores descriptive metadata differences but retains them on stored records', async () => {
         const f = fixture(), original = query('source', 'instruction');
         original.context.components = ['explanation', 'richContent']; original.context.supportKind = 'written';
@@ -40,10 +59,11 @@ describe('Client-selected instructional persistence', () => {
         for (const kind of ['explanation', 'question'] as const) {
             const f = fixture();
             const original = query('old-event', kind);
-            const old = await f.service.publish('author', { query: original, embedding: [1, 0] }, { text: 'An old introduction with the original teaching content.' });
+            const key = kind === 'question' ? { referenceAnswer: 'Answer' } : {};
+            const old = await f.service.publish('author', { query: original, embedding: [1, 0] }, { text: 'An old introduction with the original teaching content.', ...key });
             const owned = query('new-event', kind); owned.context.orientationOwned = true;
             assert.equal((await f.service.lookup('first-learner', owned, { entryId: old.reference.entryId, similarity: 1 }, [1, 0])).status, 'hit');
-            const current = await f.service.publish('author', { query: owned, embedding: [1, 0] }, { text: 'Substantive teaching content without a transition.' });
+            const current = await f.service.publish('author', { query: owned, embedding: [1, 0] }, { text: 'Substantive teaching content without a transition.', ...key });
             const hit = await f.service.lookup('learner', owned, { entryId: current.reference.entryId, similarity: 1 }, [1, 0]);
             assert.equal(hit.status, 'hit');
             assert.equal((await f.service.lookup('another-learner', query('reference-event', kind), { entryId: current.reference.entryId, similarity: 1 }, [1, 0])).status, 'hit');
@@ -119,7 +139,7 @@ describe('Client-selected instructional persistence', () => {
     it('retrieves repeated explanation and question for the same learner across lessons while preserving same-event resume', async () => {
         for (const kind of ['explanation', 'question'] as const) {
             const f = fixture(), q = query('first', kind);
-            const saved = await f.service.publish('learner', { query: q, embedding: [1, 0] }, { text: `The accepted ${kind}.` });
+            const saved = await f.service.publish('learner', { query: q, embedding: [1, 0] }, { text: `The accepted ${kind}.`, ...(kind === 'question' ? { referenceAnswer: 'Answer' } : {}) });
             const next = query('next', kind); next.tdfId = 'another-lesson'; next.sessionId = 'another-attempt';
             await f.service.lookup('learner', next, { entryId: saved.reference.entryId, similarity: 1 }, [1, 0]);
             await f.service.publish('learner', { query: next, embedding: [1, 0] }, { text: `The accepted ${kind}.` });
@@ -162,7 +182,7 @@ describe('Client-selected instructional persistence', () => {
         const f = fixture(), miss = await f.service.lookup('a', query('text', 'question'), null, [1, 0]);
         if (miss.status !== 'generate')
             throw Error('Expected miss');
-        const saved = await f.service.publish('a', miss.ticket, { text: 'Explain meaning.' }), q = query('mc', 'question');
+        const saved = await f.service.publish('a', miss.ticket, { text: 'Explain meaning.', referenceAnswer: 'Meaning.' }), q = query('mc', 'question');
         q.context.responseFormat = 'multiple-choice';
         await assert.rejects(f.service.lookup('b', q, { entryId: saved.reference.entryId, similarity: 1 }, [1, 0]), /category/);
     });

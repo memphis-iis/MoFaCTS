@@ -497,8 +497,9 @@ resolution and submission share the same access check without substituting a pol
 Retired and unknown identifiers fail explicitly. Upload and runtime use the same
 supported-policy contract and `sparc-autotutor-v1` adapter, at policy version 1.
 
-Assessment receives the same retained demonstrated/unresolved requirement lists used
-to guide question generation in `priorEvidence`. It reassesses that existing KC
+Assessment receives the retained demonstrated and unresolved requirements in
+`priorEvidence`. Outside Learning Preview, those lists also guide question generation.
+The evaluator reassesses that existing KC
 requirement decomposition, carries earlier demonstrations forward, and combines them
 with newly resolved requirements when calculating cumulative coverage. A later answer
 need not repeat earlier demonstrations; absence alone cannot make them unresolved again.
@@ -780,7 +781,31 @@ is still unfinished, Next KC requests advancement using that same ranking with
 the current expectation excluded. If no other eligible target exists, Next KC
 is unavailable. The accepted student choice, not presentation of the menu,
 changes the active target.
-When a student-selected unit sets `sparcsession.learningPreview: true`, move and format choices stay provisional until **Confirm**. The compact single bar labels the probability computed from assessed ability plus selected assistance as **Mastery**. **Best Case** or **Worst Case** adds its fixed gain in logits to this baseline. Baseline, probability gain/loss, and projected percentage appear on the bar; a crown marks the unchanged 0.8 criterion. Positive projections extend the fill with hatching; negative projections overlay alert-colored hatching backward over the fill. Before move and format selection, the bar displays Mastery —. The central theme owns the card, colors, hatching, and controls. The existing evaluator returns right or wrong, and the alternative model adds one fixed logit increment to the selected target. Correct and incorrect increments start at 2.8/1.4 for text answer, 2.1/1.05 for cloze, 1.4/0.7 for multiple choice, and 0.7/0.35 for true/false. The eight parameters are independent. The model starts at logit(0.2), and remaining work and completion use accumulated knowledge.
+Set `sparcsession.learningPreview: true` on a categorized agent or student unit to use fixed gains. Both projections apply the format's correct or incorrect increment to the assisted baseline (assessed ability plus selected assistance in logits, converted to probability).
+
+In agent-controlled Learning Preview, the active turn shows **Best Case** and **Worst Case** together below its heading and progress line. The crown and 80% label share one line above the criterion marks on both bars. Each row shows the projected probability and signed change in percentage points. The bars appear when the question is ready and disappear on submission. Human and simulated learners see the same projection.
+
+Student move and format choices stay provisional until **Confirm**. The single bar shows **Mastery —** until a choice is available. Switching cases changes the displayed outcome without submitting an answer. The theme owns presentation for both policies. See [central application presentation](theme-presentation.md).
+
+The existing evaluator returns right or wrong, and the alternative model adds one fixed logit increment to the selected target. Correct and incorrect increments start at 2.8/1.4 for text answer, 2.1/1.05 for cloze, 1.4/0.7 for multiple choice, and 0.7/0.35 for true/false. The eight parameters are independent. The model starts at logit(0.2), and remaining work and completion use accumulated knowledge.
+
+In Learning Preview, the agent and student policies use the same content history for human and simulated learners. After SPARC selects a target and move, generation receives earlier tutor questions and the selected target’s earlier explanations and support. The generator uses this material to vary the case. The instruction, question and visual queries omit learner answers, assessment summaries and numeric assessment scores. Transition wording excludes adjacent answer feedback. Human scoring and feedback still use the learner’s response. The controller still uses progress to select targets and moves. Outside preview, the selected target’s evidence continues to guide generation and retrieval.
+
+The simulator stores a fixed pair of optional personas in `users.sparcMock.personas`. Both start blank and are independent of the administrator’s profile and the lesson’s teacher. Human preview sessions still use the profile and lesson settings. In preview, roles with no descriptions contribute no prompt text or embedding fields. Each new mock user saves the selected roles at creation. Reopening and exporting the run use that snapshot. Earlier runs with no saved settings report `personas: null` and explicitly use blank personas for subsequent turns.
+
+Across categorized lessons, the question call returns a separate `referenceAnswer` for free text or the missing text alone for cloze. Choice questions keep exactly one correct option. The shared library stores the answer with the question. The reference answer stays out of the question stem, embedding query, similarity ranking and reuse criteria. The library editor lets administrators inspect and revise it. Existing catalog entries retain their original eligibility. A simulation needs the answer in its saved question before it can sample a typed response.
+
+A simulator batch runs sequentially in the administrator's browser. Set **Number of simulated students** (default 1) before starting. Each student has fresh history and the same initial probabilities and personas. The server saves the batch ID, position, total and reserved next session ID in `sparcMock.batch`. A successor requires the same owner, lesson and settings and a saved final assessment and cycle. To resume after closing the tab, reopen the same preview, select the highest numbered student in the batch and choose **Resume batch**. Single runs have no batch metadata.
+
+Human and simulated learners share OpenRouter connection recovery. If a transient failure prevents a connection from opening, the transport retries the same request after 1, 2, and 4 seconds, subject to the original deadline. This covers generation, embeddings, images, and model catalog reads. Each retry records the error code and delay in the AI flow log. It preserves the current turn, answer, and learning credit. HTTP responses and ambiguous delivery failures do not trigger connection retries. If the request still fails, the usual error handling applies and an automatic batch pauses at its saved checkpoint.
+
+In preview, administrators can open **Student simulator**. Each run creates a credential-free Meteor user. The browser draws correctness once, submits the corresponding answer, and uses the sampled result for fixed gains and local feedback. A typed miss submits an empty string. A choice miss selects uniformly among the wrong options. Resuming a saved submission preserves the exact answer. The simulator uses the same browser embedding search and shared instruction, question and visual catalog as a learner. The server verifies the mock run before recording retrieval, publication and visual decisions against that student. Provider access stays with the signed-in administrator. The server binds each history write to the administrator’s mock user and preview unit and uses the shared history commit path. Both users and history rows carry `isMockUser: true`. Learner dashboards exclude mock rows. Owned lesson TSV downloads include them with `CF (Mock User)` set to 1. See [History](history.md) for the attempt and outcome fields. See the [simulator procedure](https://github.com/memphis-iis/mofacts/wiki/SPARC-Instructional-Cycle-Specification#student-simulator).
+
+For either preview policy, `users.sparcMock.initial` holds the base KC probabilities. Each mock user also stores `sparcMock.model` with `proficiencyOffset` (default 0 logits), `learningRateMultiplier` (default 1) and `assistanceDiscount` (default 0). The multiplier and discount are nonnegative. Each batch repeats these settings. The student's starting logit is the bounded logit of the KC probability plus the offset. Correctness uses the current student logit plus both move and format assistance. The student gains `learningRateMultiplier × fixedGain / (1 + assistanceDiscount × moveAssistance)` logits. Format and correctness select the fixed gain. Only instruction (0, 1 or 2) enters the denominator. The tracer and both preview projections share the divisor with the student. The tracer adds `fixedGain / (1 + assistanceDiscount × moveAssistance)` and advances at 80% estimated mastery. Only the student uses the starting offset and learning-rate multiplier. Historical assessments retain their recorded student and tracer gains.
+
+Before an answer, `forecastTracerTurn` uses the controller's accumulated KC logit and the planned move. Both preview policies receive `tracer.probabilityCorrect = logistic(traced KC logit + move assistance + format assistance)` and `tracer.expectedSeconds = planned seconds + 10 × (1 − probabilityCorrect)`. A question alone costs 10 seconds, an explanation with or without a written example costs 20, and planned visual support costs 30. The tracer uses its own estimate even when the evaluator score used for the bars differs. The shared move parameters contain no learner state. The current policies do not rank moves by time.
+
+The simulator saves `sparc.mockOutcome` on the assessment completion row, outside the tutor transition. It contains the student's actual logit gain and modeled seconds for the delivered turn. The simulated learner spends 10 seconds per question, 10 more for instruction and 10 more once for visual support or a Markdown table. Plain written examples cost no extra beyond the text instruction. Each incorrect answer adds 10 seconds of review, including on questions without instruction. Correct answers have no review cost. Knowledge tracing, move selection, playback and measured event timestamps are independent of this clock. Replay sums the saved times without recalculating earlier trials. Runs predating these settings keep their original controller gains and have no modeled total when prior times are unavailable.
 
 The presentation uses connected full-width buttons, one selection per column,
 subdued but clickable alternatives, and no radio controls or visible headers.
@@ -843,10 +868,10 @@ retrieval, authorization, immutable asset versions, and saved decisions retain t
 Generated references use the support's actual visible heading (for example, "the comparison").
 "Below" is optional; references follow the learner's reading order: explanation, support, question.
 
-Ordinary authenticated OpenRouter requests are limited by the existing DDP rule to
-600 requests per hour. A rich instructional turn can use separate calls for scoring,
-feedback, support, explanation, and question; this limit accommodates those calls
-and author testing. Method authorization and public-demo AI quotas still apply.
+MoFaCTS imposes no hourly request cap on authenticated instructional generation,
+embeddings or library operations. A single turn can use several calls, including
+when a simulation reuses material. Method authorization, public-demo AI quotas
+and provider limits still apply.
 
 Initial packages live in `C:\dev\mofacts_config\SPARC Confidence Interval`.
 They have fresh TDF/page identities, preserve the seven expectation and three misconception
@@ -1163,13 +1188,17 @@ Header comparison covered Content, Courses, Assignments, Data, Admin Control Pan
 
 The admin-only `listSparcInstructionalComponents` reader returns at most 24 entries per page within a validated current subgroup. It uses batched, field-limited membership, library metadata and canonical-asset reads. The browser fetches image pixels as cards enter view through `getSparcPromptImage`. Embeddings, learner identifiers, session records and credentials are not returned. Unknown missing canonical assets cause an explicit error; deliberate administrative removals display the removal marker. Inspection does not generate content.
 
-Automatic grouping uses two levels of deterministic spherical k-means with cosine silhouette selection. First, a sample of at most 128 instructional-need embeddings per compatible representation-version/model/dimension space determines broad topics. A second streaming pass takes a separate bounded sample of at most 128 records within each topic, and the same algorithm selects its subgroups. A third pass assigns every completed catalog component to exactly one subgroup. Each level considers 2 through min(12, sample size minus one) groups, uses two deterministic initializations and at most 16 iterations, allows singletons with zero silhouette contribution, and selects the smallest candidate within 0.02 of the best score when that score reaches 0.20. Otherwise that topic has one subgroup; one- and two-item topics also retain one subgroup. The hierarchy stops after these two grouping levels. Counts and representative previews are cached for both levels; only leaf membership is stored. The `spherical-kmeans-silhouette-v3:two-level-v1` snapshot version invalidates flat browsing snapshots without changing content, retrieval embeddings, or learner decisions. Group counts are automatic browsing heuristics, not a claim of uniquely correct pedagogical topics. [Silhouette-based cluster selection reference](https://scikit-learn.org/stable/auto_examples/cluster/plot_kmeans_silhouette_analysis.html).
+The server maintains a two-level single-linkage hierarchy for administrative browsing. Within a compatible embedding version, model and dimension, a cosine of at least 0.79 connects two components at the topic level. A cosine of at least 0.93 connects them within a subgroup. Connected chains can span pairs below the threshold. The number of groups emerges from the data. The two provisional thresholds apply only to administrative browsing. Each component belongs to one subgroup within one topic. Counts, normalized group centers for ranking and examples derive from the current members.
 
-The grouping owner reads vectors internally in pages of 100, retains only the bounded samples and centers, yields between analysis steps and records stage/count progress. It stores derived snapshots and indexed membership documents in the server-only `sparc_figure_browse` collection. Catalog additions, revisions and deletions invalidate the browsing snapshot. A separate browsing lease serializes rebuilds without holding the image-generation lease. Publication checks the source revision so incomplete or obsolete builds are not accepted. Current snapshots remain cached, superseded snapshots expire after 30 minutes, and abandoned staging members expire after 24 hours. A stale group page asks the administrator to reopen Topics.
+Each catalog writer records the changed component IDs and increments the catalog revision in the same MongoDB transaction. A later text-only edit preserves any pending structural change. The background worker checks this revision at startup and every five seconds after a successful check. It compares new embeddings to compatible records in pages of up to 100 vectors and reconstructs connectivity only in topics affected by removals or changed embeddings. Revisions to text and image descriptions preserve the instructional-need vector and only require a label check for groups using the item as an example. The first index and algorithm changes require full pairwise comparison.
+
+The server-only `sparc_figure_browse` collection stores one assignment per component, one record per group, pending IDs, and the published revision. The worker checks its renewable 30-second lease before each label batch. A transaction updates changed groups, scores and memberships, removes obsolete records, consumes queued changes and advances the published revision only if the source revision and unexpired lease still match. A lost lease or concurrent catalog change rolls back publication. On conversion from the previous snapshot format the worker reuses matching label inputs and retires the old snapshot after successful publication.
+
+The administrator reads the current level and its representative previews only. During an addition the previous nonempty index remains available until publication. The initial build, revisions and deletions wait for a current index. A failed revision returns an explicit error even when the old index remains available in storage. Each subgroup or page request validates its revision token. Stale requests ask the administrator to reopen Topics.
 
 Small-library grouping verification, October 14, 2026: 276 isolated SPARC contracts, full-app typecheck and lint passed (28 existing vendor warnings, no errors). Added regressions cover a three-figure pair plus singleton, a five-figure 2/2/1 split with finite scores, singleton browse membership, and automatic replacement of an older algorithm snapshot. Signed-in localhost Chrome rebuilt the actual five-image library into Confidence Intervals and Coverage (2), Evolution and Population Change (2), and Homeostasis and Internal Stability (1); each group contained its expected figures. No retrieval embeddings, reuse flags, image versions or saved learner decisions were changed. The full Meteor integration suite was not run for this correction.
 
-Broad English labels come from the three nearest representative figures' saved descriptions and authored target texts, in batches of at most four groups. Label generation uses the configured administrator OpenRouter key, model and reasoning level, with strict validated JSON and provider fallback disabled. No vectors, accounts, sessions, answers or learning histories are included in the label request. Cached group browsing and image inspection make no provider calls; a rebuild labels the new groups. Missing model/key configuration and provider or label-validation errors fail clearly rather than supplying invented replacement labels. Grouping changes neither instructional similarity retrieval nor saved figure decisions.
+The worker selects up to three examples per group by similarity to its center. Topic examples come from distinct subgroups. It requests labels in batches of up to four groups using the configured administrator OpenRouter key, model and reasoning level, with strict validated JSON and provider fallback disabled. Labels depend on the level, representative descriptions or text, and authored target texts. An unchanged set of ordered example identities and inputs retains its current label. The request excludes vectors, learner records, responses and credentials. The worker retries failures after one minute. Browsing and image inspection never trigger model requests.
 
 Semantic-browsing verification, October 13, 2026: all 237 isolated SPARC contracts passed, along with full-app typecheck and lint (28 existing vendor warnings, no errors). Fixtures covered automatic separation, small/identical collections, bounded sampling, full membership across multiple source pages, compatible-space isolation, cached labels, concurrent builds, invalid labels, revision races, authorization and paged member ordering. A synthetic 128-vector, 3,072-dimension fit selected four separated groups in 296 ms; this is not a production capacity benchmark. Chrome at localhost displayed the generated Confidence Interval Coverage group with two images, opened its center-ordered members and verified deprecation across the group and All images views. The tested flag was restored. Mongo snapshot/index regressions were added but the full Meteor integration suite was not rerun. These are local checks, not deployment or publication.
 
@@ -1286,8 +1315,7 @@ learner response context is confined to the private request; it is not returned 
 library inspection. Account removal clears private move requests, exposures, and
 migration checkpoints alongside the existing figure-decision cleanup. Generation
 prompts must keep personal information out of reusable instructional content.
-All six library methods retain the categorized feature's administrator restriction;
-provider-bearing methods join the existing OpenRouter rate limit.
+All six library methods retain the categorized feature's administrator restriction.
 
 Tutor output and its exposure projection commit in one Mongo transaction. This
 closes the crash window before the presentation acknowledgement. Complete manifests
@@ -1328,14 +1356,11 @@ paths. Before reversing a transfer, stop the application and explicitly restore 
 appropriate records by component kind; no automatic fallback or rollback rewrites
 accepted content. This consolidation does not alter instructional retrieval cutoffs.
 
-The existing spherical k-means/silhouette grouping operates across component types
-and storage schema versions sharing an embedding model and dimension. Incompatible
-embedding spaces remain separate. The two-level snapshot version invalidates flat browsing snapshots;
-new components and revisions invalidate the shared derived grouping. Browse Topics,
-then a subgroup, then its component thumbnails. Breadcrumbs return to either level.
-Subgroup pages retain type-first ordering, center-outward ordering within each type,
-bounded cursors, and current representative previews. No new embeddings are needed;
-labels for both levels use the existing administrator model and are cached.
+The incremental hierarchy groups compatible embeddings across component types and
+storage schema versions. Browse Topics, then a subgroup, then its component
+thumbnails. Breadcrumbs return to either level. Subgroup pages retain type-first
+ordering, center-outward ordering within each type, bounded cursors, and current
+representative previews. The index uses the existing embeddings.
 
 
 ### Shared instructional-need representation (October 15, 2026)

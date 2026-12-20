@@ -193,6 +193,18 @@ describe('SPARC instructional primitives', () => {
     assert.throws(() => createSparcInstructionTransition({ document, event, learnerText: 'A', request: request('prompt-supported'), generated: 'Text only' }), /fields/);
     assert.deepEqual(['pump', 'prompt', 'prompt-supported', 'hint', 'assertion'].map(move => requireActiveSparcMoveDefinition(move).assistance), [0, .66, 1.33, 2, 2.4]);
   });
+  it('preserves inequalities in figure briefs and saved descriptions while rejecting markup', () => {
+    const brief = { tutorMessage: 'Q?', imagePrompt: 'Draw a number line.', displayWidth: 360 };
+    const saved = (description: string) => parseSparcSupportedPrompt({ tutorMessage: 'Q?', figure: { assetId: 'image123', description } });
+    for (const figureDescription of ['Because \\(90>88\\), the mean is outside.', '82 < 88', 'x<y']) {
+      assert.equal(parseSparcSupportedPromptBrief({ ...brief, figureDescription }).figureDescription, figureDescription);
+      assert.equal(saved(figureDescription).figure.description, figureDescription);
+    }
+    for (const figureDescription of ['<script>run()</script>', '<IMG src="a">', '<!-- comment -->', '</div>']) {
+      assert.throws(() => parseSparcSupportedPromptBrief({ ...brief, figureDescription }));
+      assert.throws(() => saved(figureDescription));
+    }
+  });
   it('rejects external URLs, inline image bytes, unsafe descriptions, and incomplete briefs', () => {
     for (const figure of [
       { assetId: 'https://example.org/image.png', description: 'Image' },

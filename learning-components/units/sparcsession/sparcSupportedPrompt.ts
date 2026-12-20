@@ -1,5 +1,5 @@
 import { requireSparcDialogueText } from './sparcDialogueTurnNodes';
-import { parseSparcPromptFigure, parseSparcPromptDisplayWidth, SPARC_PROMPT_IMAGE_SETTINGS, type SparcPromptFigure } from '../../../mofacts/common/lib/sparcPromptImage';
+import { hasSparcFigureMarkup, parseSparcPromptFigure, parseSparcPromptDisplayWidth, SPARC_PROMPT_IMAGE_SETTINGS, type SparcPromptFigure } from '../../../mofacts/common/lib/sparcPromptImage';
 export { parseSparcPromptFigure, type SparcPromptFigure } from '../../../mofacts/common/lib/sparcPromptImage';
 
 export const SPARC_SUPPORTED_PROMPT_SCHEMA_ID = 'autotutor.supported_prompt';
@@ -31,10 +31,12 @@ export function parseSparcSupportedPromptBrief(value: unknown): SparcSupportedPr
   if (typeof output.imagePrompt !== 'string' || !output.imagePrompt.trim()) {
     throw new Error('Supported Prompt requires a bounded image-generation brief');
   }
+  const figureDescription = requireSparcDialogueText(output.figureDescription, 'Supported Prompt figure description');
+  if (hasSparcFigureMarkup(figureDescription)) throw new Error('Figure description must be plain text without markup');
   return {
     tutorMessage: requireSparcDialogueText(output.tutorMessage, 'Supported Prompt tutor message'),
     imagePrompt: output.imagePrompt.trim(),
-    figureDescription: requireSparcDialogueText(output.figureDescription, 'Supported Prompt figure description'),
+    figureDescription,
     displayWidth: parseSparcPromptDisplayWidth(output.displayWidth),
   };
 }

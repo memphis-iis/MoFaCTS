@@ -9,9 +9,9 @@ import { SPARC_FEEDBACK_MOVE_DEFINITION, getSparcMoveDefinition } from './sparcM
 import { parseSparcPromptFigure, type SparcPromptFigure } from './sparcSupportedPrompt';
 import { createSparcDialogueTurnTransition, requireSparcDialogueText } from './sparcDialogueTurnNodes';
 import { parseSparcQuestionChoices, type SparcQuestionChoice } from './sparcMultipleChoiceQuestion';
-import { isSparcChoiceFormat, validateSparcClozeQuestion } from '../../runtime/sparcTargetCategories';
+import { isSparcChoiceFormat, requireSparcReferenceAnswer, validateSparcClozeQuestion } from '../../runtime/sparcTargetCategories';
 
-export type SparcInstructionComponents = { readonly explanation: string | null; readonly richContent: string | null; readonly question: string; readonly video?: SparcVideoSegment; readonly figure?: SparcPromptFigure; readonly choices?: readonly SparcQuestionChoice[]; readonly supportHeading?: string; readonly removedComponents?: readonly ('explanation' | 'richContent' | 'question')[] };
+export type SparcInstructionComponents = { readonly explanation: string | null; readonly richContent: string | null; readonly question: string; readonly referenceAnswer?: string; readonly video?: SparcVideoSegment; readonly figure?: SparcPromptFigure; readonly choices?: readonly SparcQuestionChoice[]; readonly supportHeading?: string; readonly removedComponents?: readonly ('explanation' | 'richContent' | 'question')[] };
 export type SparcGeneratedInstruction = string | { readonly text: string } | SparcInstructionComponents | SparcSupportedPrompt;
 
 /** Primitives retain their durable identities but form one learner-facing move. */
@@ -59,7 +59,7 @@ export function parseInstructionComponents(value: unknown, request: SparcUtteran
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Composite instruction requires an object');
   const record = value as Record<string, unknown>;
   const components = request.moveDefinition.components;
-  if (!components || Object.keys(record).some((key) => !['explanation', 'richContent', 'question', 'figure', 'video', 'choices', 'supportHeading', 'removedComponents'].includes(key))) {
+  if (!components || Object.keys(record).some((key) => !['explanation', 'richContent', 'question', 'figure', 'video', 'choices', 'referenceAnswer', 'supportHeading', 'removedComponents'].includes(key))) {
     throw new Error('Invalid composite instruction fields');
   }
   const removed = record.removedComponents;
@@ -67,6 +67,7 @@ export function parseInstructionComponents(value: unknown, request: SparcUtteran
     || removed.some(kind => !components.includes(kind) || record[kind] !== SPARC_ADMINISTRATIVE_REMOVAL_TEXT))) throw new Error('Invalid administrative removal presentation');
   if (isSparcChoiceFormat(request.moveDefinition.responseFormat) && !(removed as string[] | undefined)?.includes('question')) parseSparcQuestionChoices(record.choices, request.moveDefinition.responseFormat);
   else if (record.choices !== undefined) throw new Error('Text-response instruction cannot contain multiple-choice options');
+  if (record.referenceAnswer !== undefined) requireSparcReferenceAnswer(record.referenceAnswer, request.moveDefinition.responseFormat ?? 'text');
   if (request.moveDefinition.responseFormat === 'cloze' && !(removed as string[] | undefined)?.includes('question')) validateSparcClozeQuestion(String(record.question ?? ''));
   if (record.supportHeading !== undefined) {
     const heading = requireSparcDialogueText(record.supportHeading, 'Support heading');
@@ -122,6 +123,7 @@ export function createSparcInstructionTransition(params: {
         ...(component === 'richContent' && composite.figure ? { figure: composite.figure } : {}),
         ...(component === 'richContent' && composite.supportHeading ? { supportHeading: composite.supportHeading } : {}),
         ...(component === 'question' && composite.choices ? { choices: composite.choices } : {}),
+        ...(component === 'question' && composite.referenceAnswer ? { referenceAnswer: composite.referenceAnswer } : {}),
       });
     }
   } else nodes.push({ ...operation.node, ...(supported ? { figure: supported.figure } : {}), assistance: params.request.moveDefinition.assistance });
@@ -134,7 +136,10 @@ export function createSparcInstructionTransition(params: {
 /** Feedback binds the assessed response, never a next instructional decision. */
 export function createSparcFeedbackRequest(facts: readonly SparcWorkingMemoryFact[], event: SparcInterfaceEvent, sourceRuleId: string): SparcUtteranceRequest {
   const contribution = facts.find((fact) => fact.factType === 'learnerResponse.contribution')?.slots;
-  const learnerText = requireSparcDialogueText(event.payload?.input, 'SPARC feedback learner answer');
+  // Only a sampled typed miss supplies explicit false correctness with empty input.
+  const blankMiss = event.payload?.correct === false && event.payload.input === ''
+    && (event.payload.responseFormat === 'text' || event.payload.responseFormat === 'cloze');
+  const learnerText = blankMiss ? '' : requireSparcDialogueText(event.payload?.input, 'SPARC feedback learner answer');
   const problem = facts.find((fact) => fact.factType === 'dialogue.problemStatement')?.slots?.text;
   const question = facts.filter(fact => fact.factType === 'dialogue.utterance' && fact.slots?.speaker === 'tutor'
     && ['learningTarget', 'misconception'].includes(String(fact.slots?.targetType))
@@ -174,7 +179,7 @@ export function createSparcFeedbackRequest(facts: readonly SparcWorkingMemoryFac
 export function createSparcInstructionComponentWrite(params: {
   document: SparcAuthoredDocument; event: SparcInterfaceEvent; request: SparcUtteranceRequest;
   component: 'explanation' | 'richContent' | 'question'; text: string; figure?: SparcPromptFigure;
-  details?: Pick<SparcInstructionComponents, 'choices' | 'supportHeading' | 'video'> & { primitiveReference?: SparcPrimitiveReference; administrativeRemoval?: true };
+  details?: Pick<SparcInstructionComponents, 'choices' | 'referenceAnswer' | 'supportHeading' | 'video'> & { primitiveReference?: SparcPrimitiveReference; administrativeRemoval?: true };
 }): SparcStateWrite {
   const transition = createSparcDialogueTurnTransition({ document: params.document, event: params.event,
     includeLearner: false, utteranceRequest: params.request, tutorText: params.text });

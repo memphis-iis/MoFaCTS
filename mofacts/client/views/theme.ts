@@ -743,7 +743,7 @@ function validateThemePropInput(inputEl: any, propId: any, rawValue: any) {
         valid = typeof value === 'string' && isValidThemeCssTime(value);
     }
 
-    if (propId === 'app_font_family' || propId === 'app_heading_font_family') {
+    if (propId === 'app_font_family' || propId === 'app_heading_font_family' || propId === 'app_question_font_family') {
         valid = typeof value === 'string' && value.length > 0;
     }
 

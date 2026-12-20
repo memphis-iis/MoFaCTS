@@ -998,10 +998,68 @@
     border-color: var(--app-accent-color);
   }
 
+  /* Use one measure across the different body and question fonts. Scope it
+     to the conversation so library previews keep their own sizing. */
+  .sparc-auto-tutor-chat .sparc-categorized-message.sparc-dialogue-utterance-tutor {
+    --app-reading-measure: calc(58 * var(--app-font-size-base));
+  }
+
+  .sparc-auto-tutor-chat .sparc-categorized-message .sparc-dialogue-bubble:has(> .sparc-instruction-component) {
+    width: 100%;
+  }
+
+  /* Figures fill the shared column in chat. Other views retain the planned
+     display width stored with the figure. */
+  .sparc-auto-tutor-chat .sparc-categorized-message .sparc-prompt-figure {
+    min-inline-size: 100%;
+  }
+
+  .sparc-categorized-message .sparc-dialogue-bubble {
+    width: fit-content;
+    max-inline-size: 100%;
+    min-inline-size: 0;
+  }
+
+  .sparc-categorized-message.sparc-dialogue-utterance-tutor .sparc-dialogue-bubble {
+    background: var(--app-muted-surface-color);
+    border-start-start-radius: var(--app-border-radius-sm);
+    max-inline-size: min(100%, calc(var(--app-reading-measure) + 2 * var(--app-space-3)));
+  }
+
+  .sparc-categorized-message.sparc-dialogue-utterance-learner .sparc-dialogue-bubble {
+    border-start-end-radius: var(--app-border-radius-sm);
+    overflow-wrap: anywhere;
+  }
+
+  .sparc-categorized-message .sparc-dialogue-bubble + .sparc-dialogue-bubble {
+    margin-block-start: var(--app-space-1);
+  }
+
+  .sparc-categorized-message .sparc-instruction-component,
+  .sparc-categorized-message .sparc-dialogue-bubble > .sparc-instruction-content {
+    max-inline-size: min(100%, var(--app-reading-measure));
+  }
+
+  .sparc-categorized-message .sparc-question-text {
+    font-family: var(--app-question-font-family);
+    font-size: calc(var(--app-font-size-base) * 1.0625);
+    font-weight: var(--app-font-weight-bold);
+    line-height: var(--app-line-height-relaxed);
+  }
+
+  .sparc-question-text p {
+    font-size: inherit;
+    text-wrap: balance;
+  }
+
   @media (max-width: 768px) {
     /* The reading surface and worked example already supply their own inset. */
     .sparc-dialogue-utterance-tutor .sparc-dialogue-bubble {
       padding-inline: 0;
+    }
+
+    .sparc-categorized-message.sparc-dialogue-utterance-tutor .sparc-dialogue-bubble {
+      padding: var(--app-space-2);
     }
   }
 
@@ -1528,7 +1586,11 @@
   transform-origin: top left;
 }
 .sparc-library-thumbnail-content .sparc-dialogue-speaker { display: none; }
-.sparc-library-thumbnail-miniature .sparc-instruction-content { overflow: visible; }
+/* Inert thumbnails cannot scroll. Include the full width of equations and
+   preformatted blocks when measuring the composition for uniform scaling. */
+.sparc-library-thumbnail-miniature .sparc-instruction-content,
+.sparc-library-thumbnail-miniature .sparc-instruction-content .katex-display,
+.sparc-library-thumbnail-miniature .sparc-html-block pre { overflow: visible; }
 .thumbnail-card.selected .sparc-library-thumbnail {
   border-color: var(--app-accent-color);
   outline: var(--app-border-width) solid var(--app-accent-color);
@@ -1900,6 +1962,48 @@ body.sparc-tools-math {
 }
 .sparc-student-menu-column button:disabled { cursor: default; }
 
+.sparc-mock-dialog {
+  inline-size: min(48rem, 94vw);
+  max-block-size: 88dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--app-text-color);
+  background-color: var(--app-background-color, Canvas);
+  padding: var(--app-space-4);
+  border: var(--app-border-width) solid var(--border-color);
+}
+.sparc-mock-dialog::backdrop { background: rgb(0 0 0 / 45%); }
+.sparc-mock-dialog select { max-inline-size: 100%; }
+.sparc-mock-dialog input[type="number"] { width: 7rem; flex: none; }
+.sparc-mock-dialog details { margin-block: var(--app-space-2); }
+
+.sparc-mock-panel {
+  order: 1;
+  flex: 0 0 auto;
+  max-block-size: 40%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--learning-card-stimulus-surface-color);
+  border-block-start: var(--app-border-width) solid var(--border-color);
+  font-size: calc(var(--app-font-size-base) * .875);
+}
+.sparc-mock-controls, .sparc-mock-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-1) var(--app-space-3);
+  padding-block: var(--app-space-1);
+}
+.sparc-mock-controls {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: inherit;
+}
+.sparc-mock-controls [role="status"] { margin-inline-end: auto; }
+.sparc-mock-panel summary { cursor: pointer; font-weight: var(--app-font-weight-semibold); }
+.sparc-mock-panel details { padding-block: var(--app-space-1); }
+
 .sparc-learning-preview {
   display: grid;
   gap: var(--app-space-3);
@@ -1995,6 +2099,95 @@ body.sparc-tools-math {
   background-color: var(--app-primary-action-surface-color);
   border-color: var(--btn-border-color);
   color: var(--app-primary-action-text-color);
+}
+
+/* The agent shows both possible outcomes on one scale. Only the model's
+   probabilities determine positions. The student menu keeps its own controls. */
+.sparc-learning-preview.sparc-agent-prediction {
+  container-type: inline-size;
+  inline-size: 100%;
+  max-inline-size: calc(27.5 * var(--app-font-size-base));
+  margin-block-start: 0;
+  padding-block-start: 0;
+  border-block-start: 0;
+  color: var(--app-text-color);
+  font-size: var(--app-font-size-base);
+}
+
+.sparc-prediction-grid {
+  display: grid;
+  grid-template-columns: fit-content(23%) minmax(0, 1fr) auto fit-content(20%);
+  gap: var(--app-space-1) var(--app-space-2);
+  align-items: center;
+  font-size: calc(var(--app-font-size-base) * .8125);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--app-line-height-normal);
+  overflow-wrap: anywhere;
+}
+
+.sparc-prediction-axis {
+  position: relative;
+  grid-column: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: calc(var(--app-font-size-base) * .75);
+}
+
+.sparc-prediction-criterion {
+  position: absolute;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  inline-size: max-content;
+  font-weight: var(--app-font-weight-semibold);
+}
+
+.sparc-prediction-criterion svg {
+  inline-size: var(--app-font-size-base);
+  block-size: var(--app-font-size-base);
+}
+
+.sparc-prediction-axis > :first-child { transform: translateX(-50%); }
+.sparc-prediction-axis > :last-child { transform: translateX(50%); }
+.sparc-prediction-case { grid-column: 1; }
+.sparc-prediction-change, .sparc-prediction-grid strong { text-align: end; }
+
+.sparc-agent-prediction .sparc-learning-preview-track {
+  min-block-size: calc(.5625 * var(--app-font-size-base));
+  margin-block-start: 0;
+  background: var(--app-muted-surface-color);
+  border: 0;
+}
+
+.sparc-agent-prediction .sparc-learning-preview-current {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.sparc-agent-prediction .sparc-learning-preview-goal {
+  inset-block: calc(-.5 * var(--app-space-1));
+  transform: translateX(-50%);
+}
+
+.sparc-prediction-criterion:dir(rtl),
+.sparc-prediction-axis > :first-child:dir(rtl),
+.sparc-agent-prediction .sparc-learning-preview-goal:dir(rtl) { transform: translateX(50%); }
+.sparc-prediction-axis > :last-child:dir(rtl) { transform: translateX(-50%); }
+
+@container (max-width: 25em) {
+  .sparc-prediction-grid {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    /* The end labels extend a half label outside the track, even at low density. */
+    padding-inline: max(1.5em, var(--app-space-3));
+  }
+  .sparc-prediction-axis,
+  .sparc-agent-prediction .sparc-learning-preview-track {
+    grid-column: 1 / -1;
+  }
+  .sparc-prediction-case + .sparc-learning-preview-track { grid-row: 2; }
+  .sparc-prediction-case ~ .sparc-prediction-case + .sparc-learning-preview-track { grid-row: 4; }
 }
 
 /* Only opted-in menus use the preview card; ordinary selection keeps its layout. */

@@ -5,7 +5,7 @@ for (const name of ['describe', 'it', 'beforeEach', 'afterEach']) global[name] =
 for (const file of [
   '../server/lib/assessmentHistoryContract.test.ts',
   '../server/lib/stimulusCrowdStats.test.ts',
-  '../server/methods/learnerAnalyticsMethods.test.ts',
+  // The participant-session dependency needs the Meteor-aware analyticsMethods.test.cjs runner.
   '../client/views/home/learningAnalytics/learnerAnalyticsAggregation.test.ts',
   '../client/views/home/learningAnalytics/learnerModelProgress.test.ts',
   '../common/historyEnvelope.test.ts',

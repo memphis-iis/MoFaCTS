@@ -10,6 +10,7 @@ import { sortedOwnedHistoryRecords } from '../lib/sortedHistoryExport';
 import type { HistoryExportCollection } from '../lib/sortedHistoryExport';
 import { writeHistoryExport } from '../lib/historyExport';
 import { loadParticipantExportKeys } from '../lib/participantExport';
+import { loadOwnedSparcAnswers } from '../lib/sparcHistorySourcesMongo';
 import { serverConsole } from '../serverComposition';
 
 registerProtocolHttpMount(WebApp, 'connectHandlers', '/data-download/owned-history', {
@@ -27,7 +28,7 @@ registerProtocolHttpMount(WebApp, 'connectHandlers', '/data-download/owned-histo
   openHistory: (record, signal) => sortedOwnedHistoryRecords(Histories.rawCollection() as unknown as HistoryExportCollection, record.tdfIds, { signal }),
   writeHistory: async (histories, write) => {
     let skipped = 0;
-    await writeHistoryExport(histories, write, () => { skipped += 1; }, loadParticipantExportKeys);
+    await writeHistoryExport(histories, write, () => { skipped += 1; }, loadParticipantExportKeys, loadOwnedSparcAnswers);
     if (skipped) serverConsole('Owned history export skipped malformed records', { count: skipped });
   },
 }));

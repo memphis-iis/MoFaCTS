@@ -1,3 +1,4 @@
+import { sparcSubmissionTiming } from '../../runtime/sparcReporting';
 import { isSparcCategorizedPolicy, isSparcStudentPolicy } from '../../runtime/sparcInstructionalPolicies';
 import { sparcTargetCategoryFields, sparcQuestionFormatFromAction, isSparcChoiceFormat } from '../../runtime/sparcTargetCategories';
 import { savedSparcQuestions, parseSparcQuestionChoices, SparcStaleQuestionError } from './sparcMultipleChoiceQuestion';
@@ -473,7 +474,7 @@ function collectDisplayNodesById(nodes: readonly unknown[] | undefined, nodesByI
   return nodesById;
 }
 
-function requireSparcDialogueProblemStatement(display: SparcTrialDisplay): string {
+export function requireSparcDialogueProblemStatement(display: SparcTrialDisplay): string {
   if (isSparcCategorizedPolicy(display.instructionalController?.policyId)) {
     const sources = (display.workingMemoryFacts as readonly SparcWorkingMemoryFact[] | undefined)
       ?.filter(fact => fact.factType === 'dialogue.source') ?? [];
@@ -916,6 +917,10 @@ export async function commitSparcTrialDisplayAutoTutorRules(params: {
           payload: { ...response.event.payload, ...(format ? { questionId: currentQuestion!.id, responseFormat: format } : {}) } };
         learnerText = response.learnerText;
       }
+    }
+    if (event.type === 'response-submitted' && !replayState.transitions.some(t => t.event.eventId === event.eventId)) {
+      const timing = sparcSubmissionTiming(result.questionPresentation, event.payload?.questionId, event.time);
+      event = { ...event, payload: { ...event.payload, ...timing } };
     }
     const problemStatement = requireSparcDialogueProblemStatement(params.display);
     const dialogueTurn = await commitSparcInstructionalCycle({ ...params, core, document, replayState, event, problemStatement,

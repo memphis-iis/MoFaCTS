@@ -29,7 +29,8 @@ describe('history export account and participant identity', function() {
       const [header, ...records] = output.trimEnd().split('\n').map(line => line.split('\t'));
       const index = header!.indexOf('Anon Student Id');
       const labels = records.map(row => row[index]);
-      assert.equal(labels[0], username);
+      assert.match(labels[0]!, /^[a-f0-9]{55}$/);
+      assert.ok(!output.includes(username));
       assert.equal(labels[1], 'recorded-label');
       assert.match(labels[2]!, /^[a-f0-9]{64}$/);
       assert.equal(labels[3], participation);

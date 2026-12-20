@@ -152,10 +152,10 @@ describe('canonical history envelope', function() {
 
   it('keeps export columns aligned with versioned event semantics', function() {
     expect(outputFields).to.include.members([
-      'History Schema Version',
+      'CF (History Schema Version)',
       'Event Type',
     ]);
-    expect(outputFields.indexOf('History Schema Version'))
+    expect(outputFields.indexOf('CF (History Schema Version)'))
       .to.be.lessThan(outputFields.indexOf('Event Type'));
   });
 

@@ -137,7 +137,11 @@ it('keeps real SPARC components ordered through checks, image decoding, restore,
     await page.evaluate(props => window.fixture.mount(props), props([support, question, explanation]));
     await page.waitForSelector('.sparc-auto-tutor-input-bar');
     await assertVisible(['explanation', 'richContent', 'question']);
-    assert.match(await page.locator('.sparc-dialogue-bubble').innerText(), /Administrative removal/);
+    const bubbles = page.locator('.sparc-dialogue-bubble');
+    assert.equal(await bubbles.count(), 2);
+    assert.match(await bubbles.first().innerText(), /Administrative removal/);
+    assert.equal(await bubbles.last().innerText(), 'Question last?');
+    assert.equal(await bubbles.last().locator('.sparc-question-text').count(), 1);
     assert.equal(await page.locator('img').count(), 0);
     await page.evaluate(() => { window.fixture.checkRemovals = async () => []; });
     await page.evaluate(props => window.fixture.mount(props), props([explanation, { ...support, primitiveReference: { entryId: 'support1', priorNodeId: 'earlier-support' } }, question]));
@@ -160,6 +164,20 @@ it('keeps real SPARC components ordered through checks, image decoding, restore,
       await page.waitForSelector('.sparc-instruction-component button');
       await assertVisible(['explanation', 'richContent', 'question']);
       assert.equal(await page.locator('.sparc-instruction-component button').count(), choices.length);
+      assert.equal(await bubbles.count(), 2);
+      assert.equal(await bubbles.first().locator('img').count(), 1);
+      assert.equal(await bubbles.last().locator('.sparc-question-text').innerText(), question.value);
+      assert.equal(await bubbles.last().locator('button').count(), choices.length);
+      assert.equal(await bubbles.last().locator('.sparc-question-text button').count(), 0);
+      const widths = await bubbles.evaluateAll(([support, question]) => {
+        const width = element => element.getBoundingClientRect().width;
+        return [width(support), width(question), width(support.querySelector('img')),
+          width(question.querySelector('button')), width(support.closest('.sparc-auto-tutor-content'))];
+      });
+      const [instructionWidth, questionWidth, figureWidth, answerWidth, chatWidth] = widths;
+      assert.ok(instructionWidth > .8 * chatWidth && instructionWidth <= .88 * chatWidth + 1, JSON.stringify(widths));
+      assert.ok(Math.abs(questionWidth - instructionWidth) < 1, JSON.stringify(widths));
+      assert.ok(figureWidth > .9 * instructionWidth && answerWidth > .9 * questionWidth, JSON.stringify(widths));
       assert.equal(await input.count(), 0);
     }
     // A checked video shell releases the question without waiting for playback.

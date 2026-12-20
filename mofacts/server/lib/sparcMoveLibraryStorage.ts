@@ -2,7 +2,7 @@ import { Mongo } from 'meteor/mongo';
 import { collectionMongoName } from '../../common/collectionOwnership';
 import { type MoveEntry, type MoveRequest, type MoveStore } from './sparcMoveLibraryService';
 import { SparcInstructionalLibrary } from './sparcInstructionalLibraryStorage';
-import { invalidateSparcFigureBrowse } from './sparcFigureBrowseStorage';
+import { recordBrowseChanges, withInstructionalTransaction } from './sparcFigureBrowseStorage';
 import { isSparcAdministrativeRemoval } from './sparcLibraryCurationStorage';
 import { sparcCatalogUseKeys } from './sparcContentUse';
 import { getSparcContentUseStorage } from './sparcContentUseMongo';
@@ -51,15 +51,21 @@ export function createSparcMoveStore(): MoveStore {
     entry: async id => await SparcMoveLibrary.findOneAsync(id) ?? undefined,
     async saveEntry(entry) {
       if (await isSparcAdministrativeRemoval(entry._id)) throw new Error('Cannot restore administratively removed content');
-      const saved = await SparcMoveLibrary.rawCollection().updateOne({ _id: entry._id }, { $setOnInsert: { ...entry, contentUseKeys: sparcCatalogUseKeys(entry) } }, { upsert: true });
-      if (saved.upsertedCount) await invalidateSparcFigureBrowse();
+      await withInstructionalTransaction(async session => {
+        const saved = await SparcMoveLibrary.rawCollection().updateOne({ _id: entry._id },
+          { $setOnInsert: { ...entry, contentUseKeys: sparcCatalogUseKeys(entry) } }, { upsert: true, session });
+        if (saved.upsertedCount) await recordBrowseChanges(session, [entry._id], 'addition');
+      });
     },
     list: async (kind, after = '') => SparcMoveLibrary.find({ _id: { $gt: after }, kind: kind ?? { $in: ['instruction', 'feedback', 'explanation', 'richContent', 'question'] } }, { sort: { _id: 1 }, limit: 25 }).fetchAsync(),
     removed: isSparcAdministrativeRemoval,
     async revise(entry) {
-      const result = await SparcMoveLibrary.rawCollection().replaceOne({ _id: entry._id }, { ...entry, contentUseKeys: sparcCatalogUseKeys(entry) });
-      if (!result.matchedCount) throw new Error('This component was deleted. Reload the library.');
-      await invalidateSparcFigureBrowse();
+      await withInstructionalTransaction(async session => {
+        const result = await SparcMoveLibrary.rawCollection().updateOne({ _id: entry._id },
+          { $set: { content: entry.content, contentUseKeys: sparcCatalogUseKeys(entry) } }, { session });
+        if (!result.matchedCount) throw new Error('This component was deleted. Reload the library.');
+        await recordBrowseChanges(session, [entry._id], 'presentation');
+      });
     },
   };
 }

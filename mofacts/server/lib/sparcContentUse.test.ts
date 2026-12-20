@@ -292,6 +292,20 @@ describe('SPARC durable content-use boundary', () => {
     assert.equal(f.rows.states.get('learner')!.contentUseRevision, Number.MAX_SAFE_INTEGER);
   });
 
+  it('allows repeated mock outcome labels while preserving ordinary content-use checks', async () => {
+    const f = fixture();
+    for (const id of ['one', 'two']) {
+      const row = history(id, { text: 'Correct.' });
+      row.isMockUser = true;
+      row.sparc.stateTransition.writes[0].value.node.action = 'instruction.feedback';
+      await f.present([row]);
+    }
+    assert.equal(f.rows.histories.size, 2);
+    assert.equal(f.rows.requests.size, 0);
+    await f.present([{ ...history('question', { text: 'Real question?' }), isMockUser: true }]);
+    await assert.rejects(f.present([{ ...history('repeat', { text: 'Real question?' }), isMockUser: true }]), SparcContentAlreadyUsedError);
+  });
+
   it('commits direct tutor output and its use receipt with history, and rolls all three back on a later repeat', async () => {
     const f = fixture();
     await f.present([history('first-summary', { text: 'A direct summary which bypassed the catalog.' })]);

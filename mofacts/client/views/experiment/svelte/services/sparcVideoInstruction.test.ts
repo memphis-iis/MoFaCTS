@@ -36,7 +36,7 @@ describe('SPARC video resolved from the selected visual-support move', () => {
             assert.ok(JSON.stringify(params.messages).includes('Do not ask about visual details'));
             return { parsedContent: { tutorMessage: 'Why must the variation be heritable?', ...(format === 'multiple-choice' ? { choices: [
               { id: 'a', label: 'So it can be passed to offspring.', correct: true }, { id: 'b', label: 'So individuals can choose it.', correct: false }, { id: 'c', label: 'So all individuals become identical.', correct: false },
-            ] } : {}) } };
+            ] } : { referenceAnswer: 'So it can be passed to offspring.' }) } };
           }
           return { parsedContent: { tutorMessage: 'Selection changes populations across generations.' } };
         },

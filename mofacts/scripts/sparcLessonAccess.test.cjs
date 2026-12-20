@@ -127,7 +127,9 @@ test('runtime vector publication needs lesson membership; administrative browsin
  const ctx={userId:'intruder',onStop(handler){stopPublication=handler;},ready(){readyCalls++;},added(){},changed(){},removed(){},error(error){throw error;}};
  await assert.rejects(publication.call(ctx,{kind:'feedback',readingLevel:'unbiased',responseFormat:'text'},'agent'),/Not authorized/);assert.equal(vectorReads,0);
  assert.deepEqual(publicationStorageCalls,[]);assert.equal(readyCalls,0);assert.equal(stopPublication,undefined);
- await publication.call({...ctx,userId:'student'},{kind:'feedback',readingLevel:'unbiased',responseFormat:'text'},'agent');assert.equal(vectorReads,1);
+ await assert.rejects(publication.call({...ctx,userId:'student'},{kind:'feedback',responseFormat:'text'},'agent'),/must run fresh/);
+ assert.equal(vectorReads,0);
+ await publication.call({...ctx,userId:'student'},{kind:'question',responseFormat:'text'},'agent');assert.equal(vectorReads,1);
  assert.deepEqual(publicationStorageCalls,['entries']);
  assert.equal(readyCalls,1);stopPublication();await new Promise(resolve=>setImmediate(resolve));assert.equal(stoppedObservers,1);
  const methods=createSparcMoveLibraryMethods({store:{},getMethodAuthorizationDeps:()=>f.auth,verifyFigure:async()=>{}});

@@ -195,6 +195,7 @@ describe('adminMethods', function() {
     const observed = registeredMeteorMethodSurfaces();
     if (observed.state !== 'observed') throw new Error('Expected installed administrative operations');
     const args = {
+      createSparcMockUser: [{}], listSparcMockUsers: [{}], readSparcMockHistory: [{}], appendSparcMockHistory: [{}],
       initializeCustomTheme: ['Default'],
       createThemeFromBase: [{ name: 'Synthetic' }],
       duplicateTheme: [{ sourceThemeId: 'synthetic', name: 'Copy' }],
@@ -241,6 +242,20 @@ describe('adminMethods', function() {
         await assert.rejects(() => handler.apply({ userId }, args[method]),
           (err: any) => (userId ? [403, 'unauthorized', 'not-authorized'] : [401, 403, 'not-logged-in', 'unauthorized', 'not-authorized']).includes(err.error), method);
       }
+    }
+  });
+
+  it('protects simulation batch creation and progress with administrator authorization', async function() {
+    const scope = { TDFId: 'synthetic', levelUnit: 0, pageKey: 'page', policyId: 'dynamic-instruction-agent-v2',
+      sessionID: '01234567-89ab-4def-8123-0123456789ab' };
+    for (const [method, args] of Object.entries({
+      createSparcMockUser: [{ ...scope, model: { proficiencyOffset: -.5, learningRateMultiplier: 1, assistanceDiscount: .5 } },
+        { a: .2 }, {}, 17, '01234567-89ab-4def-8123-0123456789ac'],
+      listSparcMockUsers: [scope], readSparcMockHistory: [scope, 0, true], appendSparcMockHistory: [scope, 0, {}],
+    })) {
+      const handler = (Meteor as any).server.method_handlers[method];
+      await assert.rejects(() => handler.apply({ userId: Random.id() }, args),
+        (err: any) => [403, 'unauthorized', 'not-authorized'].includes(err.error), method);
     }
   });
 

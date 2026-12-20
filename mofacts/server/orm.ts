@@ -1,6 +1,6 @@
-import { practiceHistoryMetrics } from '../common/practiceHistory';
+import { historyResponseMetrics } from '../common/practiceHistory';
 import { assertSimulationActivityHistory } from '../common/simulationActivityHistory';
-import { sparcHistoryFields } from '../../learning-components/runtime/sparcHistoryFields';
+import { sparcHistoryFields, type SparcHistorySources } from '../../learning-components/runtime/sparcHistoryFields';
 export { getCourse, getHistory };
 
 function getCourse(course: any) {
@@ -16,7 +16,8 @@ function getCourse(course: any) {
   };
 }
 
-function getHistory(history: any) {
+function getHistory(history: any, sources?: SparcHistorySources) {
+  const { response, binaryOutcome } = historyResponseMetrics(history);
   const dialogueFields = sparcHistoryFields(history.sparc?.stateTransition);
   const simulationActivity = history.sparc?.simulationActivity;
   if (simulationActivity !== undefined) assertSimulationActivityHistory(simulationActivity);
@@ -69,9 +70,9 @@ function getHistory(history: any) {
     eventId: history.eventId,
     'Selection': inferSelection(),
     'Action': inferAction(),
-    'KC Category(Default)': '',
-    'KC Category(Cluster)': '',
-    'CF (Overlearning)': false,
+    'KC Category (Default)': '',
+    'KC Category (Cluster)': '',
+    'CF (Overlearning)': history.CFOverlearning,
     'CF (Note)': history.CFNote,
     'itemid': history.itemId,
     'useridtdfid': history.userIdTDFId,
@@ -104,14 +105,24 @@ function getHistory(history: any) {
     'CF (SPARC Answer)': history.levelUnitType === 'sparc' ? history.input : '',
     'CF (SPARC Assessment)': history.sparc?.assessment ? JSON.stringify({ eventId: history.sparc.stateTransition?.event?.eventId, ...history.sparc.assessment }) : '',
     'CF (SPARC Active Learning Ms)': history.sparc?.activeLearning?.durationMs ?? '',
-    'CF (SPARC Attempt)': history.levelUnitType === 'sparc' ? Number(practiceHistoryMetrics(history).response) : '',
-    'Outcome': normalizeOutcome(practiceHistoryMetrics(history).binaryOutcome ?? history.outcome),
+    'CF (SPARC Attempt)': history.levelUnitType === 'sparc' ? Number(response) : '',
+    'CF (Mock User)': Number(history.isMockUser === true),
+    'CF (SPARC Instruction Source)': sources?.instruction?.source ?? '',
+    'CF (SPARC Instruction Entry ID)': sources?.instruction?.entryId ?? '',
+    'CF (SPARC Instruction Similarity)': sources?.instruction?.similarity ?? '',
+    'CF (SPARC Question Source)': sources?.question?.source ?? '',
+    'CF (SPARC Question Entry ID)': sources?.question?.entryId ?? '',
+    'CF (SPARC Question Similarity)': sources?.question?.similarity ?? '',
+    'CF (SPARC Figure Source)': sources?.figure?.source ?? '',
+    'CF (SPARC Figure Entry ID)': sources?.figure?.entryId ?? '',
+    'CF (SPARC Figure Similarity)': sources?.figure?.similarity ?? '',
+    'Outcome': normalizeOutcome(binaryOutcome ?? history.outcome),
     'Student Response Type': history.studentResponseType,
     'Student Response Subtype': history.studentResponseSubtype,
     'Tutor Response Type': history.tutorResponseType,
     'Tutor Response Subtype': "",
     'KC (Default)': history.KCDefault,
-    'KC (Cluster)': history.KCCluster,
+    'KC (Cluster)': history.KCCluster ?? sources?.clusterKC,
     'CF (Audio Input Enabled)': history.CFAudioInputEnabled,
     'CF (Audio Output Enabled)': history.CFAudioOutputEnabled,
     'CF (Display Order)': history.CFDisplayOrder,
@@ -137,7 +148,7 @@ function getHistory(history: any) {
     'CF (Video Previous Speed)': history.CFVideoPreviousSpeed,
     'CF (Video Previous Volume)': history.CFVideoPreviousVolume,
     'CF (Video Is Playing)': history.CFVideoIsPlaying,
-    'History Schema Version': history.historySchemaVersion,
+    'CF (History Schema Version)': history.historySchemaVersion,
     'Feedback Text': history.feedbackText ?? dialogueFields.feedbackText,
     'Feedback Classification': history.feedbackType,
     'Event Type': history.eventType,

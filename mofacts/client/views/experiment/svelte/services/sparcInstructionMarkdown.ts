@@ -26,6 +26,19 @@ function mathExtension(level: 'block' | 'inline', reserve: (math: MathExpression
   };
 }
 
+function instructionSource(value: unknown) {
+  const source = String(value ?? '');
+  const envelope = source.trim().match(/^```(?:md|markdown)\s*\r?\n([\s\S]*?)\r?\n```$/i);
+  return envelope ? envelope[1]! : source;
+}
+
+export function hasSparcInstructionTable(text: string): boolean {
+  const markdown = new Marked({ extensions: [mathExtension('block', () => ''), mathExtension('inline', () => '')] });
+  let found = false;
+  markdown.walkTokens(markdown.lexer(instructionSource(text)), token => { if (token.type === 'table') found = true; });
+  return found;
+}
+
 /** Generated instructional text is GFM. A whole-document md/markdown fence is
  * accepted as a Markdown envelope; ordinary code fences remain code blocks.
  * Render on read so saved conversations use the same presentation as new ones.
@@ -35,15 +48,13 @@ export function renderSparcInstructionMarkdown(
   sanitize: (dirty: string, config: Record<string, unknown>) => string,
   mathErrorLabel: string,
 ): string {
-  const source = String(value ?? '');
-  const envelope = source.trim().match(/^```(?:md|markdown)\s*\r?\n([\s\S]*?)\r?\n```$/i);
   const expressions: MathExpression[] = [];
   // Per-render opaque text markers cannot be forged by authored HTML. Only text
   // nodes are replaced, after the ordinary HTML sanitizer has finished.
   const marker = `SPARCMATH${crypto.randomUUID().replaceAll('-', '')}X`;
   const reserve = (math: MathExpression) => `${marker}${expressions.push(math) - 1}END`;
   const markdown = new Marked({ extensions: [mathExtension('block', reserve), mathExtension('inline', reserve)] });
-  const html = markdown.parse(envelope ? envelope[1]! : source, { async: false, gfm: true, breaks: true }) as string;
+  const html = markdown.parse(instructionSource(value), { async: false, gfm: true, breaks: true }) as string;
   const sanitized = sanitizeSparcRichHtml(html, (dirty, config) => sanitize(dirty, {
     ...config,
     // Figures have their own saved-asset renderer. Text cannot embed remote media

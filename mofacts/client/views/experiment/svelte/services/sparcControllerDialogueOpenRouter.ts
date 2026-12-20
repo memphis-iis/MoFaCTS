@@ -13,6 +13,8 @@ import { clientConsole } from '../../../../lib/clientLogger';
 import { callWithSparcOutputDiagnostics } from './sparcOutputDiagnostics';
 import { summarizeSparcCitation } from './sparcCitationDiagnostics';
 import { embedSparcTexts } from './sparcLocalEmbeddings';
+import type { SparcMockRunScope } from './sparcMockHistory';
+import { createSparcMoveLibraryClient } from './sparcMoveLibraryClient';
 import { realizeSparcPrimitive } from './sparcPrimitiveRealization';
 import { callSparcPromptImage, callSparcVisualSupport, type CallSparcPromptImage, type CallSparcVisualSupport } from './sparcPromptImage';
 
@@ -25,6 +27,7 @@ export type {
 } from '../../../../../../learning-components/units/sparcsession/sparcDialogueOpenRouterAdapter';
 
 export type SparcDialogueOpenRouterProviderOptions = SparcDialogueAdapterOptions & {
+  readonly mockRun?: SparcMockRunScope;
   readonly reportWarning?: (warning: RecoverableWarning) => void | Promise<void>;
   readonly callResolvedOpenRouterJson?: CallResolvedOpenRouterJson;
   readonly embedAssessmentTargets?: (texts: string[]) => Promise<number[][]>;
@@ -51,7 +54,10 @@ export function createSparcDialogueOpenRouterProvider(options: SparcDialogueOpen
   // scoped to account, lesson, embedding model, and exact authored text.
   const vectorCache = options.embedAssessmentTargets ? new Map<string, number[][]>() : assessmentTargetVectors;
   const embedAssessmentTargets = options.embedAssessmentTargets ?? ((input: string[]) => embedSparcTexts(options.tdfId, input));
-  return createSparcDialogueOpenRouterAdapter(options, {
+  const { mockRun } = options;
+  const resolveVisual = options.callSparcVisualSupport ?? callSparcVisualSupport;
+  const adapterOptions = mockRun ? { ...options, moveLibrary: createSparcMoveLibraryClient(undefined, mockRun) } : options;
+  return createSparcDialogueOpenRouterAdapter(adapterOptions, {
     callResolvedJson: callResolvedOpenRouterJson,
     callGeneratedJson: (request, operation, onResult) => callWithSparcOutputDiagnostics({ request, operation,
       call: callResolvedOpenRouterJson, reportWarning: options.reportWarning ?? reportRecoverableWarning, onResult }),
@@ -66,7 +72,7 @@ export function createSparcDialogueOpenRouterProvider(options: SparcDialogueOpen
       return vectorCache.get(key)!;
     },
     generateImage: options.callSparcPromptImage ?? callSparcPromptImage,
-    resolveVisual: options.callSparcVisualSupport ?? callSparcVisualSupport,
+    resolveVisual: mockRun ? params => resolveVisual({ ...params, mockRun }) : resolveVisual,
     realizePrimitive: realizeSparcPrimitive,
     summarizeCitation: summarizeSparcCitation,
     log: clientConsole,

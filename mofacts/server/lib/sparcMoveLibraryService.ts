@@ -7,6 +7,7 @@ import { SPARC_ADMINISTRATIVE_REMOVAL_TEXT } from '../../../learning-components/
 import { createHash } from 'crypto';
 import type { SparcRetrievalSelection } from '../../common/lib/sparcRetrieval';
 import { parseSparcQuestionChoices } from '../../../learning-components/runtime/sparcQuestionChoiceContract';
+import { isSparcChoiceFormat, requireSparcReferenceAnswer } from '../../../learning-components/runtime/sparcTargetCategories';
 import { SPARC_MOVE_LIBRARY_VERSION, stableMoveJson, assertSparcReusablePrimitiveKind, type SparcPrimitiveContent,
   type SparcPrimitiveTicket, type SparcPrimitiveContext, type SparcPrimitiveLookup, type SparcPrimitiveQuery, type SparcPrimitiveReference } from '../../../learning-components/runtime/sparcMoveLibraryContract';
 import { SPARC_INSTRUCTIONAL_NEED_VERSION, sparcLibraryMinimumSimilarity, sparcInstructionalNeedText } from '../../../learning-components/runtime/sparcInstructionalNeed';
@@ -77,6 +78,9 @@ export function createMoveLibraryService(deps: { store: MoveStore; embeddingMode
     catch (error) {
       if (lookup && error instanceof Error) throw new SparcCandidateUnusableError(error.message);
       throw error;
+    }
+    if (!lookup && context.kind === 'question' && !isSparcChoiceFormat(context.responseFormat)) {
+      requireSparcReferenceAnswer(content.referenceAnswer, context.responseFormat);
     }
     const media = context.kind === 'instruction' ? content.support : content;
     if (media?.video) {

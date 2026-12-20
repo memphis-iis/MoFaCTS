@@ -101,8 +101,5 @@
       ></div>
     </div>
   </div>
-
-  <p>{platformText('sparc.coverageCredit', { score: formatProgressCount(snapshot.coverageCredit) })}</p>
-  <p>{platformText('sparc.misconceptionStrength', { score: formatProgressCount(snapshot.misconceptionScore) })}</p>
 </section>
 </details>

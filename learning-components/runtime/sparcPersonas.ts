@@ -40,6 +40,15 @@ export function parseSparcPersonas(value: unknown): SparcPersonas {
     ...(record.teacher === undefined ? {} : { teacher: parseSparcTeacherPersona(record.teacher) }) };
 }
 
+/** In preview, an explicitly cleared profile has the same prompt and embedding as an absent one. */
+export function parseSparcPreviewPersonas(value: unknown): SparcPersonas {
+  const { student, teacher } = parseSparcPersonas(value);
+  return {
+    ...(student && Object.values(student).some(items => items.length) ? { student } : {}),
+    ...(teacher && Object.values(teacher).some(items => items.length) ? { teacher } : {}),
+  };
+}
+
 export function sparcPersonaGenerationInstruction(personas: SparcPersonas): string {
   if (!personas.student && !personas.teacher) return '';
   return [

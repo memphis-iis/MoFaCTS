@@ -28,6 +28,9 @@
       <label>Instructional text (Markdown)<textarea class="form-control" rows="8" bind:value={part.text} maxlength="2048" required></textarea></label>
       {#if part.supportHeading !== undefined}<label>Support heading<input class="form-control" bind:value={part.supportHeading} maxlength="60" /></label>{/if}
       {/each}
+      {#if entry.kind === 'question' && !draft.choices}
+        <label>Reference answer (for cloze, enter only the missing text)<textarea class="form-control" rows="3" bind:value={draft.referenceAnswer} required></textarea></label>
+      {/if}
       {#each draft.choices ?? [] as choice, index}
         <label>Option {index + 1}<input class="form-control" bind:value={choice.label} maxlength="240" required /></label>
         <label><input type="checkbox" bind:checked={choice.correct} /> Correct answer</label>
@@ -37,7 +40,11 @@
     </form>
   {:else}
     <SparcNode node={previewNode} />
-    {#if entry.content.choices}<p>Correct answer: {entry.content.choices.filter(choice => choice.correct).map(choice => choice.label).join('; ')}</p>{/if}
+    {#if entry.content.choices}<p>Correct answer: {entry.content.choices.filter(choice => choice.correct).map(choice => choice.label).join('; ')}</p>
+    {:else if entry.kind === 'question'}
+      {#if entry.content.referenceAnswer}<p>Reference answer: {entry.content.referenceAnswer}</p>
+      {:else}<p>Reference answer not yet recorded.</p>{/if}
+    {/if}
     {#if entry.kind !== 'video' && !entry.content.video && !entry.content.support?.video}<button class="btn btn-outline-primary" type="button" disabled={saving} on:click={edit}>Revise</button>{/if}
     <SparcLibraryDelete id={entry.id} disabled={saving} onDeleted={onChanged} />
   {/if}

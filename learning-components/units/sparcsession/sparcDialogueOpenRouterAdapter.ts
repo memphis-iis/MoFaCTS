@@ -13,7 +13,7 @@ import { parseSparcSupportedPrompt, parseSparcSupportedPromptBrief, parseSparcPr
   type SparcSupportedPrompt, type SparcSupportedPromptBrief } from './sparcSupportedPrompt';
 import { parseInstructionComponents, type SparcInstructionComponents } from './sparcInstructionalPrimitives';
 import { parseSparcQuestionChoices } from './sparcMultipleChoiceQuestion';
-import { isSparcChoiceFormat, validateSparcClozeQuestion } from '../../runtime/sparcTargetCategories';
+import { isSparcChoiceFormat, requireSparcReferenceAnswer, validateSparcClozeQuestion } from '../../runtime/sparcTargetCategories';
 import type { OpenRouterJsonSchema, OpenRouterRequestMessage, OpenRouterUsageSummary } from '../../../mofacts/common/lib/openRouterClient';
 import type { SparcTrialDisplay } from '../../trial-displays/sparc/SparcTrialDisplayAdapter';
 import { reduceSparcLearnerResponseEvidence, type SparcEvidenceDirection, type SparcLearnerEvidenceCitation,
@@ -627,25 +627,30 @@ export function createSparcDialogueOpenRouterAdapter(
     let richContent: string | null = request.realizedInstruction?.richContent ?? null;
     let figure: SparcInstructionComponents['figure'] = request.realizedInstruction?.figure;
     let choices: SparcInstructionComponents['choices'] = request.realizedInstruction?.choices;
+    let referenceAnswer = request.realizedInstruction?.referenceAnswer;
     let supportHeading = request.realizedInstruction?.supportHeading;
     let video = request.realizedInstruction?.video;
     const removedComponents = [...(request.realizedInstruction?.removedComponents ?? [])];
     const categorized = request.moveDefinition.responseFormat !== undefined;
     const decision = (request.plannerState as { decision?: { transition?: string } } | undefined)?.decision;
-    const starting = decision?.transition === 'start' || (decision?.transition === 'student-choice'
+    const priorTeaching = request.learningPreview
+      ? request.dialogueHistory?.filter(entry => entry.component !== 'question') ?? [] : undefined;
+    const previousQuestions = previousSparcQuestions(request);
+    const starting = request.learningPreview ? previousQuestions.length === 0 : decision?.transition === 'start' || (decision?.transition === 'student-choice'
       && !request.dialogueHistory?.some(entry => entry.role === 'student'));
     const context = () => JSON.stringify({ targetKind: request.targetType, targetContent: request.targetContent ?? request.contentTexts,
       ...(categorized ? { lessonTopic: request.problemStatement } : { openingContext: request.problemStatement }),
-      assessment: { evidence: selectedSparcEvidence(request) },
+      ...(request.learningPreview ? { priorTeaching } : { assessment: { evidence: selectedSparcEvidence(request) } }),
       selectedMove: request.action, responseFormat: request.moveDefinition.responseFormat, requestedComponents: components,
       explanation, richContent, ...(supportHeading ? { supportHeading } : {}), ...(video ? { video } : {}), ...(figure ? { figure } : {}) });
-    let earlierQuestions: unknown = previousSparcQuestions(request);
+    let earlierQuestions: unknown = previousQuestions;
     const run = async (kind: 'question', generate: () => Promise<SparcPrimitiveContent>) => {
       options.onActivity?.(kind);
       const persist = async (content: SparcPrimitiveContent, reference?: SparcPrimitiveReference) => {
         if (content.administrativeRemoval && !removedComponents.includes(kind)) removedComponents.push(kind);
         await request.onInstructionComponent?.(kind, content.text, content.figure, {
           ...(content.video ? { video: content.video } : {}),
+          ...(content.referenceAnswer ? { referenceAnswer: content.referenceAnswer } : {}),
           ...(content.choices ? { choices: content.choices } : {}), ...(content.supportHeading ? { supportHeading: content.supportHeading } : {}),
           ...(reference ? { primitiveReference: reference } : {}),
           ...(content.administrativeRemoval ? { administrativeRemoval: true as const } : {}),
@@ -661,6 +666,8 @@ export function createSparcDialogueOpenRouterAdapter(
         task += '\nCreate one fresh question for the selected target. Use the earlier questions below as context for choosing a different task or case, not as templates to paraphrase. Change task-relevant givens, relationships, conditions, or the decision the learner must make; changing only names, wording, or option order does not create a new task. For a conceptual question without numerical givens, use a different concrete situation or application of the same concept.'
           + '\nPreserve the selected target, move, response format, and level of assistance. If support is supplied, keep the question isomorphic to that actual support while using a new practice case. Do not broaden the target or add requirements merely to make the question different. Supply all information needed to answer the new question.'
           + '\nEarlier questions (reference context only): ' + JSON.stringify(earlierQuestions ?? []);
+      } else if (request.learningPreview && previousQuestions.length) {
+        task += '\nEarlier questions (reference context only): ' + JSON.stringify(previousQuestions);
       }
       const result = await callGeneratedJson({
         tdfId: options.tdfId ?? null, ...(options.policyId ? { policyId: options.policyId } : {}), ...(options.sessionId ? { sessionId: options.sessionId } : {}),
@@ -674,13 +681,17 @@ export function createSparcDialogueOpenRouterAdapter(
           'Write reusable instructional content. Do not include learner names, account identifiers, personal details, or verbatim learner responses in the output.',
           request.orientationOwned
             ? 'A separate orientation component owns the topic introduction, progress count, milestone announcement, and bridge. Begin the selected substantive teaching task directly. Do not repeat acknowledgement, correction, orientation, or an achievement claim.'
+            : request.learningPreview && !starting
+            ? 'Continue directly with the selected teaching task. Do not acknowledge or correct a previous answer.'
             : request.learnerText
             ? 'Feedback has already been delivered. Do not repeat an acknowledgement or correction of the prior answer. Do not introduce another target.'
             : 'This is the first instructional move. No learner answer or feedback exists yet. Introduce the selected target without inventing an earlier answer, learner difficulty, acknowledgement, or correction.',
           ...(categorized && starting && component === 'instruction' && !request.orientationOwned ? [
             'Starting an expectation: give this selected concept a brief basis or purpose in the lesson topic before explaining it. A natural lead-in such as "When first thinking about ..." may help; name the conceptual task rather than using a generic welcome or assuming an opening scenario. Then explain only the selected target. Do not repeat this introductory framing in continuation moves.',
           ] : []),
-          'Focus on unresolved authored requirements in the retained assessment. Treat demonstrated requirements as established unless there is conflicting evidence. Do not repeat prior feedback. Never invent a new requirement to prolong a target.',
+          request.learningPreview
+            ? 'Use earlier teaching and questions to vary the case or representation while staying on the selected target. Prior exposure does not establish what a learner knows. Do not infer an answer, difficulty, or misconception from it.'
+            : 'Focus on unresolved authored requirements in the retained assessment. Treat demonstrated requirements as established unless there is conflicting evidence. Do not repeat prior feedback. Never invent a new requirement to prolong a target.',
           'The actual supplied components in the context define the case, notation, and relationships. Preserve their meaning. Compose the explanation and support as a coherent unit. Learners read explanation, support, then question. Do not assume in the explanation that the learner has already seen the support. Instructional text uses Markdown with GFM tables, not raw HTML or executable markup. Use a header and delimiter row for tables. Do not wrap instructional content in a code fence.',
           ...(supportHeading ? ['When referring to the support, use its actual visible heading from supportHeading as the descriptor: for example, "See the comparison" for "Comparison" or "the worked example" for "Worked Example". Do not substitute a scenario-based name. The heading alone is sufficient when it clearly identifies the support; add "below" only when a positional cue is useful.'] : []),
           request.moveDefinition.promptPolicy,
@@ -696,7 +707,6 @@ export function createSparcDialogueOpenRouterAdapter(
       }, component);
       return result.parsedContent;
     };
-    const text = async (component: 'question', task: string) => parseUtteranceEnvelope(await realize(component, task, SPARC_DIALOGUE_UTTERANCE_JSON_SCHEMA));
     if (components.includes('explanation')) {
       if (request.instructionCheckpoint?.stage !== 'accepted') options.onActivity?.(request.instructionCheckpoint?.visualBrief ? 'visual' : 'instruction');
       let checkpoint = request.instructionCheckpoint;
@@ -718,11 +728,16 @@ export function createSparcDialogueOpenRouterAdapter(
       if (!checkpoint && options.moveLibrary) {
         if (!options.tdfId || !request.historySessionId) throw new Error('Instruction library requires durable session context');
         const query = { tdfId: options.tdfId, sessionId: request.historySessionId, eventId: String(request.selectedAction.snapshotId),
-          context: primitiveContext(request, 'instruction', {}, readingLevel), previousQuestions: previousSparcQuestions(request),
+          context: primitiveContext(request, 'instruction', {}, readingLevel), previousQuestions,
           queryText: sparcInstructionalNeedText(instructionalNeed(request, {})) };
         const found = await options.moveLibrary.lookup(query);
         if (found.status === 'hit') await saveInstruction({ stage: 'accepted', content: found.content, reference: found.reference });
-        else ticket = { query: found.ticket.query };
+        else {
+          // Prior questions already have durable turn records. Copying them here makes every
+          // new composition grow with the length of the lesson, including on visual retries.
+          const { previousQuestions: _prior, ...publicationQuery } = found.ticket.query;
+          ticket = { query: publicationQuery };
+        }
       }
       if (!checkpoint) {
         const properties: Record<string, unknown> = { tutorMessage: { type: 'string', minLength: 1 } };
@@ -791,7 +806,7 @@ export function createSparcDialogueOpenRouterAdapter(
         let reference: SparcPrimitiveReference | undefined;
         if (options.moveLibrary) {
           if (!checkpoint!.ticket) throw new Error('Instruction publication requires its original ticket');
-          const published = await options.moveLibrary.publish(checkpoint!.ticket, content);
+          const published = await options.moveLibrary.publish({ query: { previousQuestions, ...checkpoint!.ticket.query } }, content);
           if (!published.accepted) throw new Error(published.reason);
           content = published.content; reference = published.reference;
         }
@@ -805,7 +820,7 @@ export function createSparcDialogueOpenRouterAdapter(
     const questionTask = [
       request.moveDefinition.responseFormat === 'true-false'
         ? 'Generate exactly one clear proposition in tutorMessage for a true/false judgment, with its necessary conditions. Do not reveal its truth value.'
-        : 'Generate exactly one focused question in tutorMessage, with its own necessary givens. Do not supply its answer.',
+        : 'Generate exactly one focused question in tutorMessage, with its own necessary givens. Keep the answer out of tutorMessage.',
       ...(video ? ['The actual support is a YouTube passage. Ground the question in its supplied transcript and pursue the selected category learning-process focuses. Do not ask about visual details that the transcript does not establish.'] : []),
       ...(categorized ? ['Return only the question stem and necessary givens, without repeating the explanation, definitions, model conclusions, or worked reasoning already supplied. Do not state a definition or relationship that this question asks the learner to supply or recognize. A formula or other fact needed as an input to an application may be included when it is not itself the requested answer.'] : []),
       richContent ? (categorized ? 'Use the actual support to pursue the category learning-process focuses. For rule induction/refinement, construct a structurally analogous new case; for model understanding/sense-making, elicit reasoning about the represented relationships; for fact memory/fluency, elicit retrieval of the selected association. Combine the selected focuses in one coherent task within the response format. Do not ask the learner merely to copy a displayed answer.' : 'Use the actual worked example or saved figure description supplied in context to construct an isomorphic question. Preserve the underlying relationship/task structure while using a new case, context, or inputs. Conceptual reasoning is valid. Do not ask the learner to copy a demonstrated result.') : 'The question must flow from the supplied explanation when present and elicit the selected target.',
@@ -828,14 +843,24 @@ export function createSparcDialogueOpenRouterAdapter(
         question = requireSparcDialogueText(parsed.tutorMessage, 'Multiple-choice question');
         choices = parseSparcQuestionChoices(parsed.choices, request.moveDefinition.responseFormat);
       } else {
-        question = await text('question', questionTask);
+        const parsed = await realize('question', questionTask + '\nReturn a separate referenceAnswer for this exact question. Check it against the givens and target. '
+          + (request.moveDefinition.responseFormat === 'cloze'
+            ? 'Return only the missing word or phrase, exactly as it should be typed into the blank. Do not repeat the sentence.'
+            : 'Write a concise, fully correct student response in plain text, including any requested reasoning or units. Do not include grading commentary.'), {
+          type: 'object', additionalProperties: false, required: ['tutorMessage', 'referenceAnswer'],
+          properties: { tutorMessage: { type: 'string', minLength: 1 }, referenceAnswer: { type: 'string', minLength: 1 } },
+        });
+        if (!isRecord(parsed) || Object.keys(parsed).length !== 2) throw new Error('Invalid typed question output');
+        question = parseUtteranceEnvelope(parsed);
+        referenceAnswer = requireSparcReferenceAnswer(parsed.referenceAnswer, request.moveDefinition.responseFormat ?? 'text');
         if (request.moveDefinition.responseFormat === 'cloze') validateSparcClozeQuestion(question);
       }
-      return { text: question!, ...(choices ? { choices } : {}) };
+      return { text: question!, ...(choices ? { choices } : {}), ...(referenceAnswer ? { referenceAnswer } : {}) };
       });
-      question = content.text; choices = content.choices;
+      question = content.text; choices = content.choices; referenceAnswer = content.referenceAnswer;
     }
-    return parseInstructionComponents({ explanation, richContent, question, ...(video ? { video } : {}), ...(figure ? { figure } : {}), ...(choices ? { choices } : {}), ...(supportHeading ? { supportHeading } : {}), ...(removedComponents.length ? { removedComponents } : {}) }, request);
+    return parseInstructionComponents({ explanation, richContent, question, ...(video ? { video } : {}), ...(figure ? { figure } : {}), ...(choices ? { choices } : {}),
+      ...(referenceAnswer ? { referenceAnswer } : {}), ...(supportHeading ? { supportHeading } : {}), ...(removedComponents.length ? { removedComponents } : {}) }, request);
   };
   const scoreLearnerResponseWithEvidence = async ({
     display,

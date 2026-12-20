@@ -19,6 +19,11 @@ export function allowsGenericSparcImageDownload(asset: { meta?: { uploadPurpose?
 /** History stores an owned asset reference, never image bytes or a public URL. */
 export type SparcPromptFigure = Readonly<{ assetId: string; description: string; displayWidth?: number }>;
 
+/** Figure descriptions may contain mathematical inequalities, including inline LaTeX. */
+export function hasSparcFigureMarkup(description: string): boolean {
+  return /<(?:[!?]|\/?[a-z][^>]*>)/i.test(description);
+}
+
 export function parseSparcPromptDisplayWidth(value: unknown): number {
   if (typeof value !== 'number' || !Number.isInteger(value)
     || value < SPARC_PROMPT_IMAGE_SETTINGS.minDisplayWidth || value > SPARC_PROMPT_IMAGE_SETTINGS.maxDisplayWidth) {
@@ -34,7 +39,7 @@ export function parseSparcPromptFigure(value: unknown): SparcPromptFigure {
   if (Object.keys(figure).some(key => !['assetId', 'description', 'displayWidth'].includes(key)) || typeof figure.assetId !== 'string'
     || !/^[a-zA-Z0-9]{1,20}$/.test(figure.assetId)
     || typeof figure.description !== 'string' || !figure.description.trim()
-    || /[<>]/.test(figure.description)) {
+    || hasSparcFigureMarkup(figure.description)) {
     throw new Error('Invalid supported Prompt figure fields');
   }
   return { assetId: figure.assetId, description: figure.description.trim(),

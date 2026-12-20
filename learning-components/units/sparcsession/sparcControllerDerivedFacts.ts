@@ -107,7 +107,10 @@ function hasCurrentLearnerTurn(facts: readonly SparcWorkingMemoryFact[]): boolea
   return facts.some((fact) => (
     fact.factType === 'interface-event'
     && fact.slots?.eventType === 'response-submitted'
-    && wordCount(fact.slots?.input) > 0
+    // A scored text or cloze miss can be deliberately blank. It contributes
+    // no words, but still represents a response to a specific question.
+    && (wordCount(fact.slots.input) > 0
+      || (stringSlot(fact, 'questionId') !== undefined && typeof fact.slots.correct === 'boolean'))
   ));
 }
 

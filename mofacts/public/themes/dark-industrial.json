@@ -50,6 +50,7 @@
     "app_font_stylesheet_url": "",
     "app_font_family": "Bahnschrift, \"Segoe UI\", \"Arial Narrow\", sans-serif",
     "app_heading_font_family": "var(--app-font-family)",
+    "app_question_font_family": "Georgia, Cambria, serif",
     "app_font_size_base": "16px",
     "app_button_height": "44px",
     "app_text_input_height": "36px",

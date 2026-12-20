@@ -14,6 +14,8 @@ export {
   isBlankIdentityValue,
   isModelPracticeHistoryRecord,
   isAssessmentHistoryCopy,
+  isDownloadableHistoryRecord,
+  downloadableHistorySelector,
   isOperationalHistoryRecord,
   operationalHistorySelector,
   modelPracticeHistorySelector,

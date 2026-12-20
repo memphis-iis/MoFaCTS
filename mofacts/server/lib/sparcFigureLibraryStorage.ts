@@ -5,7 +5,7 @@ import { randomBytes } from 'crypto';
 import { collectionMongoName } from '../../common/collectionOwnership';
 import { SPARC_FIGURE_LIBRARY_SETTINGS } from '../../common/lib/sparcFigureLibrary';
 import type { SparcVisualDecision, SparcFigureLibraryEntry, SparcFigureLibraryStore } from './sparcFigureLibraryService';
-import { invalidateSparcFigureBrowse } from './sparcFigureBrowseStorage';
+import { recordBrowseChanges, withInstructionalTransaction } from './sparcFigureBrowseStorage';
 import { SparcInstructionalLibrary } from './sparcInstructionalLibraryStorage';
 import { isSparcAdministrativeRemoval } from './sparcLibraryCurationStorage';
 import { sparcCatalogUseKeys } from './sparcContentUse';
@@ -29,10 +29,10 @@ export async function removeSparcFigureUserDecisions(userId: string): Promise<vo
   await SparcFigureRequests.removeAsync({ kind: 'decision', userId });
 }
 
-/** Serialize administrative curation and browse rebuilds; never used by practice generation. */
+/** Serialize administrative curation and video preparation; never used by practice generation. */
 export async function withSparcFigureLibraryLock<T>(work: () => Promise<T>, scope: string = 'curation'): Promise<T> {
   const raw = SparcFigureRequests.rawCollection();
-  const lockId = scope !== 'browse' ? `lease:${SPARC_FIGURE_LIBRARY_SETTINGS.version}:${scope}` : 'lease:sparc-figure-browse';
+  const lockId = `lease:${SPARC_FIGURE_LIBRARY_SETTINGS.version}:${scope}`;
   const owner = randomBytes(16).toString('hex');
   const deadline = Date.now() + 180000;
   for (;;) {
@@ -70,10 +70,13 @@ export function createSparcFigureLibraryStore(): SparcFigureLibraryStore {
     },
     saveDecision: decision => getSparcContentUseStorage().saveDecision(decision),
     async findEntry(assetId) { return await SparcFigureLibrary.findOneAsync(assetId) ?? undefined; },
-    async saveEntry(entry) {
+    async saveEntry(entry, change = 'mutation') {
       if (await isSparcAdministrativeRemoval(entry._id)) throw new Error('Cannot restore administratively removed content');
-      await SparcFigureLibrary.rawCollection().replaceOne({ _id: entry._id }, { ...entry, kind: 'image', contentUseKeys: sparcCatalogUseKeys({ ...entry, kind: 'image' }) } as SparcFigureLibraryEntry, { upsert: true });
-      if (entry.ready) await invalidateSparcFigureBrowse();
+      await withInstructionalTransaction(async session => {
+        await SparcFigureLibrary.rawCollection().replaceOne({ _id: entry._id },
+          { ...entry, kind: 'image', contentUseKeys: sparcCatalogUseKeys({ ...entry, kind: 'image' }) }, { upsert: true, session });
+        if (entry.ready) await recordBrowseChanges(session, [entry._id], change);
+      });
     },
     async findVisual(id) {
       const row = await SparcInstructionalLibrary.findOneAsync({ ...sparcRetrievalSelector({ kind: 'visual', language: '' }), _id: id });

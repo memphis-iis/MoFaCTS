@@ -43,6 +43,7 @@ it('renders inline response controls through choice, text, reload, pending and c
   const submittedResults = [];
   let loads = 0, submissions = 0, completed = false, turnCount = 2, ordinaryFailure = false, holdSubmit, holdLoad;
   const stubs = {
+    sparcActiveLearning: { mountSparcActiveLearning: () => ({ setReadable() {}, destroy() {} }) },
     sparcMoveLibraryClient: { sparcMoveLibraryClient: {}, readSparcAdministrativeRemovals: async () => [] },
     sparcAdministrativeRemoval: { sparcContentReferenceIds: () => [], projectSparcAdministrativeRemovals: nodes => nodes },
     sparcController: { resolveSparcControllerDisplay: display => display, resolveSparcControllerResult: (_display, detail) => detail },
@@ -72,6 +73,7 @@ it('renders inline response controls through choice, text, reload, pending and c
     if (request === 'meteor/meteor') return { Meteor: { user: () => undefined } };
     if (request.endsWith('/sparcLocalRetrieval')) throw new Error('The surface must not prepare retrieval independently of a component request');
     if (request === 'meteor/session') return { Session: { get: key => {
+      if (key === 'currentTdfUnit') return { unitname: 'Synthetic unit' };
       assert.equal(key, 'currentTdfFile');
       return { tdfs: { tutor: { setspec: { contentLanguage: 'en' } } } };
     } } };
@@ -272,6 +274,7 @@ it('renders inline response controls through choice, text, reload, pending and c
     assert.equal(progress.querySelector('.sparc-auto-tutor-progress .sparc-auto-tutor-turns'), null);
     progress.open = true; await settle();
     assert.match(progress.querySelector('summary').textContent, /2 turns/);
+    assert.doesNotMatch(progress.textContent, /Coverage credit|Misconception strength/i);
     turnCount = 1;
     app.update({ ...display }); await settle();
     assert.match(target.querySelector('summary').textContent, /1 turn$/);

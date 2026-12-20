@@ -1,3 +1,13 @@
+import type { SparcPrimitiveReference } from './sparcMoveLibraryContract';
+
+type Source = Pick<SparcPrimitiveReference, 'entryId' | 'source' | 'similarity'>;
+export type SparcHistorySources = {
+  clusterKC?: string;
+  instruction?: Source;
+  question?: Source;
+  figure?: { entryId: string; source?: Source['source']; similarity: number | null };
+};
+
 /** Project recorded dialogue content into the existing tabular history fields.
  * This does not infer correctness from instructional decisions or coverage.
  */

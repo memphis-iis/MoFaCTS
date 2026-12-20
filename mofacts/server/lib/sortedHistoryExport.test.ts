@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { compareHistoryExportRecords } from './historyExportOrder';
 import { HISTORY_EXPORT_SOURCE_PROJECTION, writeHistoryExport } from './historyExport';
 import { sortedOwnedHistoryRecords } from './sortedHistoryExport';
-import { operationalHistorySelector } from '../../common/historyEnvelope';
+import { downloadableHistorySelector } from '../../common/historyEnvelope';
 
 describe('sorted instructor history export', () => {
   it('batches lessons while retaining instructor order, cross-lesson ties and formatter output', async () => {
@@ -40,7 +40,8 @@ describe('sorted instructor history export', () => {
       await writeHistoryExport(sortedOwnedHistoryRecords(histories, ['first', 'second'], { tempDirectory: directory, maxRowsPerRun: 1, mergeFanIn: 2 }), chunk => { actual += chunk; }, error => { throw error; });
       assert.equal(actual, expected);
       assert.equal(closed, 1);
-      assert.deepEqual(calls, [{ selector: { TDFId: { $in: ['first', 'second'] }, ...operationalHistorySelector() }, options: { projection: HISTORY_EXPORT_SOURCE_PROJECTION, batchSize: 500 } }]);
+      assert.deepEqual(calls, [{ selector: { TDFId: { $in: ['first', 'second'] }, ...downloadableHistorySelector() }, options: { projection: HISTORY_EXPORT_SOURCE_PROJECTION, batchSize: 500 } }]);
+      assert.equal('isMockUser' in downloadableHistorySelector(), false);
       assert.equal(HISTORY_EXPORT_SOURCE_PROJECTION._id, 0);
       assert.equal(HISTORY_EXPORT_SOURCE_PROJECTION.sparc, undefined);
       assert.deepEqual(await fs.readdir(directory), []);

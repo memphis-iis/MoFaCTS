@@ -18,7 +18,9 @@ import type {
   SparcPracticeObservation,
 } from './sparcSessionContracts';
 
-export type SparcPracticeHistoryCore = ModelPracticeHistoryCore;
+export type SparcPracticeHistoryCore = ModelPracticeHistoryCore & {
+  personaCodes?: { student: string; teacher: string };
+};
 
 function requireNonBlank(value: unknown, label: string): string {
   const normalized = typeof value === 'string' ? value.trim() : '';

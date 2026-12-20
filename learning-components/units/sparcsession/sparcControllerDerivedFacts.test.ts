@@ -46,6 +46,7 @@ describe('deriveSparcControllerFacts', function() {
         requiredTargetCount: 2,
         totalTargetCount: 2,
         coverageThreshold: 0.8,
+        misconceptionThreshold: 0.2,
         activeMisconceptionCount: 0,
         maxActiveMisconceptions: 0,
         turnCount: 3,
@@ -68,7 +69,7 @@ describe('deriveSparcControllerFacts', function() {
     assert.equal(result.find((entry) => entry.factType === 'controller.completionState')?.slots?.completed, false);
   });
 
-  it('does not increment the turn count for blank submitted input', function() {
+  it('does not increment the turn count for unscored blank submitted input', function() {
     const result = deriveSparcControllerFacts([
       fact('autotutor.expectation', { clusterKC: 'kc-a' }),
       fact('learningTarget.score', { clusterKC: 'kc-a', coverage: 0 }),
@@ -80,6 +81,19 @@ describe('deriveSparcControllerFacts', function() {
     ]);
 
     assert.equal(result.find((entry) => entry.factType === 'session.turnState')?.slots?.turnCount, 2);
+  });
+
+  it('counts a scored blank answer as one turn and zero words', function() {
+    const result = deriveSparcControllerFacts([
+      fact('autotutor.expectation', { clusterKC: 'kc-a' }),
+      fact('dialogue.learnerWordCount', { cumulative: 6 }),
+      fact('session.turnState', { turnCount: 15 }),
+      fact('interface-event', { eventType: 'response-submitted', questionId: 'q16', input: '', correct: false }),
+    ]);
+    assert.equal(result.find(entry => entry.factType === 'dialogue.learnerWordCount')?.slots?.cumulative, 6);
+    for (const type of ['session.turnState', 'controller.completionState']) {
+      assert.equal(result.find(entry => entry.factType === type)?.slots?.turnCount, 16);
+    }
   });
 
   it('marks completion when enough required targets meet the coverage threshold', function() {
@@ -103,6 +117,7 @@ describe('deriveSparcControllerFacts', function() {
       requiredTargetCount: 2,
       totalTargetCount: 3,
       coverageThreshold: 0.75,
+      misconceptionThreshold: 0.2,
       activeMisconceptionCount: 0,
       maxActiveMisconceptions: 0,
       turnCount: 0,
@@ -152,7 +167,7 @@ describe('deriveSparcControllerFacts', function() {
   it('fails clearly without generated learning targets', function() {
     assert.throws(
       () => deriveSparcControllerFacts([]),
-      /requires at least one clean autotutor\.expectation fact/,
+      /require at least one clean autotutor\.expectation fact/,
     );
   });
 });

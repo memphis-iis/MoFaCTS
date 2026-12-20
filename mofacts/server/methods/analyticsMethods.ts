@@ -1,3 +1,4 @@
+import type { MockWrite } from './sparcMockMethods';
 import { participantConnectionRoot } from '../lib/participantSession';
 import { participantProgressLessonIds, requireAccountProgressSession, requireParticipantProgressLesson } from '../lib/participantProgressScope';
 import { requireSparcLessonAccess } from '../lib/sparcLessonAccess';
@@ -42,7 +43,7 @@ type MethodContext = {
 
 type AnalyticsMethodsDeps = {
   writeConditionState: (write: ConditionStateWrite) => Promise<UnknownRecord | null>;
-  commitHistory: (userId: string, record: UnknownRecord) => Promise<boolean>;
+  commitHistory: (userId: string, record: UnknownRecord, expectedSequence?: number) => Promise<boolean>;
   serverConsole: Logger;
   Histories: {
     find: (selector: UnknownRecord, options?: UnknownRecord) => { fetchAsync: () => Promise<any[]>; countAsync: () => Promise<number> };
@@ -86,7 +87,7 @@ type AnalyticsMethodsDeps = {
   allocateNextEventId: () => number;
   syncUsernameCaches: (userId: string, nextUsername: string, previousUsername?: string) => void;
   getClassPerformanceByTdfWorkflow: typeof getClassPerformanceByTdfWorkflow;
-  insertSparcHistoryBatch?: (records: readonly (UnknownRecord & { _id: string; userId: string })[]) => Promise<readonly UnknownRecord[]>;
+  insertSparcHistoryBatch?: (records: readonly (UnknownRecord & { _id: string; userId: string })[], expectedSequence?: number) => Promise<readonly UnknownRecord[]>;
 };
 
 const INSERT_HISTORY_TIMING_ENABLED = process.env.MOFACTS_INSERT_HISTORY_TIMING === '1';
@@ -630,7 +631,7 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
       record.courseAssignment ?? null, sparc?.pageKey, sparc?.stateTransition?.event?.eventId, sparc?.stateTransition?.event?.payload?.policyId]);
   }
 
-  async function prepareHistoryRecord(context: MethodContext, historyRecord: UnknownRecord, authorizedScope?: UnknownRecord) {
+  async function prepareHistoryRecord(context: MethodContext, historyRecord: UnknownRecord, authorizedScope?: UnknownRecord, mock?: MockWrite) {
     const actingUserId = requireAuthenticatedUser(context.userId, 'Must be logged in', 401);
     if (!historyRecord || typeof historyRecord !== 'object' || Array.isArray(historyRecord)) {
       throw new Meteor.Error(400, 'Invalid history record');
@@ -650,7 +651,12 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
 
     const sanitizeStartTime = Date.now();
     const requestedUserId = deps.normalizeCanonicalId(decompressedRecord.userId);
-    if (requestedUserId && requestedUserId !== actingUserId) {
+    const subjectId = mock?.userId ?? actingUserId;
+    if ('isMockUser' in decompressedRecord || 'sparcMock' in decompressedRecord
+      || (!mock && (decompressedRecord.sparc as UnknownRecord)?.mockOutcome !== undefined)) {
+      throw new Meteor.Error(400, 'Only the server can classify mock history');
+    }
+    if (requestedUserId && requestedUserId !== subjectId) {
       throw new Meteor.Error(403, 'Can only insert history for the current user');
     }
     const tdfId = deps.normalizeCanonicalId(decompressedRecord.TDFId);
@@ -663,10 +669,22 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
     } catch (error: unknown) {
       throw new Meteor.Error(400, error instanceof Error ? error.message : String(error));
     }
-    const sparcTransition = (decompressedRecord.sparc as { stateTransition?: { event?: { payload?: { policyId?: string } }; writes?: { value?: { factType?: string } }[] } } | undefined)?.stateTransition;
+    const sparcTransition = (decompressedRecord.sparc as { stateTransition?: { transitionId?: string; event?: { payload?: { policyId?: string } }; writes?: { value?: { factType?: string } }[] } } | undefined)?.stateTransition;
+    if (mock && (sparcTransition?.transitionId?.endsWith(':assessment') === true)
+      !== ((decompressedRecord.sparc as UnknownRecord)?.mockOutcome !== undefined)) {
+      throw new Meteor.Error(400, 'Save one simulated outcome on the assessment completion row');
+    }
+    if (mock && (requestedUserId !== subjectId || tdfId !== mock.TDFId || decompressedRecord.levelUnit !== mock.levelUnit
+      || decompressedRecord.sessionID !== mock.sessionID || decompressedRecord.eventType !== 'sparc'
+      || decompressedRecord.levelUnitType !== 'sparc' || decompressedRecord.courseAssignment !== undefined
+      || decompressedRecord.tdfDeletedAt !== undefined || decompressedRecord.anonStudentId !== undefined
+      || (decompressedRecord.sparc as UnknownRecord)?.pageKey !== mock.pageKey
+      || sparcTransition?.event?.payload?.policyId !== mock.policyId || !sparcHistoryWriteId(decompressedRecord))) {
+      throw new Meteor.Error(403, 'Mock history must match the authorized SPARC run');
+    }
     const requiresAdmin = isSparcAdminPolicy(sparcTransition?.event?.payload?.policyId)
       || sparcTransition?.writes?.some((write) => ['instructional.modelObservation', 'instructional.oet'].includes(write.value?.factType ?? ''));
-    if (authorizedScope && assessmentScope({ ...decompressedRecord, userId: actingUserId, TDFId: tdfId }) !== assessmentScope(authorizedScope)) {
+    if (authorizedScope && assessmentScope({ ...decompressedRecord, userId: subjectId, TDFId: tdfId }) !== assessmentScope(authorizedScope)) {
       throw new Meteor.Error(400, 'SPARC assessment batch must have one authenticated lesson, attempt, response, and policy');
     }
     if (!authorizedScope && requiresAdmin) {
@@ -675,16 +693,17 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
         && !(await deps.getMethodAuthorizationDeps().userIsInRoleAsync(actingUserId, ['admin']))) throw new Meteor.Error(403, 'Retired instructional policies require administrator access');
       await requireSparcLessonAccess(deps.getMethodAuthorizationDeps(), actingUserId, tdfId);
     }
-    if (!authorizedScope) await validateCourseAssignmentHistoryContext(decompressedRecord, tdfId, actingUserId);
+    if (!authorizedScope && !mock) await validateCourseAssignmentHistoryContext(decompressedRecord, tdfId, actingUserId);
     const sanitizeMs = elapsedMsSince(sanitizeStartTime);
 
     const authorizationStartTime = Date.now();
-    if (!authorizedScope) await validateHistoryWriteAccess(actingUserId, tdfId, decompressedRecord);
+    if (!authorizedScope && !mock) await validateHistoryWriteAccess(actingUserId, tdfId, decompressedRecord);
     const authorizationMs = elapsedMsSince(authorizationStartTime);
 
     const recordBuildStartTime = Date.now();
     const sanitizedHistoryRecord = Object.assign({}, decompressedRecord, {
-      userId: actingUserId,
+      userId: subjectId,
+      ...(mock ? { isMockUser: true } : {}),
       TDFId: tdfId,
       eventId: deps.allocateNextEventId(),
       dynamicTagFields: [],
@@ -694,17 +713,17 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
     const studyRoot = participantConnectionRoot(context);
     if (studyRoot) Object.assign(sanitizedHistoryRecord, { currentRootTdfId: studyRoot });
     const recordBuildMs = elapsedMsSince(recordBuildStartTime);
-    return { sanitizedHistoryRecord, actingUserId, decompressMs, sanitizeMs, authorizationMs, recordBuildMs };
+    return { sanitizedHistoryRecord, subjectId, decompressMs, sanitizeMs, authorizationMs, recordBuildMs };
   }
 
-  async function insertAssessmentBatch(context: MethodContext, records: UnknownRecord[]) {
+  async function insertAssessmentBatch(context: MethodContext, records: UnknownRecord[], mock?: MockWrite) {
     requireAuthenticatedUser(context.userId, 'Must be logged in', 401);
     if (!records.length || records.length > 256 || Buffer.byteLength(JSON.stringify(records), 'utf8') > 1024 * 1024) {
       throw new Meteor.Error(400, 'SPARC assessment batches require 1–256 bounded history records within 1 MiB');
     }
     const prepared: (UnknownRecord & { _id: string; userId: string })[] = [];
     for (const [index, record] of records.entries()) {
-      const { sanitizedHistoryRecord: row, actingUserId } = await prepareHistoryRecord(context, record, prepared[0]);
+      const { sanitizedHistoryRecord: row, subjectId } = await prepareHistoryRecord(context, record, prepared[0], mock);
       const transition = (row.sparc as { stateTransition?: { transitionId?: string; event?: { eventId?: string; payload?: { policyId?: string } }; writes?: { value?: { factType?: string } }[] } } | undefined)?.stateTransition;
       const eventId = transition?.event?.eventId;
       if (row.eventType !== 'sparc' || !eventId || !isSparcAdminPolicy(transition?.event?.payload?.policyId)
@@ -718,19 +737,25 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
       }
       const id = sparcHistoryWriteId(row);
       if (!id || prepared.some(previous => previous._id === id)) throw new Meteor.Error(400, 'SPARC assessment transition IDs must be unique');
-      prepared.push({ ...row, _id: id, userId: actingUserId });
+      prepared.push({ ...row, _id: id, userId: subjectId });
     }
     if (Buffer.byteLength(JSON.stringify(prepared), 'utf8') > 1024 * 1024) throw new Meteor.Error(400, 'SPARC assessment batch exceeds 1 MiB');
     if (!deps.insertSparcHistoryBatch) throw new Error('Atomic SPARC assessment history storage is not configured');
-    const inserted = await deps.insertSparcHistoryBatch(prepared);
+    const inserted = await deps.insertSparcHistoryBatch(prepared, mock?.expectedSequence);
+    if (mock) return;
     for (const row of inserted) await recordStimulusCrowdOutcome(deps.StimulusCrowdStats, row);
 
   }
 
   async function insertHistory(this: MethodContext, historyRecord: UnknownRecord | UnknownRecord[]) {
-    if (Array.isArray(historyRecord)) return await insertAssessmentBatch(this, historyRecord);
+    // Never accept a delegated identity via arguments on the ordinary learner method.
+    return persistHistory(this, historyRecord);
+  }
+
+  async function persistHistory(context: MethodContext, historyRecord: UnknownRecord | UnknownRecord[], mock?: MockWrite) {
+    if (Array.isArray(historyRecord)) return await insertAssessmentBatch(context, historyRecord, mock);
     const methodStartTime = Date.now();
-    const { sanitizedHistoryRecord, actingUserId, decompressMs, sanitizeMs, authorizationMs, recordBuildMs } = await prepareHistoryRecord(this, historyRecord);
+    const { sanitizedHistoryRecord, subjectId, decompressMs, sanitizeMs, authorizationMs, recordBuildMs } = await prepareHistoryRecord(context, historyRecord, undefined, mock);
     let rawPayloadBytes: number | undefined;
     let finalRecordBytes: number | undefined;
     if (INSERT_HISTORY_TIMING_ENABLED) {
@@ -744,7 +769,7 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
     const durableId = worksheetId ?? sparcId;
     if (durableId) Object.assign(sanitizedHistoryRecord, { _id: durableId });
     try {
-      if (!(await deps.commitHistory(actingUserId, sanitizedHistoryRecord))) return;
+      if (!(await deps.commitHistory(subjectId, sanitizedHistoryRecord, mock?.expectedSequence))) return;
     } catch (error) {
       if (error instanceof SparcPresentationConflictError) {
         throw new Meteor.Error('sparc-presentation-conflict', 'This turn conflicts with its saved instructional content.');
@@ -756,7 +781,7 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
     }
     const insertMs = elapsedMsSince(insertStartTime);
     const crowdStatsStartTime = Date.now();
-    await recordStimulusCrowdOutcome(deps.StimulusCrowdStats, sanitizedHistoryRecord);
+    if (!mock) await recordStimulusCrowdOutcome(deps.StimulusCrowdStats, sanitizedHistoryRecord);
     const crowdStatsMs = elapsedMsSince(crowdStatsStartTime);
 
     if (INSERT_HISTORY_TIMING_ENABLED) {
@@ -1667,6 +1692,6 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
       getExperimentState: 'experiment-state',
     } as const)[verification.method],
   }));
-  return { methods, getHistoryByTDFID, methodBindings: Object.freeze([...conditionCounts.methodBindings, ...downloads.methodBindings, ...progressReadBindings,
+  return { methods, getHistoryByTDFID, appendMockHistory: persistHistory, methodBindings: Object.freeze([...conditionCounts.methodBindings, ...downloads.methodBindings, ...progressReadBindings,
     { verification: CLASS_PERFORMANCE_VERIFICATION, handler: getClassPerformanceByTDF, policy: classPerformancePolicy, dataEgress: 'class-performance' as const }]) };
 }

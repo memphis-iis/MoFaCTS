@@ -11,6 +11,11 @@ describe('SPARC private supported Prompt image contracts', () => {
     const assets = new Map<string, Record<string, any>>();
     const fileBytes = new Map<string, Buffer>();
     const deps = {
+      requireMockLibraryUser: async (context: { userId: string }, run: { sessionID: string }, query: { sessionId: string }) => {
+        assert.equal(context.userId, 'admin');
+        assert.equal(query.sessionId, run.sessionID);
+        return 'mock-' + run.sessionID;
+      },
       getMethodAuthorizationDeps: () => ({ userIsInRoleAsync: async (id: string) => id === 'admin' || id === 'otherAdmin' }),
       getApiKeyResolutionDeps: () => ({
         getUserById: async () => ({ services: { openRouter: { keyEncrypted: 'synthetic-encrypted-key' } } }),
@@ -19,6 +24,9 @@ describe('SPARC private supported Prompt image contracts', () => {
         userIsInRoleAsync: async () => true,
         decryptData: () => 'synthetic-api-key',
       }),
+      async reviseImageMetadata(id: string, fields: Record<string, unknown>) {
+        await deps.DynamicAssets.collection.updateAsync({ _id: id }, { $set: fields });
+      },
       storageBoundary: { backend: 'local' },
       figureLibrary,
       DynamicAssets: {
@@ -67,6 +75,16 @@ describe('SPARC private supported Prompt image contracts', () => {
   }
   const request = { selection: null as { entryId: string; similarity: number } | null, embedding: [1, 0], language: 'en', tdfId: 'lesson', sessionId: 'session', generationId: 'turn', tutorMessage: 'What happens in the empty middle stage?', imagePrompt: 'Show two stages, leaving the intervening process unillustrated.', figureDescription: 'Two visible stages with an empty area between them.', displayWidth: 360 };
 
+  it('keeps the visual decision with the mock student and the asset with the provider account', async () => {
+    const library = sparcLibraryFixture(), f = fixture(library.store);
+    const mockRun = { TDFId: request.tdfId, sessionID: request.sessionId, levelUnit: 0, pageKey: 'preview', policyId: 'dynamic-instruction-agent-v2' };
+    const teaching = { ...request, mockRun, situation: { target: { texts: ['A process'] }, evidence: [], assistance: 2, illustrationBrief: 'The process' } };
+    await f.methods.resolveSparcVisualSupport.call({ userId: 'admin' }, teaching);
+    await f.methods.resolveSparcVisualSupport.call({ userId: 'admin' }, teaching);
+    assert.equal(f.providerCalls(), 1);
+    assert.deepEqual([...library.decisions.values()].map(row => row.userId), ['mock-session']);
+    assert.deepEqual([...f.assets.values()].map(row => row.userId), ['admin']);
+  });
   it('authorizes exact selected video reads and resumes the saved decision without a new search', async () => {
     const library = sparcLibraryFixture(), f = fixture(library.store);
     const video = { segmentId: 'a'.repeat(64), videoId: 'abcdefghijk', language: 'en', title: 'Synthetic passage', channel: 'Teaching', startSeconds: 0, endSeconds: 20, transcript: 'A process changes.' };

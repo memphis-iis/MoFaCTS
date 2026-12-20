@@ -14,7 +14,11 @@ async function buildFixture({ captureSubmissions = false, realStartup = false } 
   stub('sparcMoveLibraryClient', `export const sparcMoveLibraryClient = {};
     export const readSparcAdministrativeRemovals = ids => window.fixture.checkRemovals(ids);`);
   stub('meteorSession', 'export const Session = { get: () => undefined };');
-  stub('meteorUser', 'export const Meteor = { user: () => undefined };');
+  stub('sparcActiveLearning', `export const mountSparcActiveLearning = () => ({
+    setReadable(value) { window.fixture.learnerReadable = value; },
+    destroy() { window.fixture.learnerReadable = false; }
+  });`);
+  stub('meteorUser', 'export const Meteor = { user: () => window.fixture.user, callAsync: (...args) => window.fixture.callAsync(...args) };');
   stub('sparcController', 'export const resolveSparcControllerDisplay = display => display; export const resolveSparcControllerResult = (_display, detail) => detail;');
   stub('sparcAutoTutorRuleCommit', `export const isSparcAutoTutorDisplay = () => true;
     export const commitSparcAutoTutorDocumentLoad = async () => ({ sparcNodeValues: {} });
@@ -22,8 +26,9 @@ async function buildFixture({ captureSubmissions = false, realStartup = false } 
       ${captureSubmissions ? 'window.fixture.submissions.push(params.sparcResult); window.fixture.submissionPresentations.push(params.submissionPresentation); await window.fixture.submissionGate; return { sparcNodeValues: {} };' : "throw Error('Unexpected submission');"}
     };`);
   stub('sparcControllerDialogueOpenRouter', 'export const createSparcDialogueOpenRouterProvider = () => ({ prepareAssessment: async () => {} });');
-  stub('sparcOpenRouterSession', "export const createSparcOpenRouterSession = () => ({ sessionIdForScope: () => 'synthetic' });");
-  stub('sparcRuntimeState', 'export const readSparcResumeSnapshot = () => ({ nodeValues: {}, retainedHistoryRecords: window.fixture.historyRecords || [] });');
+  stub('sparcOpenRouterSession', "export const createSparcOpenRouterSession = () => ({ sessionIdForScope: () => 'synthetic' }); export const createOpaqueSparcOpenRouterSessionId = () => crypto.randomUUID();");
+  stub('sparcRuntimeState', `export const readSparcResumeSnapshot = () => ({ nodeValues: {}, retainedHistoryRecords: window.fixture.historyRecords || [] });
+    export const projectSparcReplayStateToNodeValues = () => { throw Error('Mock playback requires the real runtime fixture'); };`);
   if (realStartup) {
     delete replacements.sparcRuntimeState;
     const commit = path.join(app, 'client/views/experiment/svelte/services/sparcAutoTutorRuleCommit.ts').replaceAll('\\', '/');
@@ -32,20 +37,17 @@ async function buildFixture({ captureSubmissions = false, realStartup = false } 
       const deps = { getUserId: () => 'synthetic', getIsAdmin: () => true, writeHistory: row => window.fixture.writeHistory(row) };
       export const commitSparcAutoTutorDocumentLoad = params => real.commitSparcAutoTutorDocumentLoad({ ...params, deps });
       export const commitSparcAutoTutorSubmit = params => real.commitSparcAutoTutorSubmit({ ...params, deps });`);
-    stub('sparcControllerDialogueOpenRouter', `export const createSparcDialogueOpenRouterProvider = () => ({
+    stub('sparcControllerDialogueOpenRouter', `export const createSparcDialogueOpenRouterProvider = options => ({
       prepareAssessment: display => window.fixture.prepareAssessment(display),
       generateOrientation: () => 'We will study the synthetic condition. One learning goal remains.',
-      generateTutorUtterance: request => window.fixture.generate(request),
+      generateTutorUtterance: request => window.fixture.generate(request, options),
       scoreLearnerResponse: () => { throw Error('Unexpected assessment'); }
     });`);
-    stub('historyWire', 'export const insertCompressedHistory = () => { throw Error("Unexpected server call"); }; export const insertCompressedHistoryBatch = insertCompressedHistory;');
+    stub('historyWire', 'export const insertCompressedHistory = () => { throw Error("Unexpected server call"); }; export const insertCompressedHistoryBatch = insertCompressedHistory; export const insertPreparedHistory = insertCompressedHistory;');
     stub('recoverableWarnings', 'export const reportRecoverableWarning = () => {};');
   }
   stub('sparcProductionRuleActionCommit', "export const commitSparcProductionRuleAction = () => { throw Error('Unexpected production action'); };");
-  stub('sparcAutoTutorProgress', `export const buildSparcAutoTutorProgressSnapshot = () => ({ completed: false, turnCount: 0, coveredExpectations: 0,
-    requiredExpectations: 1, misconceptionScore: 0, totalMisconceptions: 0 });
-    export const selectSparcAutoTutorProgressSnapshotForRender = ({ currentSnapshot }) => currentSnapshot;`);
-  stub('interfaceLocaleState', "export const getActiveUiLocale = () => 'en';");
+  stub('interfaceLocaleState', "export const getActiveUiLocale = () => document.documentElement.lang || 'en';");
   stub('clientLogger', 'export const clientConsole = () => {};');
   stub('sparcPromptImage', 'export const readSparcPromptImage = assetId => window.fixture.readImage(assetId);');
   replacements['LearningProgressChart.svelte'] = write('Empty.svelte', '<div></div>');

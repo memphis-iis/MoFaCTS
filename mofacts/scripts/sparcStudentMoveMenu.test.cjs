@@ -364,7 +364,7 @@ it('keeps single choices, submits one combined move, and scales unwrapped column
       const geometry = await page.locator('.sparc-auto-tutor-chat').evaluate(chat => {
         const r = chat.getBoundingClientRect();
         const progress = chat.parentElement.querySelector('.sparc-auto-tutor-progress-popout > summary').getBoundingClientRect();
-        return { top: r.top, left: r.left, right: r.right, scrollTop: chat.scrollTop,
+        return { top: r.top, left: r.left, right: r.right, scrollTop: chat.scrollTop, progress: progress.toJSON(),
           buttons: [...chat.querySelectorAll('.sparc-student-move-history button')].map(button => {
             const rect = button.getBoundingClientRect(); const style = getComputedStyle(button);
             return { top: rect.top, left: rect.left, right: rect.right, outline: style.outlineStyle, nowrap: style.whiteSpace === 'nowrap',
@@ -377,7 +377,7 @@ it('keeps single choices, submits one combined move, and scales unwrapped column
         assert.ok(button.left >= geometry.left - .5 && button.right <= geometry.right + .5, 'History fits without horizontal clipping');
         assert.equal(button.outline, 'none', 'History has no selection outline outside its box');
         assert.equal(button.nowrap, true);
-        assert.equal(button.coveredByProgress, false, 'Floating Progress must not cover the first history row');
+        assert.equal(button.coveredByProgress, false, `Floating Progress must not cover the first history row: ${themeName} ${width} ${JSON.stringify(geometry)}`);
       }
       await page.screenshot({ path: path.join(directory, `${themeName}-history-${width}.png`) });
       if (width === 390) await row.screenshot({ path: path.join(directory, `${themeName}-history-row.png`) });

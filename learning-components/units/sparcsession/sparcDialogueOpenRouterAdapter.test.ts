@@ -56,6 +56,26 @@ function scoreContext(): Parameters<SparcTrialDisplayDialogueTurnScorer>[0] {
 }
 
 describe('SPARC dialogue domain adapter with explicit runtime dependencies', () => {
+  for (const format of ['text', 'cloze']) it('saves the ' + format + ' reference answer in the one question call', async () => {
+    const moveDefinition = requireActiveSparcMoveDefinition('instruction.dynamic.question.' + format);
+    const question = format === 'cloze' ? 'Interest applies to the _____ balance.' : 'Which balance earns interest?';
+    const referenceAnswer = format === 'cloze' ? 'accumulated' : 'The entire accumulated balance.';
+    const outputs: unknown[] = [];
+    let calls = 0;
+    const adapter = createSparcDialogueOpenRouterAdapter({}, injectedRuntime({
+      async callGeneratedJson(request, operation) {
+        calls++;
+        assert.equal(operation, 'question');
+        assert.deepEqual(request.intent.schema?.required, ['tutorMessage', 'referenceAnswer']);
+        return { parsedContent: { tutorMessage: question, referenceAnswer } };
+      },
+    }));
+    const result = await adapter.generateTutorUtterance({ ...instructionRequest(), moveDefinition, action: moveDefinition.moveId,
+      onInstructionComponent: async (kind, text, _figure, details) => { outputs.push({ kind, text, details }); } });
+    assert.equal(calls, 1);
+    assert.deepEqual(outputs, [{ kind: 'question', text: question, details: { referenceAnswer } }]);
+    assert.ok(typeof result === 'object' && 'referenceAnswer' in result && result.referenceAnswer === referenceAnswer);
+  });
   it('generates feedback and evaluates each new answer without using the configured library', async () => {
     const forbidden = async () => { throw new Error('Answer-specific output entered the library'); };
     const feedbackInputs: string[] = [];
@@ -98,8 +118,9 @@ describe('SPARC dialogue domain adapter with explicit runtime dependencies', () 
         return { parsedContent: request.intent.schemaName === 'mofacts_sparc_instruction_primitive'
           ? { tutorMessage: 'Interest applies to the accumulated balance.', kind: 'figure', workedExample: null, heading: null,
             imagePrompt: 'Show an accumulated balance growing with each interest payment.', figureDescription: 'Balances grow with interest.', displayWidth: 360 }
-          : { tutorMessage: request.intent.schemaName === 'mofacts_sparc_question_primitive'
-            ? 'Which balance earns interest next year?' : 'Interest applies to the full accumulated balance.' } };
+          : request.intent.schemaName === 'mofacts_sparc_question_primitive'
+            ? { tutorMessage: 'Which balance earns interest next year?', referenceAnswer: 'The full accumulated balance.' }
+            : { tutorMessage: 'Interest applies to the full accumulated balance.' } };
       },
       async resolveVisual(request) {
         visualCalls++;
@@ -142,8 +163,9 @@ describe('SPARC dialogue domain adapter with explicit runtime dependencies', () 
         const prompt = JSON.stringify(request.messages);
         assert.match(prompt, /Soccer/); assert.match(prompt, /Explain conceptual relationships/);
         calls.push(request.intent.schemaName!);
-        return { parsedContent: { tutorMessage: request.intent.schemaName === 'mofacts_sparc_instruction_primitive'
-          ? 'Interest applies to the accumulated balance.' : 'Which balance earns interest next year?' } };
+        return { parsedContent: request.intent.schemaName === 'mofacts_sparc_instruction_primitive'
+          ? { tutorMessage: 'Interest applies to the accumulated balance.' }
+          : { tutorMessage: 'Which balance earns interest next year?', referenceAnswer: 'The accumulated balance.' } };
       },
       async realizePrimitive(params) {
         assert.deepEqual(params.request.personas, personas);
@@ -240,7 +262,7 @@ describe('SPARC dialogue domain adapter with explicit runtime dependencies', () 
         prompts.push(request.messages[0]!.content as string);
         return { parsedContent: request.intent.schemaName === 'mofacts_sparc_instruction_primitive'
           ? { tutorMessage: 'Interest applies to the accumulated balance.' }
-          : { tutorMessage: 'What changes after interest remains in the account?' } };
+          : { tutorMessage: 'What changes after interest remains in the account?', referenceAnswer: 'The balance grows.' } };
       },
     }));
     await adapter.generateTutorUtterance({ ...instructionRequest(), orientationOwned: true });
@@ -325,7 +347,8 @@ describe('SPARC dialogue domain adapter with explicit runtime dependencies', () 
     const adapter = createSparcDialogueOpenRouterAdapter({}, injectedRuntime({
       async callGeneratedJson(_request, operation, onResult) {
         order.push(`generate:${operation}`);
-        const result = { parsedContent: { tutorMessage: operation === 'instruction' ? 'Interest also applies to accumulated interest.' : 'What balance receives interest next year?' } };
+        const result = { parsedContent: operation === 'instruction' ? { tutorMessage: 'Interest also applies to accumulated interest.' }
+          : { tutorMessage: 'What balance receives interest next year?', referenceAnswer: 'The accumulated balance.' } };
         onResult(result);
         return result;
       },

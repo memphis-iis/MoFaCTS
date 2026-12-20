@@ -1,44 +1,59 @@
 import { strict as assert } from 'node:assert';
-import { fitSparcFigureClusters, nearestFigureCenter } from './sparcFigureClustering';
+import { updateFigureHierarchy, rankFigureGroup } from './sparcFigureClustering';
 const yieldWork = async () => {};
-describe('SPARC automatic semantic figure clustering', () => {
-  it('chooses two separated semantic directions without requiring a cluster-count parameter', async () => {
-    const vectors = Array.from({ length: 12 }, (_, i) => i < 6 ? [1, .01 * i, 0] : [0, .01 * (i - 6), 1]);
-    const result = await fitSparcFigureClusters(vectors, yieldWork);
-    assert.equal(result.selectedK, 2);
-    assert.ok(result.scores.find(score => score.k === 2)!.silhouette! > .9);
-    assert.notEqual(nearestFigureCenter([1, 0, 0], result.centers).index, nearestFigureCenter([0, 0, 1], result.centers).index);
-    assert.deepEqual(await fitSparcFigureClusters(vectors, yieldWork), result);
+function point(id: string, angle: number, space = 'one') {
+  return { id, space, vector: [Math.cos(angle), Math.sin(angle)], fingerprint: JSON.stringify([space, angle]) };
+}
+type Assignment = { assetId: string; topicId: string; clusterId: string; fingerprint: string };
+async function build(points: ReturnType<typeof point>[], previous: Assignment[] = []) {
+  const old = new Map(previous.map(m => [m.assetId,m]));
+  const changed = [...points.filter(p => p.fingerprint !== old.get(p.id)?.fingerprint).map(p => p.id),
+    ...previous.filter(m => !points.some(p => p.id === m.assetId)).map(m => m.assetId)];
+  const hierarchy = await updateFigureHierarchy({
+    async *pages(ids) { yield points.filter(p => !ids || ids.includes(p.id)); },
+    async assignments(ids) { return previous.filter(m => ids.includes(m.assetId)); },
+    async topicMembers(ids) { return previous.filter(m => ids.includes(m.topicId)); },
+  }, changed, !previous.length, yieldWork);
+  const members = points.map(p => hierarchy.present.has(p.id) ? { assetId: p.id, fingerprint: p.fingerprint,
+    topicId: 't' + hierarchy.topic(p.id), clusterId: 's' + hierarchy.subgroup(p.id) } : old.get(p.id)!);
+  return { ...hierarchy, members };
+}
+describe('SPARC incremental single-linkage hierarchy', () => {
+  it('joins topics at 0.79 and leaves at 0.93, inclusively, with isolated spaces', async () => {
+    for (const score of [.78999, .79, .92999, .93]) {
+      const b = point('b', Math.acos(score));
+      b.vector[0] = score;
+      const h = await build([point('a', 0), b, point('c', 0, 'other')]);
+      assert.equal(h.topic('a') === h.topic('b'), score >= .79);
+      assert.equal(h.subgroup('a') === h.subgroup('b'), score >= .93);
+      assert.notEqual(h.topic('a'), h.topic('c'));
+      assert.equal(h.comparisons, 1);
+    }
   });
-  it('keeps tiny and identical collections together and rejects incompatible spaces', async () => {
-    assert.equal((await fitSparcFigureClusters([[1, 0]], yieldWork)).selectedK, 1);
-    assert.equal((await fitSparcFigureClusters([[1, 0], [1, .01]], yieldWork)).selectedK, 1);
-    assert.equal((await fitSparcFigureClusters(Array.from({ length: 12 }, () => [1, 0]), yieldWork)).selectedK, 1);
-    await assert.rejects(fitSparcFigureClusters([[0, 0]], yieldWork), /zero length/);
-    await assert.rejects(fitSparcFigureClusters([[1, 0], [1, 0, 0]], yieldWork), /dimensions/);
+  it('merges bridged topics and repairs only the affected topic after deletion or revision', async () => {
+    const base = [point('a', 0), point('b', .9), point('c', 2), point('d', 2.1)];
+    const first = await build(base);
+    const joined = await build([...base, point('e', .45)], first.members);
+    assert.equal(joined.comparisons, 4);
+    assert.equal(joined.topic('a'), joined.topic('b'));
+    assert.notEqual(joined.subgroup('a'), joined.subgroup('e'));
+    const removed = await build(base, joined.members);
+    assert.equal(removed.comparisons, 1);
+    assert.deepEqual(removed.members, first.members);
+    const revised = [...base, point('e', 2.05)];
+    const edited = await build(revised, joined.members);
+    assert.equal(edited.comparisons, 5);
+    assert.deepEqual(edited.members, (await build(revised)).members);
+    assert.equal((await build(revised, edited.members)).comparisons, 0);
   });
-  it('can split three figures into a related pair and a singleton with a finite score', async () => {
-    const vectors = [[1, 0], [1, .01], [0, 1]];
-    const result = await fitSparcFigureClusters(vectors, yieldWork);
-    assert.equal(result.selectedK, 2);
-    const assignments = vectors.map(vector => nearestFigureCenter(vector, result.centers).index);
-    assert.equal(assignments[0], assignments[1]);
-    assert.notEqual(assignments[0], assignments[2]);
-    const score = result.scores.find(candidate => candidate.k === 2)!.silhouette!;
-    assert.ok(Number.isFinite(score) && score > .6 && score <= 2 / 3);
-  });
-  it('selects three topics for two close pairs and one distinct figure', async () => {
-    const vectors = [[1, 0, 0], [1, .01, 0], [0, 1, 0], [.01, 1, 0], [0, 0, 1]];
-    const result = await fitSparcFigureClusters(vectors, yieldWork);
-    assert.equal(result.selectedK, 3);
-    const assignments = vectors.map(vector => nearestFigureCenter(vector, result.centers).index);
-    assert.equal(assignments[0], assignments[1]);
-    assert.equal(assignments[2], assignments[3]);
-    assert.notEqual(assignments[0], assignments[2]);
-    assert.notEqual(assignments[4], assignments[0]);
-    assert.notEqual(assignments[4], assignments[2]);
-    assert.ok(result.scores.every(candidate => Number.isFinite(candidate.loss)
-      && (candidate.silhouette === null || Number.isFinite(candidate.silhouette))));
-    assert.deepEqual(await fitSparcFigureClusters(vectors, yieldWork), result);
+  it('handles subgroup bridges independently of insertion order and ranks the center first', async () => {
+    const points = [point('a', 0), point('b', .6), point('c', .3)];
+    const h = await build(points);
+    assert.equal(h.subgroup('b'), h.subgroup('a'));
+    assert.deepEqual((await build([...points].reverse())).members.reverse(), h.members);
+    const removed = await build(points.slice(0, 2), h.members);
+    assert.equal(removed.topic('a'), removed.topic('b'));
+    assert.notEqual(removed.subgroup('a'), removed.subgroup('b'));
+    assert.equal((await rankFigureGroup(points.map(p => p.id), async function* () { yield points; }))[0]!.id, 'c');
   });
 });

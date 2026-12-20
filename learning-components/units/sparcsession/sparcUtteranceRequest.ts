@@ -13,6 +13,7 @@ import {
 } from './sparcMoveDefinitions';
 
 export type SparcUtteranceRequest = {
+  readonly learningPreview?: true;
   readonly personas?: SparcPersonas;
   readonly contentLanguage?: string;
   /** Categorized turns have a separate, saved owner for orientation prose. */
@@ -22,7 +23,7 @@ export type SparcUtteranceRequest = {
   readonly instructionCheckpoint?: SparcInstructionCheckpoint;
   readonly onInstructionCheckpoint?: (checkpoint: SparcInstructionCheckpoint) => Promise<void>;
   readonly realizedInstruction?: Readonly<Partial<SparcInstructionComponents>>;
-  readonly onInstructionComponent?: (component: 'question', text: string, figure?: SparcPromptFigure, details?: Pick<SparcInstructionComponents, 'choices' | 'supportHeading' | 'video'> & { primitiveReference?: SparcPrimitiveReference; administrativeRemoval?: true }) => Promise<void>;
+  readonly onInstructionComponent?: (component: 'question', text: string, figure?: SparcPromptFigure, details?: Pick<SparcInstructionComponents, 'choices' | 'referenceAnswer' | 'supportHeading' | 'video'> & { primitiveReference?: SparcPrimitiveReference; administrativeRemoval?: true }) => Promise<void>;
   readonly problemStatement: string;
   readonly targetType: 'learningTarget' | 'misconception' | 'learnerQuestion' | 'completion' | 'feedback';
   readonly action: string;
@@ -147,6 +148,28 @@ export function buildSparcDialogueHistory(
       ...(fact.slots?.figure !== undefined ? { figure: parseSparcPromptFigure(fact.slots.figure) } : {}),
     }))
     .filter((entry) => entry.text);
+}
+
+/** Keep assessment and production diagnostics in history, outside the preview generation and retrieval request. */
+export function previewInstructionRequest(request: SparcUtteranceRequest, facts: readonly SparcWorkingMemoryFact[]): SparcUtteranceRequest {
+  const { problemStatement, targetType, action, targetId, contentTexts, targetContent, moveDefinition,
+    historySessionId, orientationOwned, sourceRuleId } = request;
+  const snapshotId = request.selectedAction.snapshotId;
+  const dialogueHistory = factsByType(facts, 'dialogue.utterance').flatMap(fact => {
+    const slots = fact.slots;
+    // A resumed turn supplies its current composition separately through the checkpoint.
+    if (slots?.speaker !== 'tutor' || slots.eventId === snapshotId) return [];
+    const component = slots.component;
+    const question = component === 'question' || fact.factId?.endsWith(':question');
+    if (!question && ((component !== 'explanation' && component !== 'richContent')
+      || slots.targetId !== targetId || slots.targetType !== targetType)) return [];
+    const text = stringSlot(fact, 'text');
+    return text ? [{ role: 'tutor', component: question ? 'question' : component, text }] : [];
+  });
+  return { learningPreview: true, problemStatement, targetType, action, targetId, contentTexts, targetContent,
+    selectedAction: { snapshotId }, moveDefinition, responseModifiers: [], dialogueHistory,
+    ...(historySessionId ? { historySessionId } : {}), ...(orientationOwned ? { orientationOwned } : {}),
+    ...(sourceRuleId ? { sourceRuleId } : {}) };
 }
 
 /** Assessment sees questions, learner contributions and conversational feedback, not teaching prose.

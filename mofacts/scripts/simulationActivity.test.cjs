@@ -34,7 +34,8 @@ test('normal TSV retains exact bounded JSON and selected nulls while excluding i
  const old={...row};delete old.sparc;old.action='old action';
  let text='';await writeHistoryExport([internal,roundtrip,old],chunk=>{text+=chunk;},error=>{throw error;});
  const lines=text.trimEnd().split('\n').map(line=>line.split('\t'));assert.equal(lines.length,3);
- const index=lines[0].indexOf('CF (Simulation Activity)');assert.equal(index,lines[0].length-1);
+ const index=lines[0].indexOf('CF (Simulation Activity)');assert.ok(index >= 0);
+ assert.equal(lines[0][index+1],'CF (SPARC Answer)');
  assert.deepEqual(JSON.parse(lines[1][index]),row.sparc.simulationActivity);assert.equal(JSON.parse(lines[1][index]).values.mass.before,null);
  assert.equal(lines[1][lines[0].indexOf('Action')],'Volume changed');assert.equal(lines[2][index]??'','');
 });

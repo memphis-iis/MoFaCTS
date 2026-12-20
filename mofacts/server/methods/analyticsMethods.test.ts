@@ -1,5 +1,7 @@
 import { modelPracticeHistorySelector, operationalHistorySelector } from '../../common/historyEnvelope';
 import { expect } from 'chai';
+import { strict as assert } from 'node:assert';
+import { createSparcMockRegistration } from './sparcMockMethods';
 import { progressiveRevisionId } from '../lib/progressiveAssignmentRevision';
 import { HistoryCommitConflictError } from '../lib/historyCommitStorage';
 import { SparcPresentationConflictError } from '../lib/sparcContentUse';
@@ -62,6 +64,138 @@ function scoreChangeBatch() {
 }
 
 describe('SPARC assessment batch authorization and loading', () => {
+  it('binds mock history to the owning admin and preview unit without opening learner impersonation', async () => {
+    const saved: Record<string, unknown>[] = [];
+    const { deps } = createAnalyticsDeps({
+      getMethodAuthorizationDeps: () => ({ userIsInRoleAsync: async () => true }),
+      insertSparcHistoryBatch: async (rows: Record<string, unknown>[]) => { saved.push(...rows); return rows; },
+    });
+    const registration = createAnalyticsMethodRegistration(deps as unknown as Parameters<typeof createAnalyticsMethodRegistration>[0]);
+    const model = { proficiencyOffset: -.4, learningRateMultiplier: 1.25, assistanceDiscount: .5 };
+    const run = { sessionID: '01234567-89ab-4def-8123-0123456789ab', TDFId: 'tdf-1', levelUnit: 0, model,
+      pageKey: 'species-and-speciation', policyId: 'dynamic-instruction-agent-v2' };
+    const owner = { userId: 'admin' };
+    const users = new Map<string, Record<string, any>>();
+    let learningPreview = true;
+    let sourceReads = 0;
+    const sources = { question: { source: 'retrieved' as const, entryId: 'question-entry', similarity: .93 } };
+    const { methods: mock, requireMockLibraryUser } = createSparcMockRegistration({
+      requireAdminUser: async id => { assert.ok(id.startsWith('admin')); },
+      lessons: { findOneAsync: async () => ({
+        content: { tdfs: { tutor: { unit: [{ sparcsession: { learningPreview, pageId: run.pageKey } }] } } },
+        rawStimuliFile: { setspec: { sparcPages: [{ pageId: run.pageKey, display: {
+          unitType: 'sparc-autotutor-dialogue', instructionalController: { policyId: run.policyId },
+          autoTutorTargets: { expectations: [{ clusterKC: 'dotted.id' }] },
+        } }] } },
+      }) },
+      users: {
+        insertAsync: async row => {
+          if (users.has(String(row._id))) throw Object.assign(new Error('Duplicate'), { code: 11000 });
+          users.set(String(row._id), row);
+        },
+        findOneAsync: async selector => {
+          const user = users.get(String(selector._id));
+          return user && Object.entries(selector).every(([key, value]) =>
+            key.split('.').reduce((result, part) => result[part], user as any) === value) ? user : null;
+        },
+        find: () => ({ fetchAsync: async () => [...users.values()] }),
+      },
+      histories: { find: () => ({ fetchAsync: async () => saved }) },
+      loadSources: async records => {
+        sourceReads++;
+        assert.equal(records, saved);
+        return new Map([[records.at(-1)!, sources]]);
+      },
+      append: registration.appendMockHistory,
+    });
+    const initial = { 'dotted.id': .35 };
+    for (const invalid of [undefined, {}, { ...model, proficiencyOffset: NaN }, { ...model, learningRateMultiplier: -1 },
+      { ...model, assistanceDiscount: -1 }, { ...model, assistanceDiscount: Infinity }]) {
+      await assert.rejects(mock.createSparcMockUser.call(owner, { ...run, model: invalid }, initial, {}), /parameters/);
+    }
+    await assert.rejects(mock.createSparcMockUser.call(owner, run, { 'dotted.id': 1.1 }, {}));
+    await assert.rejects(mock.createSparcMockUser.call(owner, run, initial, { student: { teachingStyle: ['Explain'] } }));
+    await assert.rejects(mock.createSparcMockUser.call(owner, run, initial, { teacher: { traits: ['x'.repeat(241)] } }));
+    const personas = { student: { traits: [], abilities: [], experiences: [], personalInterests: ['Baseball'] },
+      teacher: { traits: [], abilities: [], experiences: [], teachingStyle: ['Compare examples'] } };
+    const id = await mock.createSparcMockUser.call(owner, run, initial, personas);
+    const user = users.get(id);
+    assert.equal(await mock.createSparcMockUser.call(owner, run, initial, personas), id);
+    await assert.rejects(mock.createSparcMockUser.call(owner, run, initial, {}), /Conflicting simulation personas/);
+    assert.deepEqual((await mock.readSparcMockHistory.call(owner, run)).personas, personas);
+    assert.deepEqual((await mock.readSparcMockHistory.call(owner, run)).model, model);
+    const changed = { ...model, proficiencyOffset: .1 };
+    await assert.rejects(mock.createSparcMockUser.call(owner, { ...run, model: changed }, initial, personas), /Conflicting student model/);
+    delete user!.sparcMock.model;
+    assert.equal((await mock.readSparcMockHistory.call(owner, run)).model, null);
+    user!.sparcMock.model = model;
+    assert.equal(user?.isMockUser, true);
+    assert.equal(user?.services, undefined);
+    const query = { tdfId: run.TDFId, sessionId: run.sessionID };
+    assert.equal(await requireMockLibraryUser(owner, run, query), id);
+    await assert.rejects(requireMockLibraryUser({ userId: 'admin-2' }, run, query));
+    await assert.rejects(requireMockLibraryUser({ userId: 'learner' }, run, query));
+    await assert.rejects(requireMockLibraryUser(owner, run, { ...query, sessionId: 'other' }));
+    await assert.rejects(requireMockLibraryUser(owner, run, { ...query, tdfId: 'another' }));
+    const rows: Record<string, unknown>[] = scoreChangeBatch().map(row => ({ ...row, sessionID: run.sessionID, userId: id }));
+    await assert.rejects(registration.methods.insertHistory.call(owner, rows));
+    await assert.rejects(registration.methods.insertHistory.call(owner, { ...createHistoryRecord(), userId: 'admin', isMockUser: true }));
+    await assert.rejects(mock.appendSparcMockHistory.call({ userId: 'admin-2' }, run, 0, rows));
+    await assert.rejects(mock.appendSparcMockHistory.call(owner, run, 0, rows.map(row => ({ ...row, levelUnit: 3 }))));
+    await assert.rejects(mock.appendSparcMockHistory.call(owner, run, 0, rows), /simulated outcome/);
+    const completion = rows.at(-1)!.sparc as Record<string, unknown>;
+    const mockOutcome = { gain: 1.05, modeledSeconds: 30 };
+    Object.assign(completion, { reportingVersion: 1, assessment: { answerCorrect: true, targets: [], practicedTargetIds: [] },
+      mockOutcome: { ...mockOutcome, modeledSeconds: -10 } });
+    await assert.rejects(mock.appendSparcMockHistory.call(owner, run, 0, rows));
+    completion.mockOutcome = mockOutcome;
+    assert.equal(saved.length, 0);
+    await mock.appendSparcMockHistory.call(owner, run, 0, rows);
+    assert.equal(saved.length, rows.length);
+    assert.ok(saved.every(row => row.userId === id && row.isMockUser === true));
+    assert.deepEqual((saved.at(-1)!.sparc as Record<string, unknown>).mockOutcome, mockOutcome);
+    assert.deepEqual((await mock.readSparcMockHistory.call(owner, run)).initial, { 'dotted.id': .35 });
+    await assert.rejects(mock.readSparcMockHistory.call({ userId: 'admin-2' }, run, 0, true));
+    assert.equal(sourceReads, 0);
+    saved.push({ sparc: { stateTransition: { event: { payload: { questionId: 'turn:question' } } } } });
+    const page = await mock.readSparcMockHistory.call(owner, run, 0, true);
+    assert.equal(sourceReads, 1);
+    assert.ok('sourcesByQuestion' in page);
+    assert.deepEqual(page.sourcesByQuestion, [['turn:question', sources]]);
+    delete user!.sparcMock.personas;
+    assert.equal((await mock.readSparcMockHistory.call(owner, run)).personas, null);
+    const first = { ...run, sessionID: '01234567-89ab-4def-8123-0123456789ac' };
+    for (const total of [0, -1, 1.5, Infinity]) {
+      await assert.rejects(mock.createSparcMockUser.call(owner, first, initial, personas, total), /count/);
+    }
+    await mock.createSparcMockUser.call(owner, first, initial, personas, 2);
+    const batch = (await mock.readSparcMockHistory.call(owner, first)).batch!;
+    assert.equal(batch.position, 1);
+    assert.equal(batch.total, 2);
+    const next = { ...run, sessionID: batch.nextSessionID! };
+    const advance = () => mock.createSparcMockUser.call(owner, next, initial, personas, 2, first.sessionID);
+    await assert.rejects(mock.createSparcMockUser.call(owner, { ...next, model: changed }, initial, personas, 2, first.sessionID), /saved batch/);
+    await assert.rejects(advance(), /Finish the current simulation/);
+    await assert.rejects(mock.createSparcMockUser.call({ userId: 'admin-2' }, next, initial, personas, 2, first.sessionID));
+    await assert.rejects(mock.createSparcMockUser.call(owner, next, initial, {}, 2, first.sessionID), /saved batch/);
+    await assert.rejects(mock.createSparcMockUser.call(owner, next, initial, personas, 3, first.sessionID), /saved batch/);
+    await assert.rejects(mock.createSparcMockUser.call(owner, next, { 'dotted.id': .8 }, personas, 2, first.sessionID), /saved batch/);
+    saved.splice(0, saved.length,
+      { sparc: { stateTransition: { event: { eventId: 'end' }, transitionId: 'end:cycle' } } },
+      { sparc: { stateTransition: { transitionId: 'end:assessment',
+        writes: [{ value: { factType: 'controller.completionState', slots: { completed: true } } }] } } });
+    const nextId = await advance();
+    assert.deepEqual((await mock.readSparcMockHistory.call(owner, next)).model, model);
+    assert.equal(await advance(), nextId);
+    assert.equal(users.size, 3);
+    assert.deepEqual((await mock.listSparcMockUsers.call(owner, run)).at(-1),
+      { sessionID: next.sessionID, batch: { id: first.sessionID, position: 2, total: 2 } });
+    await assert.rejects(mock.createSparcMockUser.call(owner, first, initial, personas, 2, next.sessionID), /saved batch/);
+    learningPreview = false;
+    await assert.rejects(requireMockLibraryUser(owner, run, query));
+    await assert.rejects(mock.appendSparcMockHistory.call(owner, run, rows.length, rows));
+  });
+
   it('authorizes one response scope, sends separate score rows to atomic storage, and loads the complete history in order', async () => {
     let saved: Record<string, unknown>[] = [];
     const { deps } = createAnalyticsDeps({

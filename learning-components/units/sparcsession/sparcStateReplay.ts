@@ -181,7 +181,9 @@ export function applySparcHistoryRecord(
   record: CanonicalHistoryRecord,
 ): SparcReplayState {
   const extension = readSparcExtension(record);
-  if (!extension) {
+  // Browser exposure observations have no instructional effect and must never
+  // displace the most recent cycle when resuming a lesson.
+  if (!extension || record.action === 'sparc-feedback-start' || record.action === 'sparc-review-end') {
     return state;
   }
 

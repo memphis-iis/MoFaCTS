@@ -12,6 +12,8 @@ const suites = [
   'sparcLearnerResponseScoring',
   'sparcInstructionalPrimitives',
   'sparcInstructionalCycle',
+  'sparcStudentSimulator',
+  'sparcControllerDerivedFacts',
   'sparcTurnOrientation',
   'sparcCompetitiveSelection',
   'sparcDynamicInstructionRules',

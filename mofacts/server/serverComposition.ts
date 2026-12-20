@@ -68,6 +68,8 @@ import { participantConnectionRoot, privateParticipantActivity } from './lib/par
 import { transferOwnerPolicy } from './lib/tdfOwnershipTransfer';
 import { transferTdfOwnership } from './lib/tdfOwnershipTransferMongo';
 import { createAdminMethods } from './methods/adminMethods';
+import { createSparcMockRegistration } from './methods/sparcMockMethods';
+import { loadSparcHistorySources } from './lib/sparcHistorySourcesMongo';
 import { createAnalyticsMethodRegistration } from './methods/analyticsMethods';
 import { insertSparcHistoryBatch } from './lib/sparcHistoryBatchStorage';
 import { Random } from 'meteor/random';
@@ -100,7 +102,8 @@ import { createOpenRouterRegistration } from './methods/openRouterMethods';
 import { createSparcPromptImageMethods } from './methods/sparcPromptImageMethods';
 import { createSparcFigureLibraryStore, ensureSparcFigureLibraryIndexes,
   removeSparcFigureUserDecisions, withSparcFigureLibraryLock } from './lib/sparcFigureLibraryStorage';
-import { createSparcFigureBrowseStore, ensureSparcFigureBrowseIndexes } from './lib/sparcFigureBrowseStorage';
+import { startSparcFigureBrowseIndexer } from './lib/sparcFigureBrowseService';
+import { createSparcFigureBrowseStore, ensureSparcFigureBrowseIndexes, recordBrowseChanges, withInstructionalTransaction } from './lib/sparcFigureBrowseStorage';
 import { consolidateSparcInstructionalLibrary, SparcInstructionalLibrary } from './lib/sparcInstructionalLibraryStorage';
 import { createSparcFigureClusterLabeler } from './lib/sparcFigureClusterLabels';
 import { createProfileMethods, profileEditPolicy, personalProviderPolicy } from './methods/profileMethods';
@@ -564,12 +567,12 @@ const analyticsRegistration = createAnalyticsMethodRegistration({
   writeConditionState,
   serverConsole,
   Histories,
-  commitHistory: async (userId, record) => {
+  commitHistory: async (userId, record, expectedSequence) => {
     const rows = await historyCommitStorage.insert(userId, [{ ...record,
-      _id: typeof record._id === 'string' ? record._id : Random.id(), userId }]);
+      _id: typeof record._id === 'string' ? record._id : Random.id(), userId }], expectedSequence);
     return rows.length > 0;
   },
-  insertSparcHistoryBatch: records => insertSparcHistoryBatch(historyCommitStorage, records),
+  insertSparcHistoryBatch: (records, expectedSequence) => insertSparcHistoryBatch(historyCommitStorage, records, expectedSequence),
   StimulusCrowdStats,
   GlobalExperimentStates,
   Tdfs,
@@ -1069,11 +1072,19 @@ const openRouterRegistration = createOpenRouterRegistration({
   openRouterModelCatalogService,
   assertPublicDemoAiQuota,
 });
+const mockRegistration = createSparcMockRegistration({ requireAdminUser, users: MeteorAny.users, lessons: Tdfs,
+  histories: Histories, loadSources: loadSparcHistorySources, append: analyticsRegistration.appendMockHistory });
+const { requireMockLibraryUser } = mockRegistration;
+const instructionalBrowse = createInstructionalBrowseStore(async ids => new Map((await DynamicAssets.collection.find({ _id: { $in: ids }, 'meta.ready': true,
+      'meta.figureLibraryVersion': { $exists: true } }, { fields: { _id: 1, 'meta.description': 1 } }).fetchAsync()).map((asset: { _id: string; meta: { description: string } }) => [String(asset._id), asset.meta.description])));
+const browseStore = createSparcFigureBrowseStore(SparcInstructionalLibrary);
+let stopBrowseIndexer: (() => void) | undefined;
 export const asyncMethods: Record<string, unknown> = {
   ...tdfIdentityMigration.methods,
   getTdfByExperimentTarget: getTdfByExperimentTargetPublic,
 
   ...analyticsRegistration.methods,
+  ...mockRegistration.methods,
   ...publicCourseMethods,
 
   getStimuliSetById: getStimuliSetByIdPublic,
@@ -1098,21 +1109,20 @@ export const asyncMethods: Record<string, unknown> = {
   ...createSparcVideoCatalogMethods({ getMethodAuthorizationDeps, getApiKeyResolutionDeps,
     loadTdf: async id => await Tdfs.findOneAsync({ _id: id }, { fields: { 'content.tdfs.tutor.setspec': 1,
       'content.tdfs.tutor.unit.sparcsession': 1, 'rawStimuliFile.setspec.sparcPages': 1 } }) ?? undefined }),
-  ...createSparcMoveLibraryMethods({ store: createSparcMoveStore(), getMethodAuthorizationDeps,
+  ...createSparcMoveLibraryMethods({ requireMockLibraryUser, store: createSparcMoveStore(), getMethodAuthorizationDeps,
     videoReuseStatus: sparcVideoReuseStatus,
     async verifyFigure(assetId) {
       if (!await DynamicAssets.collection.findOneAsync({ _id: assetId, 'meta.ready': true, 'meta.figureLibraryVersion': { $exists: true } })) throw new SparcCandidateUnusableError('Reusable figure asset is unavailable');
     } }),
-  ...createSparcInstructionalBrowseMethods({ getMethodAuthorizationDeps,
-    ...createInstructionalBrowseStore(async ids => new Map((await DynamicAssets.collection.find({ _id: { $in: ids }, 'meta.ready': true,
-      'meta.figureLibraryVersion': { $exists: true } }, { fields: { _id: 1, 'meta.description': 1 } }).fetchAsync()).map((asset: { _id: string; meta: { description: string } }) => [String(asset._id), asset.meta.description]))),
-    browse: {
-      store: createSparcFigureBrowseStore(SparcInstructionalLibrary, work => withSparcFigureLibraryLock(work, 'browse')),
-      labels: createSparcFigureClusterLabeler(getApiKeyResolutionDeps, openRouterModelCatalogService),
-      progress: (stage, count) => serverConsole('[SPARC instructional grouping]', stage, count),
-    } }),
-  ...createSparcPromptImageMethods({ getApiKeyResolutionDeps: getSparcApiKeyResolutionDeps, getMethodAuthorizationDeps, assertPublicDemoAiQuota, DynamicAssets, storageBoundary,
+  ...createSparcInstructionalBrowseMethods({ getMethodAuthorizationDeps, inspect: instructionalBrowse.inspect, browse: { store: browseStore } }),
+  ...createSparcPromptImageMethods({ requireMockLibraryUser, getApiKeyResolutionDeps: getSparcApiKeyResolutionDeps, getMethodAuthorizationDeps, assertPublicDemoAiQuota, DynamicAssets, storageBoundary,
     isRemoved: isSparcAdministrativeRemoval,
+    reviseImageMetadata: (id, fields) => withInstructionalTransaction(async session => {
+      const result = await DynamicAssets.collection.rawCollection().updateOne({ _id: id, 'meta.ready': true },
+        { $set: fields }, { session });
+      if (!result.matchedCount) throw new Error('Completed instructional image is missing');
+      await recordBrowseChanges(session, [id], 'presentation');
+    }),
     figureLibrary: createSparcFigureLibraryStore() }),
 
   ...openRouterRegistration.methods,
@@ -1250,6 +1260,10 @@ registerMeteorMethods(Meteor, installedMethods, [
   ...ADMIN_OPERATION_VERIFICATIONS.map(verification => ({
     verification, handler: installedMethods[verification.method], policy: { kind: 'role' as const, role: 'admin' as const, authorize: requireAdminUser },
     dataEgress: ({
+      createSparcMockUser: 'mock-user-id',
+      listSparcMockUsers: 'mock-user-batch-list',
+      readSparcMockHistory: 'sparc-history',
+      appendSparcMockHistory: 'history-save-result',
       initializeCustomTheme: 'theme-document',
       createThemeFromBase: 'theme-document',
       duplicateTheme: 'theme-document',
@@ -1339,6 +1353,8 @@ Meteor.startup(async function() {
   await ensureSparcMoveLibraryIndexes();
   await ensureSparcVideoCatalogIndexes();
   await Histories.rawCollection().createIndex({ userId: 1, TDFId: 1, eventType: 1, _id: 1 });
+  await Meteor.users.rawCollection().createIndex({ 'sparcMock.ownerId': 1, 'sparcMock.TDFId': 1, 'sparcMock.levelUnit': 1,
+    'sparcMock.pageKey': 1, 'sparcMock.policyId': 1, _id: 1 }, { partialFilterExpression: { isMockUser: true } });
   await ensureSparcFigureBrowseIndexes();
   // Keep the expired, unused record briefly for the one-hour expiry audit.
   await PasswordResetTokens.rawCollection().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 120 });
@@ -1446,12 +1462,20 @@ Meteor.startup(async function() {
     throw new Error('Server verbosity Change Streams observer did not provide a stop handle');
   }
   completeStartupSurfaceRegistration('application-startup');
+  // Isolated tests drive the worker explicitly with synthetic labels.
+  if (!Meteor.isTest && !Meteor.isAppTest) stopBrowseIndexer = startSparcFigureBrowseIndexer({
+    store: browseStore,
+    descriptions: async ids => new Map((await instructionalBrowse.inspect(ids)).map(entry => [entry.id, entry.image?.description ?? entry.content!.text])),
+    labels: createSparcFigureClusterLabeler(getApiKeyResolutionDeps, openRouterModelCatalogService),
+    progress: (stage, count) => serverConsole('[SPARC instructional grouping]', stage, count),
+  });
 });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     serverVerbosityObserverHandle?.stop();
     serverVerbosityObserverHandle = undefined;
+    stopBrowseIndexer?.();
     if (prolificReminderInterval) { clearInterval(prolificReminderInterval); prolificReminderInterval = undefined; }
     if (publicDemoCleanupInterval) {
       clearInterval(publicDemoCleanupInterval);

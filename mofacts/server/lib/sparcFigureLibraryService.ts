@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { SPARC_FIGURE_LIBRARY_SETTINGS } from '../../common/lib/sparcFigureLibrary';
 import { SPARC_PROMPT_IMAGE_SETTINGS } from '../../common/lib/sparcPromptImage';
 import type { OpenRouterUsageSummary } from '../../common/lib/openRouterClient';
@@ -15,6 +16,10 @@ export type SparcFigureLibraryEntry = {
   contentUseKeys?: string[];
   generation?: { imagePrompt: string; tutorMessage: string; description: string; displayWidth: number };
 };
+export function sparcVisualDecisionId(userId: string, tdfId: string, sessionId: string, generationId: string) {
+  return createHash('sha256').update(JSON.stringify([userId, tdfId, sessionId, generationId])).digest('hex');
+}
+
 export type SparcVisualDecision = {
   _id: string; kind: 'decision'; userId: string; tdfId: string; sessionId: string;
   /** Existing image decision key; for video this holds the catalog segment identity. */
@@ -28,7 +33,7 @@ export type SparcFigureLibraryStore = {
   findDecision: (identity: string, userId: string) => Promise<SparcVisualDecision | undefined>;
   saveDecision: (decision: SparcVisualDecision) => Promise<void>;
   findEntry: (assetId: string) => Promise<SparcFigureLibraryEntry | undefined>;
-  saveEntry: (entry: SparcFigureLibraryEntry) => Promise<void>;
+  saveEntry: (entry: SparcFigureLibraryEntry, change?: 'addition' | 'mutation') => Promise<void>;
   findVisual: (id: string) => Promise<{ video: SparcVideoSegment } | { entry: SparcFigureLibraryEntry } | undefined>;
   /** Administrative asset replacement only; practice generation does not use this operation. */
   withLock: <T>(work: () => Promise<T>, scope?: string) => Promise<T>;
@@ -78,7 +83,7 @@ export async function getOrGenerateSparcLibraryVisual(params: {
   // Independent misses generate independent copies. No global lease, polling, or second search.
   const generated = await params.generate(entry);
   entry.ready = true; delete entry.generation;
-  await store.saveEntry(entry);
+  await store.saveEntry(entry, 'addition');
   await store.saveDecision({ _id: params.identity, kind: 'decision', userId: params.userId, tdfId: params.tdfId,
     sessionId: params.sessionId, assetId: entry._id, source: 'generated', similarity: null, createdAt: new Date(),
     contentUseKeys: [`image:${entry._id}`] });

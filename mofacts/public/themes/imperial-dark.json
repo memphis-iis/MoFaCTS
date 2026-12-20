@@ -50,6 +50,7 @@
     "app_font_stylesheet_url": "https://fonts.googleapis.com/css2?family=Lato:wght@300;400&family=Nunito&display=swap",
     "app_font_family": "\"Lato\", \"Segoe UI\", Candara, \"Trebuchet MS\", sans-serif",
     "app_heading_font_family": "\"Nunito\", Georgia, serif",
+    "app_question_font_family": "Georgia, Cambria, serif",
     "app_font_size_base": "14px",
     "app_button_height": "25.6px",
     "app_text_input_height": "25.6px",

@@ -459,6 +459,8 @@ export type SparcTraceStep = {
 };
 
 export type SparcCanonicalHistoryExtension = {
+  readonly mockOutcome?: import('../../runtime/sparcSimulationModel').SparcMockOutcome;
+  readonly personaCodes?: { student: string; teacher: string };
   readonly reportingVersion?: 1;
   readonly assessment?: import('../../runtime/sparcReporting').SparcAssessmentReport;
   readonly activeLearning?: import('../../runtime/sparcReporting').SparcActiveLearningInterval;

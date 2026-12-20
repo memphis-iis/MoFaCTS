@@ -633,12 +633,14 @@ export async function runServerStartup(deps: RunServerStartupDeps) {
     type?: string;
     user?: {
       _id?: string;
+      isMockUser?: boolean;
       services?: { password?: { bcrypt?: string; argon2?: string } };
     };
     connection?: { clientAddress?: string | null };
     error?: { error?: string; reason?: string; message?: string };
     methodArguments?: unknown[];
   }) => {
+    if (attempt.user?.isMockUser === true) return false;
     if (attempt.type === 'experimentParticipant') return attempt.allowed === true;
     const resume = (attempt.methodArguments?.[0] as { resume?: unknown })?.resume;
     if (typeof resume === 'string' && resume.startsWith(PARTICIPANT_TOKEN_PREFIX)) return false;

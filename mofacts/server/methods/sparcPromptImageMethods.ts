@@ -1,23 +1,26 @@
+import type { RequireMockLibraryUser, Run } from './sparcMockMethods';
 import { SparcContentAlreadyUsedError } from '../lib/sparcContentUse';
 import { requireSparcLessonAccess } from '../lib/sparcLessonAccess';
 import { Meteor } from 'meteor/meteor';
-import { createHash, randomBytes } from 'crypto';
+import { randomBytes } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
-import { SPARC_PROMPT_IMAGE_SETTINGS, SPARC_PROMPT_IMAGE_PURPOSE as PURPOSE, parseSparcPromptFigure, parseSparcPromptDisplayWidth } from '../../common/lib/sparcPromptImage';
+import { SPARC_PROMPT_IMAGE_SETTINGS, SPARC_PROMPT_IMAGE_PURPOSE as PURPOSE, hasSparcFigureMarkup, parseSparcPromptFigure, parseSparcPromptDisplayWidth } from '../../common/lib/sparcPromptImage';
 import { generateSparcPromptImage, type GeneratedSparcPromptImage } from '../lib/sparcPromptImageGeneration';
 import { resolvePreferredApiKey, type ApiKeyResolutionDeps } from '../lib/apiKeyResolution';
 import { requireUserWithRoles, type MethodAuthorizationDeps } from '../lib/methodAuthorization';
 import { SPARC_FIGURE_LIBRARY_SETTINGS } from '../../common/lib/sparcFigureLibrary';
 import { sparcInstructionalNeedText, type SparcInstructionalNeed } from '../../../learning-components/runtime/sparcInstructionalNeed';
 import type { SparcRetrievalSelection } from '../../common/lib/sparcRetrieval';
-import { getOrGenerateSparcLibraryVisual, type SparcFigureInspection, type SparcFigureLibraryStore } from '../lib/sparcFigureLibraryService';
+import { getOrGenerateSparcLibraryVisual, sparcVisualDecisionId, type SparcFigureInspection, type SparcFigureLibraryStore } from '../lib/sparcFigureLibraryService';
 import type { createStorageBoundary } from '../lib/storageBoundary';
 import { parseSparcRaster } from '../lib/sparcRaster';
 import { SPARC_ADMINISTRATIVE_REMOVAL_TEXT } from '../../../learning-components/runtime/sparcAdministrativeRemoval';
 
 type Asset = { _id: string; path?: string; type?: string; meta: Record<string, any> };
 type Deps = {
+  reviseImageMetadata: (id: string, fields: Record<string, unknown>) => Promise<void>;
+  requireMockLibraryUser: RequireMockLibraryUser;
   assertPublicDemoAiQuota?: (userId: string, clientAddress: string) => Promise<void>;
   getApiKeyResolutionDeps: () => ApiKeyResolutionDeps;
   getMethodAuthorizationDeps: () => MethodAuthorizationDeps;
@@ -35,8 +38,8 @@ type Deps = {
   isRemoved: (id: string) => Promise<boolean>;
   figureLibrary?: SparcFigureLibraryStore;
 };
-type Context = { userId?: string | null; unblock?: () => void; connection?: { clientAddress?: string | null } | null };
-type ImageRequest = { tdfId: string; sessionId: string; generationId: string; tutorMessage: string;
+type Context = { userId?: string | null; unblock?: () => void; connection?: { id?: string; clientAddress?: string | null } | null };
+type ImageRequest = { mockRun?: Run; tdfId: string; sessionId: string; generationId: string; tutorMessage: string;
   imagePrompt: string; figureDescription: string; displayWidth: number; situation?: SparcInstructionalNeed; selection?: SparcRetrievalSelection; embedding?: number[]; language?: string };
 function bounded(value: unknown, label: string, max: number): string {
   if (typeof value !== 'string' || !value.trim() || value.length > max) throw new Meteor.Error(400, `${label} is required and must be bounded`);
@@ -46,7 +49,6 @@ function instructionalText(value: unknown, label: string): string {
   if (typeof value !== 'string' || !value.trim()) throw new Meteor.Error(400, `${label} is required`);
   return value.trim();
 }
-const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 
 /** Lesson-authorized runtime; administrative inspection and revisions stay admin-only. */
 export function createSparcPromptImageMethods(deps: Deps) {
@@ -85,6 +87,9 @@ export function createSparcPromptImageMethods(deps: Deps) {
   });
   const generate = async (context: Context, params: ImageRequest, visual: boolean) => {
       const userId = await requireSparcLessonAccess(deps.getMethodAuthorizationDeps(), context.userId, params?.tdfId);
+      if (!visual && params?.mockRun !== undefined) throw new Meteor.Error(400, 'Simulation requires shared visual support');
+      // Credentials, quota and asset ownership stay with the actor. Reuse decisions follow the learner.
+      const learnerId = params?.mockRun === undefined ? userId : await deps.requireMockLibraryUser(context, params.mockRun, params);
       await deps.assertPublicDemoAiQuota?.(userId, String(context.connection?.clientAddress || 'unknown'));
       context.unblock?.();
       if (visual && params?.situation === undefined) throw new Meteor.Error(400, 'Visual support requires the instructional need and visual brief');
@@ -100,7 +105,7 @@ export function createSparcPromptImageMethods(deps: Deps) {
       const prompt = instructionalText(params?.imagePrompt, 'Image brief');
       const situation = params.situation === undefined ? undefined : sparcInstructionalNeedText(params.situation);
       if (params.situation?.feedback !== undefined) throw new Meteor.Error(400, 'Feedback answers belong in private primitive requests, not shared image sources');
-      const identity = digest(JSON.stringify([userId, tdfId, sessionId, generationId]));
+      const identity = sparcVisualDecisionId(learnerId, tdfId, sessionId, generationId);
       const assetId = randomBytes(10).toString('hex');
       const work = (async () => {
         if (situation !== undefined) {
@@ -116,7 +121,7 @@ export function createSparcPromptImageMethods(deps: Deps) {
           };
           if (params.selection === undefined || !Array.isArray(params.embedding) || typeof params.language !== 'string') throw new Meteor.Error(400, 'Visual support requires the browser selection and query embedding');
           const decision = await getOrGenerateSparcLibraryVisual({ store: deps.figureLibrary, identity, assetId,
-            userId, tdfId, sessionId, situation, imagePrompt: prompt, tutorMessage, description, displayWidth,
+            userId: learnerId, tdfId, sessionId, situation, imagePrompt: prompt, tutorMessage, description, displayWidth,
             selection: params.selection, embedding: params.embedding, language: params.language,
             generate: async entry => {
               if (entry.ready || !entry.generation) throw new Meteor.Error(500, 'SPARC library figure is missing its canonical asset');
@@ -213,7 +218,7 @@ export function createSparcPromptImageMethods(deps: Deps) {
       if (!/^[a-zA-Z0-9]+$/.test(assetId)) throw new Meteor.Error(400, 'Invalid image identity');
       if (!deps.figureLibrary) throw new Meteor.Error(500, 'Image revision is not configured');
       const description = bounded(params?.description, 'Figure description', 2048);
-      if (/[<>]/.test(description)) throw new Meteor.Error(400, 'Figure description must be plain text without markup');
+      if (hasSparcFigureMarkup(description)) throw new Meteor.Error(400, 'Figure description must be plain text without markup');
       let raster;
       try { raster = parseSparcRaster(params?.mediaType, params?.base64); }
       catch (error) { throw new Meteor.Error(400, (error as Error).message); }
@@ -235,7 +240,7 @@ export function createSparcPromptImageMethods(deps: Deps) {
             finally { await fs.rm(temporary, { force: true }); }
           }
         }
-        await deps.DynamicAssets.collection.updateAsync({ _id: assetId }, { $set: {
+        await deps.reviseImageMetadata(assetId, {
           type: raster.mediaType, size: raster.bytes.length, extension: raster.extension, ext: raster.extension,
           extensionWithDot: `.${raster.extension}`, name: `teaching-figure.${raster.extension}`,
           'versions.original.type': raster.mediaType, 'versions.original.size': raster.bytes.length,
@@ -243,12 +248,11 @@ export function createSparcPromptImageMethods(deps: Deps) {
           'meta.humanReplacement': true, 'meta.replacedAt': new Date(),
           'meta.fileName': `teaching-figure.${raster.extension}`,
           ...(deps.storageBoundary.backend === 'local' ? { path: imagePath, 'versions.original.path': imagePath } : {}),
-        } });
+        });
         if (deps.storageBoundary.backend === 'local' && asset.path && imagePath !== asset.path) {
           if (deps.removeFile) await deps.removeFile(asset.path);
           else await fs.rm(asset.path, { force: true });
         }
-        await deps.figureLibrary!.saveEntry(entry);
         const updated = await findShared(assetId, entry.version);
         if (!updated) throw new Meteor.Error(404, 'This image was deleted');
         return imageMetadata(entry, updated);

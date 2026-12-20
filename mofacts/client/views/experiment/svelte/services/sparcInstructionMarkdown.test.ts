@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import DOMPurify from 'dompurify';
-import { renderSparcInstructionMarkdown } from './sparcInstructionMarkdown';
+import { hasSparcInstructionTable, renderSparcInstructionMarkdown } from './sparcInstructionMarkdown';
 
 describe('SPARC instructional Markdown', () => {
   const render = (text: string) => renderSparcInstructionMarkdown(text, DOMPurify.sanitize.bind(DOMPurify), 'Unable to display this formula');
@@ -9,6 +9,12 @@ describe('SPARC instructional Markdown', () => {
     root.innerHTML = render(text);
     return root;
   };
+  it('counts a table for modeled time only when the instructional renderer displays it', () => {
+    const table = '| A | B |\n| --- | --- |\n| 1 | 2 |';
+    for (const source of [table, '```md\n' + table + '\n```', '```text\n' + table + '\n```', 'A comparison | with a separator']) {
+      assert.equal(hasSparcInstructionTable(source), Boolean(fragment(source).querySelector('table')));
+    }
+  });
   it('renders the saved confidence-interval explanation with visual math and accessible MathML', () => {
     const text = String.raw`The margin is \(2\times3=6\).
 

@@ -39,7 +39,7 @@ describe('single-record assessment history contract', function() {
         assert.equal(isModelPracticeHistoryRecord(row), ['model', 'schedule'].includes(unit) && !duplicate);
       }
     }
-    assert.deepEqual(operationalHistorySelector(), { tdfDeletedAt: { $exists: false }, $nor: [{ levelUnitType: 'model', modelEvidenceSource: 'assessment' }] });
+    assert.deepEqual(operationalHistorySelector(), { isMockUser: { $ne: true }, tdfDeletedAt: { $exists: false }, $nor: [{ levelUnitType: 'model', modelEvidenceSource: 'assessment' }] });
     assert.deepEqual(modelPracticeHistorySelector(), { levelUnitType: { $in: ['model', 'schedule'] }, ...operationalHistorySelector() });
   });
 
@@ -109,12 +109,13 @@ describe('single-record assessment history contract', function() {
     const original = answer();
     const practice = answer({ levelUnitType: 'model', modelEvidenceSource: 'learning' });
     let output = '';
-    await writeHistoryExport([original, copy(original), practice, answer({ tdfDeletedAt: new Date(), TDFId: 'deleted' })], (chunk) => { output += chunk; }, (error) => { throw error; });
+    await writeHistoryExport([original, copy(original), practice, answer({ isMockUser: true }), answer({ tdfDeletedAt: new Date(), TDFId: 'deleted' })], (chunk) => { output += chunk; }, (error) => { throw error; });
     const rows = output.trimEnd().split('\n').map((line) => line.split('\t'));
-    assert.equal(rows.length, 3);
+    assert.equal(rows.length, 4);
     const originIndex = rows[0]!.indexOf('Level (Unittype)');
     assert.ok(originIndex >= 0);
-    assert.deepEqual(rows.slice(1).map((row) => row[originIndex]), ['schedule', 'model']);
+    assert.deepEqual(rows.slice(1).map((row) => row[originIndex]), ['schedule', 'model', 'schedule']);
+    assert.deepEqual(rows.slice(1).map(row => row[rows[0]!.indexOf('CF (Mock User)')]), ['0', '0', '1']);
   });
 });
 

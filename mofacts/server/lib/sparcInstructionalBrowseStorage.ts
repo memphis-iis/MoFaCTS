@@ -1,7 +1,7 @@
 import { SparcInstructionalLibrary } from './sparcInstructionalLibraryStorage';
 import type { SparcLibraryImage } from '../../common/lib/sparcFigureLibrary';
 import type { SparcPrimitiveContent } from '../../../learning-components/runtime/sparcMoveLibraryContract';
-import { SPARC_INSTRUCTIONAL_COMPONENT_KINDS } from '../../common/lib/sparcInstructionalLibrary';
+import { visibleInstructionalComponents } from './sparcFigureBrowseStorage';
 
 export type InstructionalComponentSummary = {
   id: string; kind: string; content?: SparcPrimitiveContent; image?: SparcLibraryImage;
@@ -9,10 +9,11 @@ export type InstructionalComponentSummary = {
 };
 /** Only shared display fields cross the admin boundary; vectors and generation context stay server-only. */
 export function createInstructionalBrowseStore(assetDescriptions: (ids: string[]) => Promise<Map<string, string>>) {
-  const visible = { $or: [{ kind: 'image', ready: true }, { kind: { $in: SPARC_INSTRUCTIONAL_COMPONENT_KINDS.filter(kind => kind !== 'image') } }] };
   const inspect = async (ids: string[]): Promise<InstructionalComponentSummary[]> => {
     if (ids.length > 24) throw new Error('Instructional inspection page exceeds 24 entries');
-    const rows = await SparcInstructionalLibrary.find({ ...visible, _id: { $in: ids } }).fetchAsync();
+    const rows = await SparcInstructionalLibrary.find({ ...visibleInstructionalComponents, _id: { $in: ids } }, {
+      fields: { _id: 1, kind: 1, content: 1, imageModel: 1, target: 1, move: 1, createdAt: 1 },
+    }).fetchAsync();
     const images = rows.filter(row => row.kind === 'image');
     const descriptions = images.length ? await assetDescriptions(images.map(row => row._id)) : new Map<string, string>();
     return rows.map(row => {

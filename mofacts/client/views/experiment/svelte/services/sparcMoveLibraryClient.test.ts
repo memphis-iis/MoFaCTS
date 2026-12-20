@@ -60,6 +60,36 @@ describe('Instruction publication embedding ownership', () => {
       }
     } finally { Meteor.callAsync = originalCall; }
   });
+  it('sends mock ownership separately from both embedding inputs and published content', async () => {
+    const originalCall = Meteor.callAsync, originalUser = Meteor.userId;
+    const scope = { TDFId: 'preview', levelUnit: 0, policyId: 'dynamic-instruction-agent-v2', pageKey: 'page', sessionID: 'mock-session' };
+    const index = new SparcEmbeddingIndex();
+    const client = createSparcMoveLibraryClient(async () => index, scope);
+    const seen: string[] = [];
+    Meteor.userId = () => 'admin';
+    Meteor.callAsync = (async (method: string, ...args: unknown[]) => {
+      if (method === 'callResolvedOpenRouterEmbeddings') {
+        assert.deepEqual((args[0] as { input: string[] }).input, ['Teaching need']);
+        return { embeddings: [[1, 0]] };
+      }
+      assert.deepEqual(args.at(-1), scope);
+      assert.ok(!JSON.stringify(args.slice(0, -1)).includes('mock-session'));
+      seen.push(method);
+      return { status: 'generate' };
+    }) as typeof Meteor.callAsync;
+    try {
+      for (const kind of ['instruction', 'question']) {
+        const query = { tdfId: 'preview', queryText: 'Teaching need', context: { kind, responseFormat: 'text' } } as SparcPrimitiveQuery;
+        await client.lookup(query);
+        await client.publish({ query }, { text: 'Shared content' });
+        index.set('saved', [1, 0]);
+        await client.lookup(query);
+        index.clear();
+      }
+      const sequence = ['lookupSparcPrimitive', 'publishSparcPrimitive', 'lookupSparcPrimitive'];
+      assert.deepEqual(seen, [...sequence, ...sequence]);
+    } finally { Meteor.callAsync = originalCall; Meteor.userId = originalUser; }
+  });
   it('shares one browser retrieval category across orientation modes', async () => {
     const originalCall = Meteor.callAsync, originalUser = Meteor.userId;
     Meteor.userId = () => 'orientation-category-user';

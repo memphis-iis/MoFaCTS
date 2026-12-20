@@ -14,8 +14,8 @@ for (const checkpoint of ['composed', 'question']) {
       page.setDefaultTimeout(10000);
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
-      await page.route('http://sparc-fixture.test/**', route => route.fulfill({ contentType: 'text/html', body: '<main id="fixture"></main>' }));
-      await page.goto('http://sparc-fixture.test/startup');
+      await page.route('http://localhost:3200/__sparc-startup', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><main id="fixture"></main>' }));
+      await page.goto('http://localhost:3200/__sparc-startup');
       await page.addScriptTag({ content: fixture.source });
       assert.deepEqual(errors, [], 'fixture must load the real runtime');
       await page.evaluate(async checkpoint => {

@@ -1,0 +1,186 @@
+import { Meteor } from 'meteor/meteor';
+import { randomUUID } from 'node:crypto';
+import type { SparcMockBatch } from '../../../learning-components/units/sparcsession/sparcStudentSimulator';
+import { parseSparcPreviewPersonas } from '../../../learning-components/runtime/sparcPersonas';
+import { parseSparcSimulationModel, SPARC_SIMULATION_DEFAULTS } from '../../../learning-components/runtime/sparcSimulationModel';
+import { isSparcCategorizedPolicy } from '../../../learning-components/runtime/sparcInstructionalPolicies';
+import { requireAccountProgressSession } from '../lib/participantProgressScope';
+import { requireAuthenticatedUser } from '../lib/methodAuthorization';
+import type { SparcSourceLoader } from '../lib/sparcHistorySources';
+
+type Row = Record<string, unknown>;
+type Context = { userId?: string | null; connection?: { id?: string } | null };
+type Lesson = { TDFId: string; levelUnit: number; pageKey: string; policyId: string };
+export type Run = Lesson & { sessionID: string };
+export type MockWrite = Run & { userId: string; expectedSequence: number };
+
+type Collection = {
+  find(selector: Row, options: Row): { fetchAsync(): Promise<any[]> };
+  findOneAsync(selector: Row, options: Row): Promise<any>;
+};
+
+function idFor(sessionID: string) {
+  if (typeof sessionID !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(sessionID)) {
+    throw new Meteor.Error(400, 'Invalid mock run identity');
+  }
+  return 'mock-' + sessionID;
+}
+
+export type RequireMockLibraryUser = (context: Context, run: Run, request: { tdfId: string; sessionId: string }) => Promise<string>;
+
+export function createSparcMockRegistration(deps: {
+  requireAdminUser(userId: string): Promise<unknown>;
+  users: Collection & { insertAsync(user: Row): Promise<unknown> };
+  lessons: Pick<Collection, 'findOneAsync'>;
+  histories: Pick<Collection, 'find'>;
+  loadSources: SparcSourceLoader;
+  append(context: Context, rows: Row | Row[], scope: MockWrite): Promise<void>;
+}) {
+  async function authorize(context: Context, input: Lesson) {
+    const ownerId = requireAuthenticatedUser(context.userId);
+    await deps.requireAdminUser(ownerId);
+    requireAccountProgressSession(context);
+    if (!input || typeof input.TDFId !== 'string' || !input.TDFId.trim() || input.TDFId.length > 200
+      || !Number.isSafeInteger(input.levelUnit) || input.levelUnit < 0 || typeof input.pageKey !== 'string'
+      || !input.pageKey || !isSparcCategorizedPolicy(input.policyId)) throw new Meteor.Error(400, 'Invalid mock lesson');
+    const { TDFId, levelUnit, pageKey, policyId } = input;
+    const tdf = await deps.lessons.findOneAsync({ _id: TDFId }, { fields: {
+      'content.tdfs.tutor.unit.sparcsession': 1, 'rawStimuliFile.setspec.sparcPages.pageId': 1,
+      'rawStimuliFile.setspec.sparcPages.display.unitType': 1,
+      'rawStimuliFile.setspec.sparcPages.display.instructionalController.policyId': 1,
+      'rawStimuliFile.setspec.sparcPages.display.autoTutorTargets.expectations.clusterKC': 1,
+    } });
+    const config = tdf?.content?.tdfs?.tutor?.unit?.[levelUnit]?.sparcsession;
+    const pages = tdf?.rawStimuliFile?.setspec?.sparcPages;
+    const selected = config?.pageId ?? (pages?.length === 1 ? pages[0].pageId : undefined);
+    const display = pages?.find((page: Row) => page.pageId === pageKey)?.display;
+    if (config?.learningPreview !== true || selected !== pageKey || display?.unitType !== 'sparc-autotutor-dialogue'
+      || display.instructionalController?.policyId !== policyId) throw new Meteor.Error(403, 'This unit does not offer the requested learning preview');
+    const scope = { TDFId, levelUnit, pageKey, policyId };
+    const selector = { isMockUser: true, 'sparcMock.ownerId': ownerId, 'sparcMock.TDFId': TDFId,
+      'sparcMock.levelUnit': levelUnit, 'sparcMock.pageKey': pageKey, 'sparcMock.policyId': policyId };
+    return { scope, selector, ownerId, display };
+  }
+
+  async function ownedRun(context: Context, input: Run) {
+    const { scope, selector } = await authorize(context, input);
+    const sessionID = input.sessionID;
+    const userId = idFor(sessionID);
+    const user = await deps.users.findOneAsync({ _id: userId, ...selector }, { fields: {
+      'sparcMock.initial': 1, 'sparcMock.personas': 1, 'sparcMock.batch': 1, 'sparcMock.model': 1,
+    } });
+    if (!user) throw new Meteor.Error(404, 'Mock user unavailable for this administrator and lesson');
+    const personas = user.sparcMock.personas === undefined ? null : parseSparcPreviewPersonas(user.sparcMock.personas);
+    const batch: SparcMockBatch | undefined = user.sparcMock.batch;
+    const model = user.sparcMock.model === undefined ? null : parseSparcSimulationModel(user.sparcMock.model);
+    return { ...scope, sessionID, userId, initial: Object.fromEntries(user.sparcMock.initial), model, personas, ...(batch ? { batch } : {}) };
+  }
+
+  function historyScope(run: Run & { userId: string }) {
+    return { userId: run.userId, isMockUser: true, TDFId: run.TDFId, sessionID: run.sessionID,
+      levelUnit: run.levelUnit, eventType: 'sparc', 'sparc.pageKey': run.pageKey, tdfDeletedAt: { $exists: false } };
+  }
+
+  async function requireCompletedRun(run: Run & { userId: string }) {
+    // An assessment can reach mastery before the closing tutor message is saved.
+    const [last, assessment] = await deps.histories.find({
+      ...historyScope(run), 'sparc.stateTransition.transitionId': /:(assessment|cycle)$/,
+    }, { sort: { historySequence: -1 }, limit: 2, fields: {
+      'sparc.stateTransition.transitionId': 1, 'sparc.stateTransition.event.eventId': 1,
+      'sparc.stateTransition.writes.value.factType': 1, 'sparc.stateTransition.writes.value.slots.completed': 1,
+    } }).fetchAsync();
+    const eventId = last?.sparc?.stateTransition?.event?.eventId;
+    const saved = assessment?.sparc?.stateTransition;
+    if (!eventId || last.sparc.stateTransition.transitionId !== eventId + ':cycle'
+      || saved?.transitionId !== eventId + ':assessment'
+      || !saved.writes.some((w: { value?: { factType?: string; slots?: { completed?: boolean } } }) =>
+        w.value?.factType === 'controller.completionState' && w.value.slots?.completed === true)) {
+      throw new Meteor.Error(409, 'Finish the current simulation before advancing the batch');
+    }
+  }
+
+  // Private dependency of the library methods, never an RPC or a user ID supplied by the browser.
+  const requireMockLibraryUser: RequireMockLibraryUser = async (context, run, request) => {
+    if (!run || !request || run.TDFId !== request.tdfId || run.sessionID !== request.sessionId) {
+      throw new Meteor.Error(403, 'Library request does not match the simulation run');
+    }
+    return (await ownedRun(context, run)).userId;
+  };
+
+  const methods = {
+    async createSparcMockUser(this: Context, input: Run & { model: unknown }, initial: Record<string, number>, descriptions: unknown,
+      total = 1, previousSessionID?: string) {
+      const { scope, ownerId, display } = await authorize(this, input);
+      const _id = idFor(input.sessionID);
+      const ids = new Set<string>(display.autoTutorTargets.expectations.map((target: { clusterKC: string }) => target.clusterKC.trim()));
+      if (!ids.size || !initial || typeof initial !== 'object' || Array.isArray(initial) || Object.keys(initial).length !== ids.size
+        || [...ids].some(id => !Object.hasOwn(initial, id) || !Number.isFinite(initial[id]) || initial[id]! < 0 || initial[id]! > 1)) {
+        throw new Meteor.Error(400, 'Provide one initial probability per lesson KC');
+      }
+      let personas;
+      let model;
+      try { model = parseSparcSimulationModel(input.model); }
+      catch (error) { throw new Meteor.Error(400, error instanceof Error ? error.message : 'Invalid student model'); }
+      try { personas = parseSparcPreviewPersonas(descriptions); }
+      catch (error) { throw new Meteor.Error(400, error instanceof Error ? error.message : 'Invalid simulation personas'); }
+      if (!Number.isSafeInteger(total) || total < 1) throw new Meteor.Error(400, 'Invalid simulation count');
+      let position = 1, batchId = input.sessionID;
+      if (previousSessionID !== undefined) {
+        const previous = await ownedRun(this, { ...scope, sessionID: previousSessionID });
+        if (previous.batch?.nextSessionID !== input.sessionID || previous.batch.total !== total
+          || JSON.stringify(previous.model ?? SPARC_SIMULATION_DEFAULTS) !== JSON.stringify(model)
+          || JSON.stringify(previous.personas) !== JSON.stringify(personas)
+          || [...ids].some(id => previous.initial[id] !== initial[id])) {
+          throw new Meteor.Error(409, 'Simulation does not match the saved batch');
+        }
+        await requireCompletedRun(previous);
+        position = previous.batch.position + 1;
+        batchId = previous.batch.id;
+      }
+      // Store a single successor identity with its predecessor. Retried advances
+      // and concurrent resumes must converge on the same unique mock user.
+      const batch = total > 1 ? { id: batchId, position, total, ...(position < total ? { nextSessionID: randomUUID() } : {}) } : undefined;
+      // Preserve dotted KC names as values. This account has no credentials, email or roles.
+      const entries = [...ids].map(id => [id, initial[id]]);
+      try {
+        await deps.users.insertAsync({ _id, username: _id, createdAt: new Date(), isMockUser: true,
+          sparcMock: { ...scope, ownerId, sessionID: input.sessionID, initial: entries, model, personas, ...(batch ? { batch } : {}) } });
+      } catch (error) {
+        if ((error as { code?: number }).code !== 11000) throw error;
+        const prior = await ownedRun(this, input);
+        if (prior.batch?.id !== batch?.id || prior.batch?.total !== batch?.total || prior.batch?.position !== batch?.position) {
+          throw new Meteor.Error(409, 'Conflicting simulation batch');
+        }
+        if (JSON.stringify(prior.personas) !== JSON.stringify(personas)) throw new Meteor.Error(409, 'Conflicting simulation personas');
+        if (JSON.stringify(prior.model) !== JSON.stringify(model)) throw new Meteor.Error(409, 'Conflicting student model');
+        if ([...ids].some(id => prior.initial[id] !== initial[id])) throw new Meteor.Error(409, 'Conflicting initial probabilities');
+      }
+      return _id;
+    },
+    async listSparcMockUsers(this: Context, input: Lesson, after = '') {
+      const { selector } = await authorize(this, input);
+      const rows = deps.users.find({ ...selector, ...(after === '' ? {} : { _id: { $gt: idFor(after) } }) },
+        { fields: { 'sparcMock.sessionID': 1, 'sparcMock.batch': 1 }, sort: { _id: 1 }, limit: 100 });
+      return (await rows.fetchAsync()).map(({ sparcMock: { sessionID, batch } }) =>
+        ({ sessionID, ...(batch ? { batch } : {}) }));
+    },
+    async readSparcMockHistory(this: Context, input: Run, after = 0, includeSources = false) {
+      const run = await ownedRun(this, input);
+      if (!Number.isSafeInteger(after) || after < 0) throw new Meteor.Error(400, 'Invalid mock history position');
+      if (typeof includeSources !== 'boolean') throw new Meteor.Error(400, 'Invalid mock history export option');
+      const records = await deps.histories.find({ ...historyScope(run), historySequence: { $gt: after } },
+      { sort: { historySequence: 1 }, limit: 50 }).fetchAsync();
+      if (!includeSources) return { ...run, records };
+      const sources = await deps.loadSources(records);
+      const sourcesByQuestion = Array.from(sources, ([row, values]) =>
+        [row.sparc.stateTransition.event.payload.questionId, values] as const);
+      return { ...run, records, sourcesByQuestion };
+    },
+    async appendSparcMockHistory(this: Context, input: Run, expectedSequence: number, rows: Row | Row[]) {
+      const { userId, sessionID, TDFId, levelUnit, pageKey, policyId } = await ownedRun(this, input);
+      if (!Number.isSafeInteger(expectedSequence) || expectedSequence < 0) throw new Meteor.Error(400, 'Invalid mock history position');
+      await deps.append(this, rows, { userId, sessionID, TDFId, levelUnit, pageKey, policyId, expectedSequence });
+    },
+  };
+  return { methods, requireMockLibraryUser };
+}

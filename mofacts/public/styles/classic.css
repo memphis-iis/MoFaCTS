@@ -85,6 +85,7 @@
     --bs-border-color: var(--border-color);
     --app-font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
     --app-heading-font-family: var(--app-font-family);
+    --app-question-font-family: Georgia, Cambria, serif;
     --app-reading-measure: 70ch;
     --app-monospace-font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
     --app-font-size-base: 16px;

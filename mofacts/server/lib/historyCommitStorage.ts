@@ -37,7 +37,7 @@ export class HistoryCommitConflictError extends Error {
 }
 
 export type HistoryCommitWriter = {
-  insert(userId: string, rows: readonly HistoryCommitRow[]): Promise<readonly CommittedHistoryRow[]>;
+  insert(userId: string, rows: readonly HistoryCommitRow[], expectedSequence?: number): Promise<readonly CommittedHistoryRow[]>;
 };
 
 function requireUserId(userId: string): void {
@@ -103,7 +103,7 @@ export function createHistoryCommitStorage<TSession extends HistoryCommitSession
     }
   }
 
-  async function insert(userId: string, rows: readonly HistoryCommitRow[]): Promise<readonly CommittedHistoryRow[]> {
+  async function insert(userId: string, rows: readonly HistoryCommitRow[], expectedSequence?: number): Promise<readonly CommittedHistoryRow[]> {
     requireUserId(userId);
     const ids = new Set<string>();
     for (const row of rows) {
@@ -128,6 +128,9 @@ export function createHistoryCommitStorage<TSession extends HistoryCommitSession
       }
       if (!pending.length) return [];
       const source = await readSource(userId, session);
+      // One mock account owns one run. A stale browser cannot fork an accepted turn.
+      // Exact retries above still succeed after a lost acknowledgement.
+      if (expectedSequence !== undefined && source.sequence !== expectedSequence) throw new HistoryCommitConflictError();
       const sequence = checkedIncrement(source.sequence, pending.length);
       await deps.states.updateOne({ _id: userId }, {
         $inc: { sequence: pending.length }, $setOnInsert: { repairRevision: 0 },
