@@ -1,4 +1,5 @@
 import { parseSparcRaster } from './sparcRaster';
+import { fetchOpenRouter } from '../../common/lib/openRouterFetch';
 import { SPARC_PROMPT_IMAGE_SETTINGS } from '../../common/lib/sparcPromptImage';
 import { redactOpenRouterSecretText, type OpenRouterUsageSummary } from '../../common/lib/openRouterClient';
 
@@ -6,7 +7,7 @@ export type GeneratedSparcPromptImage = Readonly<{ bytes: Buffer; mediaType: str
 
 /** Never log raw provider bodies. Return only bounded, redacted error fields. */
 export async function generateSparcPromptImage(apiKey: string, prompt: string, fetchImpl: typeof fetch = fetch): Promise<GeneratedSparcPromptImage> {
-  const response = await fetchImpl('https://openrouter.ai/api/v1/responses', {
+  const response = await fetchOpenRouter('https://openrouter.ai/api/v1/responses', {
     method: 'POST',
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'X-Title': 'MoFaCTS SPARC Supported Prompt' },
     body: JSON.stringify({
@@ -24,7 +25,7 @@ export async function generateSparcPromptImage(apiKey: string, prompt: string, f
       provider: { only: [SPARC_PROMPT_IMAGE_SETTINGS.provider], allow_fallbacks: false },
     }),
     signal: AbortSignal.timeout(180000),
-  });
+  }, { fetchImpl });
   if (!response.ok) {
     let failure: Record<string, any> = {};
     try { failure = await response.json(); } catch { /* Non-JSON failures retain their HTTP status. */ }

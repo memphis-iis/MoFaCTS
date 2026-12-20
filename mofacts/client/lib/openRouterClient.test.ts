@@ -1,5 +1,6 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
+import { fetchOpenRouter } from '../../common/lib/openRouterFetch';
 import {
   callOpenRouterEmbeddings,
   callOpenRouterJson,
@@ -19,6 +20,73 @@ describe('openRouterClient', function() {
   afterEach(function() {
     sinon.restore();
     clearAiFlowEvents();
+  });
+
+  const chat = () => callOpenRouterJson({
+    model: 'test/model', apiKey: 'synthetic-key', messages: [{ role: 'user', content: 'Synthetic prompt' }],
+    intent: { title: 'Connection test', parse: value => value },
+  });
+  const failure = (code: string) => new TypeError('fetch failed', { cause: Object.assign(new Error(), { code }) });
+
+  it('retries a connection timeout with the identical generation and records one successful request', async function() {
+    const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const send = sinon.stub(globalThis, 'fetch');
+    send.onFirstCall().rejects(failure('UND_ERR_CONNECT_TIMEOUT'));
+    send.onSecondCall().resolves(Response.json({ choices: [{ message: { content: '{"ok":true}' } }] }));
+    const result = chat();
+    await clock.tickAsync(999);
+    expect(send.callCount).to.equal(1);
+    await clock.tickAsync(1);
+    expect((await result).value).to.deep.equal({ ok: true });
+    expect(send.secondCall.args).to.deep.equal(send.firstCall.args);
+    const events = getRecentAiFlowEvents().reverse();
+    expect(events.map(e => e.status)).to.deep.equal(['started', 'retrying', 'succeeded']);
+    expect(new Set(events.map(e => e.id)).size).to.equal(1);
+    expect(events[1]).to.include({ providerErrorCode: 'UND_ERR_CONNECT_TIMEOUT', retryAfterMs: 1000 });
+    expect(JSON.stringify(events)).not.to.match(/synthetic-key|Synthetic prompt/);
+  });
+
+  it('bounds embedding connection retries and propagates the final network error', async function() {
+    const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const last = failure('ECONNREFUSED');
+    const send = sinon.stub(globalThis, 'fetch').rejects(failure('EAI_AGAIN'));
+    send.onCall(3).rejects(last);
+    const result = callOpenRouterEmbeddings({ model: 'test/model', apiKey: 'synthetic-key', input: ['text'] })
+      .catch(error => error);
+    for (const [index, delay] of [1000, 2000, 4000].entries()) {
+      await clock.tickAsync(delay - 1);
+      expect(send.callCount).to.equal(index + 1);
+      await clock.tickAsync(1);
+    }
+    expect(send.callCount).to.equal(4);
+    expect(await result).to.equal(last);
+    expect(clock.countTimers()).to.equal(0);
+  });
+
+  it('does not replay an ambiguous delivery, an HTTP error, or invalid model output', async function() {
+    const send = sinon.stub(globalThis, 'fetch');
+    for (const code of ['ECONNRESET', 'UND_ERR_HEADERS_TIMEOUT', 'ETIMEDOUT', 'ENOTFOUND']) {
+      const error = failure(code);
+      send.rejects(error);
+      expect(await chat().catch(e => e)).to.equal(error);
+    }
+    send.resolves(Response.json({ error: { message: 'Unavailable' } }, { status: 503 }));
+    expect(await chat().catch(e => e)).to.be.instanceOf(Error);
+    send.resolves(Response.json({ choices: [{ message: { content: 'invalid' } }] }));
+    expect(await chat().catch(e => e)).to.be.instanceOf(Error);
+    expect(send.callCount).to.equal(6);
+  });
+
+  it('cancels a pending retry when the original request deadline expires', async function() {
+    const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const controller = new AbortController();
+    const send = sinon.stub(globalThis, 'fetch').rejects(failure('UND_ERR_CONNECT_TIMEOUT'));
+    const result = fetchOpenRouter(OPENROUTER_CHAT_COMPLETIONS_URL, { signal: controller.signal }).catch(e => e);
+    await clock.tickAsync(500);
+    controller.abort();
+    expect(await result).to.equal(controller.signal.reason);
+    expect(clock.countTimers()).to.equal(0);
+    expect(send.callCount).to.equal(1);
   });
 
   it('posts structured JSON Schema requests with the provided key', async function() {

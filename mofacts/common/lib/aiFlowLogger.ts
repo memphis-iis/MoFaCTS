@@ -1,4 +1,4 @@
-export type AiFlowStatus = 'started' | 'succeeded' | 'failed';
+export type AiFlowStatus = 'started' | 'retrying' | 'succeeded' | 'failed';
 
 export type AiFlowTelemetry = {
   surface?: string;

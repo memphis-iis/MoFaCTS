@@ -4,6 +4,7 @@ import {
   type AiFlowTelemetry,
 } from './aiFlowLogger';
 import { extractJsonValue } from './jsonExtraction';
+import { fetchOpenRouter } from './openRouterFetch';
 import {
   normalizeOpenRouterReasoningLevel,
   type OpenRouterReasoningLevel,
@@ -474,7 +475,7 @@ export async function callOpenRouterJson<T>(options: OpenRouterCallOptions<T>): 
         : {}),
       ...(options.sessionId ? { sessionIdApplied: true } : {}),
     };
-    const response = await fetch(OPENROUTER_CHAT_COMPLETIONS_URL, {
+    const response = await fetchOpenRouter(OPENROUTER_CHAT_COMPLETIONS_URL, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -483,7 +484,7 @@ export async function callOpenRouterJson<T>(options: OpenRouterCallOptions<T>): 
         'X-OpenRouter-Title': options.intent.title,
       },
       body: JSON.stringify(requestBody),
-    });
+    }, { requestId });
 
     httpStatus = response.status;
     const responseBody = await readOpenRouterResponseBody(response);
@@ -620,7 +621,7 @@ export async function callOpenRouterEmbeddings(options: OpenRouterEmbeddingOptio
   try {
     let responseBody: unknown;
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const response = await fetch(OPENROUTER_EMBEDDINGS_URL, {
+      const response = await fetchOpenRouter(OPENROUTER_EMBEDDINGS_URL, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${apiKey}`,
@@ -633,7 +634,7 @@ export async function callOpenRouterEmbeddings(options: OpenRouterEmbeddingOptio
           input,
           encoding_format: 'float',
         }),
-      });
+      }, { requestId });
 
       httpStatus = response.status;
       responseBody = await readOpenRouterResponseBody(response);

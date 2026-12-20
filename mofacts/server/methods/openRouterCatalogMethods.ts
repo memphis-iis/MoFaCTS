@@ -1,4 +1,5 @@
 import { Meteor } from 'meteor/meteor';
+import { fetchOpenRouter } from '../../common/lib/openRouterFetch';
 import {
   isOpenRouterReasoningLevel,
   OPENROUTER_REASONING_LEVELS,
@@ -188,11 +189,11 @@ export function createOpenRouterModelCatalogService(
     const timeout = setTimeout(() => abortController.abort(), requestTimeoutMs);
     let response: Response;
     try {
-      response = await fetchImpl(OPENROUTER_MODEL_CATALOG_URL, {
+      response = await fetchOpenRouter(OPENROUTER_MODEL_CATALOG_URL, {
         method: 'GET',
         headers: { Accept: 'application/json' },
         signal: abortController.signal,
-      });
+      }, { fetchImpl });
     } catch (error) {
       deps.serverConsole('[OpenRouter] model catalog network request failed', {
         message: readErrorMessage(error),

@@ -28,20 +28,6 @@ export const PUBLIC_ACCOUNT_RATE_LIMITS = Object.freeze({
 export const PUBLIC_READ_RATE_LIMIT = Object.freeze({ requests: 60, windowMs: 60000, scope: 'connection' } as const);
 export const PUBLIC_DEMO_RATE_LIMIT = Object.freeze({ requests: 10, windowMs: 3600000, scope: 'connection' } as const);
 
-export function isRateLimitedOpenRouterMethod(name: string): boolean {
-  return [
-    'callAiContentOpenRouterRequest',
-    'callResolvedOpenRouterJson',
-    'callResolvedOpenRouterEmbeddings',
-    'lookupSparcPrimitive',
-    'publishSparcPrimitive',
-    'reviseSparcPrimitive',
-    'resolveSparcVisualSupport',
-    'prepareSparcVideoCatalogTarget',
-    'saveSparcVideoCatalogPassages'
-  ].includes(name);
-}
-
 export function registerDdpRateLimits(deps: DdpRateLimitDeps) {
   if (rateLimitsRegistered) {
     return;
@@ -167,12 +153,6 @@ export function registerDdpRateLimits(deps: DdpRateLimitDeps) {
     },
     userId(userId: string | null | undefined) { return !!userId; }
   }, 30, 3600000);
-
-  addStudyActivityRule({
-    type: 'method',
-    name: isRateLimitedOpenRouterMethod,
-    userId(userId: string | null | undefined) { return !!userId; }
-  }, 600, 3600000);
 
   DDPRateLimiterWithErrorMessage.setErrorMessage(function(rateLimitResult: RateLimitResult) {
     const { timeToReset, numInvocationsLeft } = rateLimitResult;
