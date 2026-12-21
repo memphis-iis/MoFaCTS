@@ -1,7 +1,7 @@
 import { parseSparcVideoSegment, type SparcVideoSegment } from '../../runtime/sparcVideo';
 import { sparcEvidenceContext } from './sparcEvidenceHistory';
 import { SPARC_ADMINISTRATIVE_REMOVAL_TEXT } from '../../runtime/sparcAdministrativeRemoval';
-import type { SparcPrimitiveReference } from './sparcMoveLibrary';
+import type { SparcContentSource, SparcPrimitiveReference } from './sparcMoveLibrary';
 import { parseSparcSupportedPrompt, SPARC_SUPPORTED_PROMPT_SCHEMA_ID, type SparcSupportedPrompt } from './sparcSupportedPrompt';
 import type { SparcAuthoredDocument, SparcInterfaceEvent, SparcStateTransition, SparcStateWrite, SparcWorkingMemoryFact } from './sparcSessionContracts';
 import { buildSparcDialogueHistory, type SparcUtteranceRequest } from './sparcUtteranceRequest';
@@ -179,7 +179,7 @@ export function createSparcFeedbackRequest(facts: readonly SparcWorkingMemoryFac
 export function createSparcInstructionComponentWrite(params: {
   document: SparcAuthoredDocument; event: SparcInterfaceEvent; request: SparcUtteranceRequest;
   component: 'explanation' | 'richContent' | 'question'; text: string; figure?: SparcPromptFigure;
-  details?: Pick<SparcInstructionComponents, 'choices' | 'referenceAnswer' | 'supportHeading' | 'video'> & { primitiveReference?: SparcPrimitiveReference; administrativeRemoval?: true };
+  details?: Pick<SparcInstructionComponents, 'choices' | 'referenceAnswer' | 'supportHeading' | 'video'> & { sources?: readonly SparcContentSource[]; primitiveReference?: SparcPrimitiveReference; administrativeRemoval?: true };
 }): SparcStateWrite {
   const transition = createSparcDialogueTurnTransition({ document: params.document, event: params.event,
     includeLearner: false, utteranceRequest: params.request, tutorText: params.text });

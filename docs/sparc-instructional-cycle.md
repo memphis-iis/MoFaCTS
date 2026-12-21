@@ -157,6 +157,71 @@ Transactions record each new decision and presentation under its own event. A re
 restores the accepted decision and preserves the identity and content of saved output.
 
 
+## Authored content for a target
+
+An expectation or misconception in `display.autoTutorTargets` may carry `content`: a list of
+explanations and questions written or approved by the lesson author. SPARC uses them before
+its library and before generation. The field is optional and requires a category-aware policy.
+
+```json
+{
+  "clusterKC": "photosynthesis.carbon-source",
+  "text": "The carbon in glucose comes from carbon dioxide in the air.",
+  "category": "fact",
+  "content": [
+    {
+      "kind": "instruction",
+      "text": "A plant builds glucose from carbon dioxide and water. The carbon atoms come from the carbon dioxide.",
+      "sources": [
+        { "label": "Unit 3 reader, page 12", "text": "Carbon dioxide enters the leaf and supplies the carbon in glucose." }
+      ]
+    },
+    {
+      "kind": "instruction",
+      "text": "Labeled carbon shows where the carbon in glucose comes from.",
+      "support": {
+        "supportHeading": "Worked Example",
+        "text": "Give a leaf carbon dioxide made with carbon-14. The glucose it makes contains carbon-14."
+      }
+    },
+    {
+      "kind": "question",
+      "responseFormat": "cloze",
+      "text": "The carbon in glucose comes from _____ in the air.",
+      "referenceAnswer": "carbon dioxide"
+    }
+  ]
+}
+```
+
+- An `instruction` is an explanation, optionally with written `support`. With `support` it serves
+  only moves that ask for written support; without it, only moves that ask for an explanation alone.
+- A `question` has a `responseFormat`: `text`, `cloze`, `multiple-choice` or `true-false`. Text and
+  cloze questions need `referenceAnswer`. The other two need `choices`, a list of `id`, `label` and
+  `correct`.
+- `sources` lists quoted passages. Those of an explanation or its support appear below it in a closed
+  **Source** disclosure. Those of a question appear only in the Content library, because they could give
+  a learner the answer. Sources never enter a prompt.
+
+SPARC selects the target, move and response format as usual. The server then takes the first piece, in
+authored order, that belongs to that target on the current page, fits the move, and has not been used
+in the learner's run. If there is none, SPARC tries its library, then generates. Visual support,
+feedback, orientation and evaluation are never authored. A shown explanation is not repeated in a run,
+even with different support, so a target that needs several turns needs several explanations.
+
+`sparcMoveLibraryService.ts` remains the owner of accepted content. The first time SPARC tries a piece, it
+creates one catalog entry, shared by all learners. Reload, revision and removal work as for other entries,
+and another lesson may reuse the entry at the 0.95 threshold. Editing the piece in the lesson leads to a new
+entry and leaves the old one. History and exports record the source as `authored`, with no similarity.
+
+Learners' copies of a lesson omit `content`, which holds the answers. The lesson owner's copy keeps it,
+so opening a lesson and then editing it cannot drop the field.
+
+Upload validation names the target and piece of each error, for example
+`expectations[0] (photosynthesis.carbon-source).content[2]: Cloze question requires exactly one _____ blank in a meaningful statement`.
+A piece may hold 3 KiB with its sources, because history stores an accepted instruction twice in one 16 KiB
+field, beside the learner's answer. A very long answer or page ID can still exceed that field.
+
 ## Joint instruction composition and durable stages, October 24, 2026
 
 ### Assessment context and prompt-cache reuse

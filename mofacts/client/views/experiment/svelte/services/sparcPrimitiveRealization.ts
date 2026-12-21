@@ -20,7 +20,7 @@ export async function realizeSparcPrimitive(
   if (!eventId) throw new Error('Primitive retrieval requires a production event');
   let source: SparcPrimitiveReference['source'] | null = null;
   let status: 'returned' | 'failed' = 'failed';
-  const query: SparcPrimitiveQuery = { tdfId: params.tdfId, sessionId: params.sessionId, eventId, context, previousQuestions,
+  const query: SparcPrimitiveQuery = { tdfId: params.tdfId, ...(request.pageId ? { pageId: request.pageId } : {}), sessionId: params.sessionId, eventId, context, previousQuestions,
     queryText: sparcInstructionalNeedText(instructionalNeed(request, params.dependencies)) };
   try {
     const result = await params.library.lookup(query);

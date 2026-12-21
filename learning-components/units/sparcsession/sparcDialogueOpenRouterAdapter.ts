@@ -727,7 +727,7 @@ export function createSparcDialogueOpenRouterAdapter(
       if (!checkpoint && (explanation !== null || richContent !== null)) throw new Error('An incomplete unpaired instruction cannot resume as a matched instruction');
       if (!checkpoint && options.moveLibrary) {
         if (!options.tdfId || !request.historySessionId) throw new Error('Instruction library requires durable session context');
-        const query = { tdfId: options.tdfId, sessionId: request.historySessionId, eventId: String(request.selectedAction.snapshotId),
+        const query = { tdfId: options.tdfId, ...(request.pageId ? { pageId: request.pageId } : {}), sessionId: request.historySessionId, eventId: String(request.selectedAction.snapshotId),
           context: primitiveContext(request, 'instruction', {}, readingLevel), previousQuestions,
           queryText: sparcInstructionalNeedText(instructionalNeed(request, {})) };
         const found = await options.moveLibrary.lookup(query);

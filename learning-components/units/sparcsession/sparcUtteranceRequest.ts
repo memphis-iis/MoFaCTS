@@ -20,6 +20,8 @@ export type SparcUtteranceRequest = {
   readonly orientationOwned?: boolean;
   /** Canonical lesson-session identity; distinct from provider prefix-cache correlation. */
   readonly historySessionId?: string;
+  /** Lesson page that owns the selected target. */
+  readonly pageId?: string;
   readonly instructionCheckpoint?: SparcInstructionCheckpoint;
   readonly onInstructionCheckpoint?: (checkpoint: SparcInstructionCheckpoint) => Promise<void>;
   readonly realizedInstruction?: Readonly<Partial<SparcInstructionComponents>>;
@@ -153,7 +155,7 @@ export function buildSparcDialogueHistory(
 /** Keep assessment and production diagnostics in history, outside the preview generation and retrieval request. */
 export function previewInstructionRequest(request: SparcUtteranceRequest, facts: readonly SparcWorkingMemoryFact[]): SparcUtteranceRequest {
   const { problemStatement, targetType, action, targetId, contentTexts, targetContent, moveDefinition,
-    historySessionId, orientationOwned, sourceRuleId } = request;
+    historySessionId, pageId, orientationOwned, sourceRuleId } = request;
   const snapshotId = request.selectedAction.snapshotId;
   const dialogueHistory = factsByType(facts, 'dialogue.utterance').flatMap(fact => {
     const slots = fact.slots;
@@ -168,7 +170,7 @@ export function previewInstructionRequest(request: SparcUtteranceRequest, facts:
   });
   return { learningPreview: true, problemStatement, targetType, action, targetId, contentTexts, targetContent,
     selectedAction: { snapshotId }, moveDefinition, responseModifiers: [], dialogueHistory,
-    ...(historySessionId ? { historySessionId } : {}), ...(orientationOwned ? { orientationOwned } : {}),
+    ...(historySessionId ? { historySessionId } : {}), ...(pageId ? { pageId } : {}), ...(orientationOwned ? { orientationOwned } : {}),
     ...(sourceRuleId ? { sourceRuleId } : {}) };
 }
 

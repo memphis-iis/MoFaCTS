@@ -1,6 +1,7 @@
 import { resolveSparcLearningPreview } from '../../../learning-components/runtime/sparcLearningPreviewConfig';
 import { SPARC_INSTRUCTIONAL_POLICY_IDS, isSparcCategorizedPolicy } from '../../../learning-components/runtime/sparcInstructionalPolicies';
 import { sparcTargetCategoryFields } from '../../../learning-components/runtime/sparcTargetCategories';
+import { sparcAuthoredContentErrors } from '../../../learning-components/runtime/sparcAuthoredContent';
 import { resolveSparcOrientationMode } from '../../../learning-components/runtime/sparcOrientationMode';
 
 export type AutoTutorValidationResult = {
@@ -198,6 +199,7 @@ function validateSparcAutoTutorTargets(
     }
     try { sparcTargetCategoryFields(expectation.category, `${expectationPrefix} (${String(expectation.clusterKC)})`, categorized); }
     catch (error) { errors.push(error instanceof Error ? error.message : String(error)); }
+    errors.push(...sparcAuthoredContentErrors(expectation.content, `${expectationPrefix} (${String(expectation.clusterKC)})`, categorized));
   });
 
   const misconceptions = Array.isArray(autoTutorTargets.misconceptions) ? autoTutorTargets.misconceptions : [];
@@ -215,6 +217,7 @@ function validateSparcAutoTutorTargets(
     }
     try { sparcTargetCategoryFields(misconception.category, `${misconceptionPrefix} (${String(misconception.id)})`, categorized); }
     catch (error) { errors.push(error instanceof Error ? error.message : String(error)); }
+    errors.push(...sparcAuthoredContentErrors(misconception.content, `${misconceptionPrefix} (${String(misconception.id)})`, categorized));
   });
 }
 

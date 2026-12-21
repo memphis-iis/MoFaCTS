@@ -405,6 +405,7 @@ describe('SPARC dialogue OpenRouter provider', function() {
       moveLibrary: {
         async lookup(query) {
           expect(query.sessionId).to.equal('canonical-history-session');
+          expect(query.pageId).to.equal('lesson-page');
           expect(query.context.specification).to.contain(definition.promptVersion);
           order.push(`lookup:${query.context.kind}`);
           return { status: 'hit', content: { text: `Saved ${query.context.kind}`,
@@ -415,7 +416,7 @@ describe('SPARC dialogue OpenRouter provider', function() {
       },
     });
     const result = await provider.generateTutorUtterance({ ...utteranceRequest, action: definition.moveId, moveDefinition: definition,
-      selectedAction: { snapshotId: 'event' }, historySessionId: 'canonical-history-session',
+      selectedAction: { snapshotId: 'event' }, historySessionId: 'canonical-history-session', pageId: 'lesson-page',
       onInstructionCheckpoint: async checkpoint => { order.push(`persist:instruction:${checkpoint.stage}`); },
       onInstructionComponent: async kind => { order.push(`persist:${kind}`); } }) as SparcInstructionComponents;
     expect(result.question).to.equal('Saved question');

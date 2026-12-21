@@ -17,7 +17,8 @@ describe('Administrative removal rendering', () => {
   it('stamps only the deleted field and leaves journaled values and neighboring content unchanged', () => {
     const nodes = [{ id: 'move:instruction', primitiveReference: { entryId: 'explanation' }, children: [
       { id: 'explanation', value: 'Explain', primitiveReference: { entryId: 'explanation' } },
-      { id: 'question', value: 'Old question', primitiveReference: { entryId: 'removed', priorNodeId: 'earlier' }, choices: [{ correct: true }] },
+      { id: 'question', value: 'Old question', primitiveReference: { entryId: 'removed', priorNodeId: 'earlier' }, choices: [{ correct: true }],
+        sources: [{ label: 'Reader', text: 'Passage' }] },
     ] }];
     const before = JSON.stringify(nodes);
     assert.deepEqual(sparcContentReferenceIds(nodes), ['explanation', 'removed']);
@@ -26,6 +27,7 @@ describe('Administrative removal rendering', () => {
     const field = projected[0]!.children![1]!;
     assert.equal(field.value, SPARC_ADMINISTRATIVE_REMOVAL_TEXT);
     assert.equal('choices' in field, false);
+    assert.equal('sources' in field, false);
     assert.equal(field.primitiveReference.priorNodeId, undefined);
     assert.equal(JSON.stringify(nodes), before);
   });

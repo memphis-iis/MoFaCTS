@@ -13,6 +13,7 @@ type Context = { userId?: string | null; connection?: { id?: string } | null; un
 export function createSparcMoveLibraryMethods(deps: { store: MoveStore;
   requireMockLibraryUser: RequireMockLibraryUser;
   getMethodAuthorizationDeps(): MethodAuthorizationDeps;
+  loadLessonPages?(tdfId: string): Promise<unknown>;
   videoReuseStatus?(videos: readonly SparcVideoSegment[]): Promise<Map<string, boolean>>;
   verifyFigure(assetId: string): Promise<void> }) {
   const auth = (ctx: Context) => requireUserWithRoles(deps.getMethodAuthorizationDeps(), { userId: ctx.userId, roles: ['admin'] });
@@ -23,6 +24,7 @@ export function createSparcMoveLibraryMethods(deps: { store: MoveStore;
     return userId;
   }
   const service = () => createMoveLibraryService({ store: deps.store, embeddingModel: SPARC_FIGURE_LIBRARY_SETTINGS.embeddingModel,
+    ...(deps.loadLessonPages ? { loadLessonPages: deps.loadLessonPages } : {}),
     ...(deps.videoReuseStatus ? { videoReuseStatus: deps.videoReuseStatus } : {}),
     verifyFigure: deps.verifyFigure });
   const checked = async <T>(work: Promise<T>): Promise<T> => {

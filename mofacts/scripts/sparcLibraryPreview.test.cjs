@@ -44,6 +44,13 @@ it('projects saved categorized support with the learner heading, figure and dura
   assert.equal(JSON.stringify(entry), before, 'Inspection must not mutate saved content');
 });
 
+it('shows each part of an instruction with its own sources', () => {
+  const sources = [{ label: 'Reader', text: 'Passage' }];
+  const { children } = sparcLibraryPreviewNode({ id: 'cited1', kind: 'instruction', move: 'instruction.dynamic.explanation-rich-question.text',
+    content: { text: 'Explanation', sources, support: { text: 'Case' } } });
+  assert.deepEqual(children.map(child => child.sources), [sources, undefined]);
+});
+
 it('displays every saved choice through the learner answer nodes without enabling learner execution', () => {
   const entry = { id: 'question1', kind: 'question', move: 'instruction.dynamic.question.multiple-choice',
     content: { text: 'Which one?', choices: [{ id: 'a', label: 'A', correct: false }, { id: 'b', label: 'B', correct: true }, { id: 'c', label: 'C', correct: false }] } };

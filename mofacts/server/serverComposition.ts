@@ -158,6 +158,7 @@ import {
 } from '../common/loggingSettings';
 import { createServerVerbosityObserverCallbacks } from './lib/serverVerbosityObserver';
 import { ensurePublicDemoCleanupIndex, purgeExpiredPublicDemoUsers } from './lib/publicDemoCleanup';
+import { omitSparcAuthoredContent } from '../../learning-components/runtime/sparcAuthoredContent';
 
 const MeteorAny = Meteor as any;
 
@@ -266,6 +267,7 @@ function removeRuntimeTdfSecrets<T>(tdf: T): T {
     delete setspec.textToSpeechAPIKey;
     delete setspec.openRouterApiKey;
   }
+  omitSparcAuthoredContent(copy?.rawStimuliFile);
   return copy;
 }
 
@@ -1110,6 +1112,8 @@ export const asyncMethods: Record<string, unknown> = {
     loadTdf: async id => await Tdfs.findOneAsync({ _id: id }, { fields: { 'content.tdfs.tutor.setspec': 1,
       'content.tdfs.tutor.unit.sparcsession': 1, 'rawStimuliFile.setspec.sparcPages': 1 } }) ?? undefined }),
   ...createSparcMoveLibraryMethods({ requireMockLibraryUser, store: createSparcMoveStore(), getMethodAuthorizationDeps,
+    loadLessonPages: async tdfId => (await Tdfs.findOneAsync({ _id: tdfId }, { fields: { 'rawStimuliFile.setspec.sparcPages.pageId': 1,
+      'rawStimuliFile.setspec.sparcPages.display.autoTutorTargets': 1 } }))?.rawStimuliFile?.setspec?.sparcPages,
     videoReuseStatus: sparcVideoReuseStatus,
     async verifyFigure(assetId) {
       if (!await DynamicAssets.collection.findOneAsync({ _id: assetId, 'meta.ready': true, 'meta.figureLibraryVersion': { $exists: true } })) throw new SparcCandidateUnusableError('Reusable figure asset is unavailable');

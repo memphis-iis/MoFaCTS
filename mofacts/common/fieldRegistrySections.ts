@@ -313,9 +313,11 @@ export function createStimSchemaFromRegistry(): Record<string, unknown> {
                   autoTutorTargets: { type: 'object', properties: {
                     expectations: { type: 'array', items: { type: 'object', properties: {
                       category: { type: 'string', enum: [...SPARC_TARGET_CATEGORIES], description: 'Complete authored fact/model/rule combination. Required for category-aware dynamic policies by upload validation.' },
+                      content: { type: 'array', items: { type: 'object' }, description: 'Authored explanations and questions that SPARC uses for this target before its library or generation.' },
                     } } },
                     misconceptions: { type: 'array', items: { type: 'object', properties: {
                       category: { type: 'string', enum: [...SPARC_TARGET_CATEGORIES], description: 'Category of the intended corrective understanding.' },
+                      content: { type: 'array', items: { type: 'object' }, description: 'Authored explanations and questions that SPARC uses for this target before its library or generation.' },
                     } } },
                   } },
                   worksheet: { type: 'object', additionalProperties: false,

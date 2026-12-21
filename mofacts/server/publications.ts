@@ -31,6 +31,7 @@ import { registerDefaultPublication } from './securitySurfaces/registerDefaultPu
 import { registerNamedPublication } from './securitySurfaces/registerNamedPublication.ts';
 import { participantProgressLessonIds } from './lib/participantProgressScope';
 import { participantConnectionRoot } from './lib/participantSession';
+import { SPARC_AUTHORED_CONTENT_EXCLUSION_FIELDS } from '../../learning-components/runtime/sparcAuthoredContent';
 
 const publicBranding = Object.freeze({ kind: 'public', applicationRateLimit: 'none' } as const);
 const adminPublication = Object.freeze({ kind: 'role', role: 'admin' } as const);
@@ -98,6 +99,13 @@ export const TDF_RUNTIME_SECRET_EXCLUSION_FIELDS = {
     'content.tdfs.tutor.setspec.textToSpeechAPIKey': 0,
     'content.tdfs.tutor.setspec.openRouterApiKey': 0
 };
+
+/** Learners do not receive authored SPARC content. The owner does: the editor shares this
+ * client document, and saving a copy without the field would delete it. */
+export function runtimeLessonFields(userId: string | null, lesson: { ownerId?: unknown }) {
+    return isTdfOwner(userId, lesson) ? TDF_RUNTIME_SECRET_EXCLUSION_FIELDS
+        : { ...TDF_RUNTIME_SECRET_EXCLUSION_FIELDS, ...SPARC_AUTHORED_CONTENT_EXCLUSION_FIELDS };
+}
 
 // ===== Admin user-page snapshots =====
 // User membership is a page snapshot: Change Streams cannot represent a moving
@@ -334,7 +342,7 @@ registerNamedPublication(Meteor, 'currentTdf', {
     if (assignedRoots.includes(id)) return this.ready();
     const assignedConditions = await lessonFamilyResolver.resolveConditionChildIdsForRootIds(assignedRoots);
     if (assignedConditions.includes(id)) return this.ready();
-    return Tdfs.find({ _id: id }, { fields: TDF_RUNTIME_SECRET_EXCLUSION_FIELDS });
+    return Tdfs.find({ _id: id }, { fields: runtimeLessonFields(this.userId, tdf) });
 });
 
 // Publication for content/TDF editor - returns TDF with full content for editing
@@ -445,7 +453,8 @@ registerNamedPublication(Meteor, 'tdfByExperimentTarget', {
     if (!family) return this.ready();
     return Tdfs.find(
         { _id: { $in: family.tdfIds } },
-        { fields: TDF_RUNTIME_SECRET_EXCLUSION_FIELDS },
+        // Every lesson in a family has the root's owner.
+        { fields: runtimeLessonFields(this.userId, family.root) },
     );
 });
 

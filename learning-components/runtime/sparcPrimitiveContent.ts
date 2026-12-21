@@ -4,9 +4,18 @@ import { parseSparcVideoSegment } from './sparcVideo';
 import { parseSparcQuestionChoices } from './sparcQuestionChoiceContract';
 import { isSparcChoiceFormat, requireSparcReferenceAnswer, validateSparcClozeQuestion, SPARC_QUESTION_RESPONSE_FORMATS } from './sparcTargetCategories';
 
-export function validatePrimitiveContent(value: SparcPrimitiveContent, context: SparcPrimitiveContext, unresolvedVisual = false): SparcPrimitiveContent {
+function validateSources(sources: unknown): void {
+  const valid = Array.isArray(sources) && sources.length > 0 && sources.every(source => source
+    && Object.keys(source).every(key => key === 'label' || key === 'text')
+    && [source.label, source.text].every(value => typeof value === 'string' && value.trim()));
+  if (!valid) throw new Error('Sources require a nonempty list of label and text entries');
+}
+
+export function validatePrimitiveContent(value: SparcPrimitiveContent,
+  context: Pick<SparcPrimitiveContext, 'kind' | 'components' | 'responseFormat' | 'supportKind'>, unresolvedVisual = false): SparcPrimitiveContent {
+  if (value?.sources !== undefined) validateSources(value.sources);
   if (context.kind === 'instruction') {
-    if (Object.keys(value ?? {}).some(key => !['text', 'support'].includes(key))) throw new Error('Unexpected instruction field');
+    if (Object.keys(value ?? {}).some(key => !['text', 'support', 'sources'].includes(key))) throw new Error('Unexpected instruction field');
     const explanationContext = { ...context, kind: 'explanation' as const };
     delete explanationContext.supportKind;
     validatePrimitiveContent({ text: value.text }, explanationContext);
@@ -20,7 +29,7 @@ export function validatePrimitiveContent(value: SparcPrimitiveContent, context: 
     return value;
   }
   if (typeof value?.text !== 'string' || !value.text.trim()) throw new Error('Invalid primitive text');
-  if (Object.keys(value).some(k => !['text', 'figure', 'video', 'choices', 'supportHeading', 'referenceAnswer'].includes(k))) throw new Error('Unexpected primitive field');
+  if (Object.keys(value).some(k => !['text', 'figure', 'video', 'choices', 'supportHeading', 'referenceAnswer', 'sources'].includes(k))) throw new Error('Unexpected primitive field');
   if (context.supportKind === 'visual' && !value.video && !value.figure) throw new Error('The visual move requires a video or image');
   if (context.supportKind === 'written' && (value.video || value.figure)) throw new Error('The written move cannot select visual support');
   if (/<\s*(script|iframe|input|button|style)|\bon\w+\s*=|javascript:/i.test(value.text)) throw new Error('Unsafe instructional markup');

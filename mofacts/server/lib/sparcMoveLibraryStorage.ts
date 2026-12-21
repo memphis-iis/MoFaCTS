@@ -1,9 +1,9 @@
 import { Mongo } from 'meteor/mongo';
 import { collectionMongoName } from '../../common/collectionOwnership';
-import { type MoveEntry, type MoveRequest, type MoveStore } from './sparcMoveLibraryService';
+import { SparcCandidateUnusableError, type MoveEntry, type MoveRequest, type MoveStore } from './sparcMoveLibraryService';
 import { SparcInstructionalLibrary } from './sparcInstructionalLibraryStorage';
 import { recordBrowseChanges, withInstructionalTransaction } from './sparcFigureBrowseStorage';
-import { isSparcAdministrativeRemoval } from './sparcLibraryCurationStorage';
+import { isSparcAdministrativeRemoval, SparcInstructionalRemovals } from './sparcLibraryCurationStorage';
 import { sparcCatalogUseKeys } from './sparcContentUse';
 import { getSparcContentUseStorage } from './sparcContentUseMongo';
 
@@ -50,8 +50,11 @@ export function createSparcMoveStore(): MoveStore {
     saveRequest: value => getSparcContentUseStorage().saveRequest(value),
     entry: async id => await SparcMoveLibrary.findOneAsync(id) ?? undefined,
     async saveEntry(entry) {
-      if (await isSparcAdministrativeRemoval(entry._id)) throw new Error('Cannot restore administratively removed content');
       await withInstructionalTransaction(async session => {
+        // Check inside the transaction: two learners may insert one authored entry while an administrator deletes it.
+        if (await SparcInstructionalRemovals.rawCollection().findOne({ _id: entry._id }, { session })) {
+          throw new SparcCandidateUnusableError('Cannot restore administratively removed content');
+        }
         const saved = await SparcMoveLibrary.rawCollection().updateOne({ _id: entry._id },
           { $setOnInsert: { ...entry, contentUseKeys: sparcCatalogUseKeys(entry) } }, { upsert: true, session });
         if (saved.upsertedCount) await recordBrowseChanges(session, [entry._id], 'addition');
