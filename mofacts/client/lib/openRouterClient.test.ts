@@ -4,8 +4,6 @@ import { fetchOpenRouter } from '../../common/lib/openRouterFetch';
 import {
   callOpenRouterEmbeddings,
   callOpenRouterJson,
-  OPENROUTER_CHAT_COMPLETIONS_URL,
-  OPENROUTER_EMBEDDINGS_URL,
 } from './openRouterClient';
 import {
   clearAiFlowEvents,
@@ -13,20 +11,69 @@ import {
 } from './aiFlowLogger';
 
 describe('openRouterClient', function() {
+  const env = process.env;
+
   beforeEach(function() {
     clearAiFlowEvents();
+    process.env = { ...env };
+    delete process.env.MOFACTS_OPENROUTER_API_BASE_URL;
   });
 
   afterEach(function() {
     sinon.restore();
     clearAiFlowEvents();
+    process.env = env;
   });
 
   const chat = () => callOpenRouterJson({
     model: 'test/model', apiKey: 'synthetic-key', messages: [{ role: 'user', content: 'Synthetic prompt' }],
     intent: { title: 'Connection test', parse: value => value },
   });
+  const embed = () => callOpenRouterEmbeddings({ model: 'test/model', apiKey: 'synthetic-key', input: ['text'] });
   const failure = (code: string) => new TypeError('fetch failed', { cause: Object.assign(new Error(), { code }) });
+
+  it('sends chat and embedding requests to the gateway named by the server', async function() {
+    const send = sinon.stub(globalThis, 'fetch').callsFake(async () =>
+      Response.json({ choices: [{ message: { content: '{"ok":true}' } }], data: [{ embedding: [1] }] }));
+    const requestedUrls = async (gateway: string) => {
+      send.resetHistory();
+      process.env.MOFACTS_OPENROUTER_API_BASE_URL = gateway;
+      await chat();
+      await embed();
+      return send.args.map(([url]) => url);
+    };
+    expect(await requestedUrls('https://gateway.operator.test/v1/')).to.deep.equal([
+      'https://gateway.operator.test/v1/chat/completions',
+      'https://gateway.operator.test/v1/embeddings',
+    ]);
+    expect(await requestedUrls(' ')).to.deep.equal([
+      'https://openrouter.ai/api/v1/chat/completions',
+      'https://openrouter.ai/api/v1/embeddings',
+    ]);
+  });
+
+  it('removes the request key from errors, whatever its format', async function() {
+    const send = sinon.stub(globalThis, 'fetch');
+    const plainBody = 'Bad key synthetic-key';
+    const escapedBody = '{"error":{"message":"Bad key synthetic\\u002dkey"}}';
+    const detailedBody = JSON.stringify({ error: {
+      message: plainBody,
+      type: 'synthetic-key',
+      metadata: { provider_name: 'synthetic-key', raw: 'synthetic-key' },
+    } });
+    for (const call of [chat, embed]) {
+      for (const body of [plainBody, escapedBody, detailedBody]) {
+        send.resolves(new Response(body, { status: 401 }));
+        const error = await call().catch(e => e);
+        expect(error.message).to.include('Bad key [redacted OpenRouter key]');
+        expect(JSON.stringify([error, error.message])).not.to.include('synthetic-key');
+      }
+    }
+    // A provider can also report an error with status 200.
+    send.callsFake(async () => new Response(escapedBody));
+    expect((await embed().catch(e => e)).message).to.equal('Bad key [redacted OpenRouter key]');
+    expect(JSON.stringify(getRecentAiFlowEvents())).not.to.include('synthetic-key');
+  });
 
   it('retries a connection timeout with the identical generation and records one successful request', async function() {
     const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -81,7 +128,7 @@ describe('openRouterClient', function() {
     const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const controller = new AbortController();
     const send = sinon.stub(globalThis, 'fetch').rejects(failure('UND_ERR_CONNECT_TIMEOUT'));
-    const result = fetchOpenRouter(OPENROUTER_CHAT_COMPLETIONS_URL, { signal: controller.signal }).catch(e => e);
+    const result = fetchOpenRouter('https://openrouter.ai/api/v1/chat/completions', { signal: controller.signal }).catch(e => e);
     await clock.tickAsync(500);
     controller.abort();
     expect(await result).to.equal(controller.signal.reason);
@@ -132,7 +179,7 @@ describe('openRouterClient', function() {
       costUsd: 0.001,
     });
     const [url, request] = fetchStub.firstCall.args as [string, RequestInit];
-    expect(url).to.equal(OPENROUTER_CHAT_COMPLETIONS_URL);
+    expect(url).to.equal('https://openrouter.ai/api/v1/chat/completions');
     expect((request.headers as Record<string, string>).Authorization).to.equal('Bearer sk-or-v1-test');
     const body = JSON.parse(String(request.body));
     expect(result.requestBody).to.deep.equal(body);
@@ -492,7 +539,7 @@ describe('openRouterClient', function() {
     expect(result.costUsd).to.be.closeTo(0.0003, 0.0000000001);
     expect(fetchStub.callCount).to.equal(1);
     const [url, request] = fetchStub.firstCall.args as [string, RequestInit];
-    expect(url).to.equal(OPENROUTER_EMBEDDINGS_URL);
+    expect(url).to.equal('https://openrouter.ai/api/v1/embeddings');
     expect(JSON.parse(String(request.body))).to.deep.equal({
       model: 'google/gemini-embedding-001',
       input: ['first idea', 'second idea'],

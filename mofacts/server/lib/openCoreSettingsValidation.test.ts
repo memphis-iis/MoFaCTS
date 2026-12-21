@@ -74,6 +74,19 @@ describe('open-core settings validation', function() {
     expect(result.issues).to.deep.equal([]);
   });
 
+  it('accepts a plain OpenRouter gateway address and rejects any other', function() {
+    const issuePaths = (gateway: string) => validateOpenCoreSettings(completeSettings, {
+      ...completeEnv,
+      MOFACTS_OPENROUTER_API_BASE_URL: gateway,
+    }).issues.map(issue => issue.path);
+    for (const gateway of ['', 'https://gateway.operator.test/v1/', 'http://gateway:8080/api/v1']) {
+      expect(issuePaths(gateway)).to.deep.equal([]);
+    }
+    for (const gateway of ['gateway/v1', 'ftp://gateway/v1', 'https://user:pass@gateway/v1', 'https://gateway/v1?key=value']) {
+      expect(issuePaths(gateway)).to.deep.equal(['MOFACTS_OPENROUTER_API_BASE_URL']);
+    }
+  });
+
   it('requires first-admin and owner settings', function() {
     const result = validateOpenCoreSettings({
       ...completeSettings,

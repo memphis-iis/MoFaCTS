@@ -49,6 +49,12 @@ Optional integrations:
 - `saml.memphis`: required only when `saml.memphis.enabled` is true.
 - `storage.backend`: `local` by default; `s3` enables the S3-compatible object storage adapter and must not silently fall back to local storage.
 
+OpenRouter-compatible gateway:
+
+- `MOFACTS_OPENROUTER_API_BASE_URL`: optional environment variable. When set, model requests go to this address instead of `https://openrouter.ai/api/v1`. It must be an HTTP or HTTPS URL without credentials, a query, or a fragment; otherwise the app refuses to start.
+
+The app appends `/chat/completions`, `/embeddings`, `/models`, and `/responses` (teaching images) to the address. The gateway must accept OpenRouter's request and response formats and must list models without a key. Name only a gateway you trust, and use HTTPS outside the private deployment network: requests carry learner text and an OpenRouter key, which may be one saved by a user or a lesson. Requests run on the server; the setting is not sent to browsers. After a change, recreate the app container. A restart keeps the old value.
+
 Local storage settings:
 
 - `storage.local.dynamicAssetsPath`: app-served dynamic assets path. Set this explicitly to the durable host-mounted directory in each environment.

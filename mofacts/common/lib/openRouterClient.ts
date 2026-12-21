@@ -4,14 +4,11 @@ import {
   type AiFlowTelemetry,
 } from './aiFlowLogger';
 import { extractJsonValue } from './jsonExtraction';
-import { fetchOpenRouter } from './openRouterFetch';
+import { fetchOpenRouter, openRouterApiUrl } from './openRouterFetch';
 import {
   normalizeOpenRouterReasoningLevel,
   type OpenRouterReasoningLevel,
 } from './openRouterModelCatalog';
-
-export const OPENROUTER_CHAT_COMPLETIONS_URL = 'https://openrouter.ai/api/v1/chat/completions';
-export const OPENROUTER_EMBEDDINGS_URL = 'https://openrouter.ai/api/v1/embeddings';
 
 export type OpenRouterMessage = {
   role: 'system' | 'user' | 'assistant';
@@ -171,7 +168,9 @@ function getOpenRouterReferer(): string {
   return typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
 }
 
-async function readOpenRouterResponseBody(response: Response): Promise<unknown> {
+async function readOpenRouterResponseBody(response: Response, apiKey: string): Promise<unknown> {
+  // An error may repeat the request key, and a gateway's key can have any format.
+  const redactKey = (value: string) => value.split(apiKey).join('[redacted OpenRouter key]');
   const text = await response.text();
   if (!text.trim()) {
     if (!response.ok) {
@@ -180,10 +179,15 @@ async function readOpenRouterResponseBody(response: Response): Promise<unknown> 
     throw new Error('OpenRouter response was empty');
   }
   try {
-    return JSON.parse(text);
+    const body = JSON.parse(text);
+    if (response.ok && !body?.error) {
+      return body;
+    }
+    // Redact the decoded strings, because JSON can escape the key.
+    return JSON.parse(text, (_name, value) => typeof value === 'string' ? redactKey(value) : value);
   } catch {
     if (!response.ok) {
-      throw new Error(`OpenRouter returned non-JSON response for HTTP ${response.status}: ${text.slice(0, 500)}`);
+      throw new Error(`OpenRouter returned non-JSON response for HTTP ${response.status}: ${redactKey(text).slice(0, 500)}`);
     }
     throw new Error('OpenRouter returned non-JSON response');
   }
@@ -475,7 +479,7 @@ export async function callOpenRouterJson<T>(options: OpenRouterCallOptions<T>): 
         : {}),
       ...(options.sessionId ? { sessionIdApplied: true } : {}),
     };
-    const response = await fetchOpenRouter(OPENROUTER_CHAT_COMPLETIONS_URL, {
+    const response = await fetchOpenRouter(openRouterApiUrl('chat/completions'), {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -487,7 +491,7 @@ export async function callOpenRouterJson<T>(options: OpenRouterCallOptions<T>): 
     }, { requestId });
 
     httpStatus = response.status;
-    const responseBody = await readOpenRouterResponseBody(response);
+    const responseBody = await readOpenRouterResponseBody(response, apiKey);
     responseDiagnosticsValue = responseDiagnostics(response, responseBody);
     if (!response.ok) {
       throw new OpenRouterHttpError(
@@ -621,7 +625,7 @@ export async function callOpenRouterEmbeddings(options: OpenRouterEmbeddingOptio
   try {
     let responseBody: unknown;
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const response = await fetchOpenRouter(OPENROUTER_EMBEDDINGS_URL, {
+      const response = await fetchOpenRouter(openRouterApiUrl('embeddings'), {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${apiKey}`,
@@ -637,7 +641,7 @@ export async function callOpenRouterEmbeddings(options: OpenRouterEmbeddingOptio
       }, { requestId });
 
       httpStatus = response.status;
-      responseBody = await readOpenRouterResponseBody(response);
+      responseBody = await readOpenRouterResponseBody(response, apiKey);
       if (!response.ok) {
         throw new Error(redactOpenRouterSecrets(openRouterErrorMessage(responseBody, response.status)));
       }

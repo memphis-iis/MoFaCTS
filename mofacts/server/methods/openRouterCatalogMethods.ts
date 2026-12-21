@@ -1,5 +1,5 @@
 import { Meteor } from 'meteor/meteor';
-import { fetchOpenRouter } from '../../common/lib/openRouterFetch';
+import { fetchOpenRouter, openRouterApiUrl } from '../../common/lib/openRouterFetch';
 import {
   isOpenRouterReasoningLevel,
   OPENROUTER_REASONING_LEVELS,
@@ -9,7 +9,6 @@ import {
 } from '../../common/lib/openRouterModelCatalog';
 import { requireAuthenticatedUser } from '../lib/methodAuthorization';
 
-export const OPENROUTER_MODEL_CATALOG_URL = 'https://openrouter.ai/api/v1/models';
 export const OPENROUTER_MODEL_CATALOG_CACHE_TTL_MS = 15 * 60 * 1000;
 export const OPENROUTER_MODEL_CATALOG_TIMEOUT_MS = 15 * 1000;
 
@@ -189,7 +188,7 @@ export function createOpenRouterModelCatalogService(
     const timeout = setTimeout(() => abortController.abort(), requestTimeoutMs);
     let response: Response;
     try {
-      response = await fetchOpenRouter(OPENROUTER_MODEL_CATALOG_URL, {
+      response = await fetchOpenRouter(openRouterApiUrl('models'), {
         method: 'GET',
         headers: { Accept: 'application/json' },
         signal: abortController.signal,

@@ -6,6 +6,12 @@ import { sparcLibraryFixture } from '../lib/sparcFigureLibraryService.test';
 import type { SparcFigureLibraryStore } from '../lib/sparcFigureLibraryService';
 
 describe('SPARC private supported Prompt image contracts', () => {
+  const env = process.env;
+  beforeEach(() => {
+    process.env = { ...env };
+    delete process.env.MOFACTS_OPENROUTER_API_BASE_URL;
+  });
+  afterEach(() => { process.env = env; });
   function fixture(figureLibrary?: SparcFigureLibraryStore) {
     let providerCalls = 0;
     const assets = new Map<string, Record<string, any>>();
@@ -189,6 +195,16 @@ describe('SPARC private supported Prompt image contracts', () => {
     assert.ok(read.dataUrl!.startsWith('data:image/png;base64,'));
     assert.equal(Object.prototype.hasOwnProperty.call(asset.meta, 'displayWidth'), false);
     assert.equal(f.providerCalls(), 1);
+  });
+  it('sends image requests to the gateway named by the server', async () => {
+    process.env.MOFACTS_OPENROUTER_API_BASE_URL = 'https://gateway.operator.test/v1';
+    const urls: unknown[] = [];
+    const unavailable = (async (url: unknown) => {
+      urls.push(url);
+      return new Response('', { status: 503 });
+    }) as typeof fetch;
+    await assert.rejects(generateSparcPromptImage('synthetic-api-key', 'Brief', unavailable), /HTTP 503/);
+    assert.deepEqual(urls, ['https://gateway.operator.test/v1/responses']);
   });
   it('uses GPT-6.1 Sol with the pinned OpenAI image tool and rejects incomplete or invalid image output', async () => {
     const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]);

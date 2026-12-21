@@ -182,6 +182,19 @@ function validateRedis(issues: SettingsValidationIssue[], settings: UnknownRecor
   }
 }
 
+/** Checked at startup and by deployment readiness. */
+export function validateOpenRouterBaseUrl(issues: SettingsValidationIssue[], env: NodeJS.ProcessEnv) {
+  const path = 'MOFACTS_OPENROUTER_API_BASE_URL';
+  const value = String(env[path] || '').trim();
+  if (!value) {
+    return;
+  }
+  validateUrl(issues, path, value, ['http:', 'https:']);
+  if (/[?#@]/.test(value)) {
+    addIssue(issues, path, 'must not contain credentials, a query, or a fragment');
+  }
+}
+
 export function validateOpenCoreSettings(
   rawSettings: unknown,
   env: NodeJS.ProcessEnv = process.env
@@ -251,6 +264,7 @@ export function validateOpenCoreSettings(
   validateMeteorContainment(issues, env);
   validateAccountsClientStorage(issues, settings);
   validateRedis(issues, settings, env);
+  validateOpenRouterBaseUrl(issues, env);
   try {
     configuredDailyLessonPackageLimits(settings);
   } catch (error) {
