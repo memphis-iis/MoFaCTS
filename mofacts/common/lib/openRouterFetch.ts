@@ -1,6 +1,14 @@
 import { createAiFlowRequestId, recordAiFlowEvent } from './aiFlowLogger';
 
 const CONNECT_RETRY_DELAYS_MS = [1000, 2000, 4000] as const;
+const DEFAULT_API_BASE_URL = 'https://openrouter.ai/api/v1';
+
+/** Provider requests run on the server, where an operator may name a compatible gateway. */
+export function openRouterApiUrl(path: string): string {
+  const configured = typeof process === 'undefined' ? '' : process.env?.MOFACTS_OPENROUTER_API_BASE_URL?.trim();
+  const baseUrl = (configured || DEFAULT_API_BASE_URL).replace(/\/+$/, '');
+  return `${baseUrl}/${path}`;
+}
 
 // Only retry failures establishing a connection. A dropped socket or a response
 // timeout can mean a paid generation was already accepted.
@@ -39,7 +47,7 @@ export async function fetchOpenRouter(
   for (let attempt = 0; ; attempt++) {
     init.signal?.throwIfAborted();
     try {
-      return await fetchImpl(url, init);
+      return await fetchImpl(url, { ...init, redirect: 'error' });
     } catch (error) {
       init.signal?.throwIfAborted();
       const delay = CONNECT_RETRY_DELAYS_MS[attempt];

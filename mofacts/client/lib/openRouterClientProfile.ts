@@ -1,14 +1,9 @@
 import { Meteor } from 'meteor/meteor';
-import {
-  OPENROUTER_CHAT_COMPLETIONS_URL,
-  testOpenRouterConnection,
-} from './openRouterClient';
+import { testOpenRouterConnection } from './openRouterClient';
 import {
   normalizeOpenRouterReasoningLevel,
   type OpenRouterReasoningLevel,
 } from '../../common/lib/openRouterModelCatalog';
-
-export { OPENROUTER_CHAT_COMPLETIONS_URL };
 
 const MeteorAny = Meteor as typeof Meteor & { callAsync: (name: string, ...args: any[]) => Promise<any> };
 

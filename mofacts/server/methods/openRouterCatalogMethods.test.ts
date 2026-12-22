@@ -38,6 +38,22 @@ const providerCatalog = {
 };
 
 describe('openRouterCatalogMethods', function() {
+  it('reads the catalog from the gateway named by the server', async function() {
+    const env = process.env;
+    process.env = { ...env, MOFACTS_OPENROUTER_API_BASE_URL: 'https://gateway.operator.test/v1' };
+    const urls: unknown[] = [];
+    const fetchImpl = (async (url: unknown) => {
+      urls.push(url);
+      return response(providerCatalog);
+    }) as typeof fetch;
+    try {
+      await createOpenRouterModelCatalogService({ serverConsole() {}, fetchImpl }).getCatalog();
+    } finally {
+      process.env = env;
+    }
+    expect(urls).to.deep.equal(['https://gateway.operator.test/v1/models']);
+  });
+
   it('sanitizes provider entries to the shared catalog contract', function() {
     expect(sanitizeOpenRouterModelCatalogResponse(providerCatalog)).to.deep.equal([
       {

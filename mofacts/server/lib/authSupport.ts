@@ -1,6 +1,7 @@
 import { Meteor } from 'meteor/meteor';
 import { Accounts } from 'meteor/accounts-base';
 import { isMemphisSamlAccountUser } from './memphisSaml';
+import { validateOpenRouterBaseUrl, type SettingsValidationIssue } from './openCoreSettingsValidation';
 import {
   requireUserWithRoles,
   type MethodAuthorizationDeps,
@@ -644,6 +645,11 @@ export function createAuthSupport(deps: AuthSupportDeps) {
     const argon2Enabled = (settings as any)?.auth?.argon2Enabled;
     if (typeof argon2Enabled !== 'boolean') {
       missing.push('auth.argon2Enabled (must be boolean)');
+    }
+    const gatewayIssues: SettingsValidationIssue[] = [];
+    validateOpenRouterBaseUrl(gatewayIssues, process.env);
+    for (const issue of gatewayIssues) {
+      missing.push(`${issue.path} (${issue.message})`);
     }
 
     if (missing.length > 0) {

@@ -47,6 +47,7 @@ services:
       MOFACTS_CHANGE_STREAMS_QUALIFICATION: 'false'
       MOFACTS_SELF_HOSTED: 'false'
       MOFACTS_REQUIRE_REDIS: 'false'
+      MOFACTS_OPENROUTER_API_BASE_URL: ${MOFACTS_OPENROUTER_API_BASE_URL:-}
       METEOR_WATCH_FORCE_POLLING: 'true'
     depends_on:
       mongodb:

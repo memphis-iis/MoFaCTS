@@ -59,6 +59,7 @@ This inventory classifies the self-hosted configuration surface used by applicat
 | `REDIS_URL` | generated private-server runtime value | when Redis is required | Redis boundary and readiness; Compose constructs it from `MOFACTS_REDIS_PASSWORD` |
 | `MOFACTS_SECURITY_AUDIT_INGEST_SECRET` | required in production, private-server, secret | security audit report ingestion | HMAC authentication for `/internal/security-audits/v1` |
 | `MOFACTS_REQUIRE_REDIS` | optional, private-server | env override for Redis requirement | settings validation and Redis boundary |
+| `MOFACTS_OPENROUTER_API_BASE_URL` | optional, private-server | OpenRouter-compatible gateway | server provider requests; unset uses `https://openrouter.ai/api/v1` |
 | `MOFACTS_DEFAULT_THEME_DIR`, `MOFACTS_THEME_DIR` | optional, private-server | theme customization | theme registry |
 | `MOFACTS_INSERT_HISTORY_TIMING` | development-only/private-server | server diagnostics | bounded history-write timing, size, schema, field-presence, and event-category metadata; never raw learner-history values |
 | `RUN_CONVERT_SCRIPT` | development-only | direct conversion script runs | conversion helper |
