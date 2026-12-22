@@ -52,7 +52,11 @@ describe('startup surface inventory', () => {
     assert.equal(await auditDigest(observed.inventory.profile), observed.profileSha256);
     const rows = observed.inventory.surfaces;
     assert.equal(new Set(rows.map(row => row.surfaceId)).size, rows.length);
-    assert.equal(rows.filter(row => row.owner === 'application-method').length, 194);
+    const methods = rows.filter(row => row.owner === 'application-method');
+    assert.equal(methods.length, 198);
+    for (const name of ['createSparcMockUser', 'listSparcMockUsers', 'readSparcMockHistory', 'appendSparcMockHistory']) {
+      assert.ok(methods.some(row => row.surfaceId === `method:${name}`), `Missing Learning Preview method: ${name}`);
+    }
     assert.equal(rows.filter(row => row.owner === 'named-publication').length, 19);
     assert.equal(rows.filter(row => row.owner === 'default-publication').length, 2);
     assert.ok(rows.some(row => row.surfaceId === 'framework:accounts-base:on-create-user'));
