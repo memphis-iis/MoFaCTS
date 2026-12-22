@@ -13,6 +13,7 @@ import { buildSparcWorkingMemoryFacts } from './sparcWorkingMemoryFacts';
 import { parseSparcQuestionChoices, savedSparcInstructionNodes } from './sparcMultipleChoiceQuestion';
 import { initialStudentLogit, parseSparcSimulationModel, savedStudentGain, SPARC_SIMULATION_DEFAULTS, type SparcSimulationModel } from '../../runtime/sparcSimulationModel';
 import { modeledTurnSeconds, studentLearningGain } from './sparcSimulatedLearning';
+import { parseSparcMenuStrategy, type SparcMenuStrategy } from '../../runtime/sparcSimulationStrategy';
 import { isSparcChoiceFormat, requireSparcReferenceAnswer } from '../../runtime/sparcTargetCategories';
 import { SPARC_CATEGORIZED_MOVE_DEFINITIONS } from './sparcMoveDefinitions';
 import type { SparcCanonicalHistoryExtension, SparcInterfaceEvent, SparcWorkingMemoryFact } from './sparcSessionContracts';
@@ -27,6 +28,7 @@ export type SparcMockBatch = {
 
 export type SparcMockRun = {
   batch?: SparcMockBatch;
+  menuStrategy?: SparcMenuStrategy;
   sessionID: string;
   TDFId: string;
   levelUnit: number;
@@ -43,9 +45,26 @@ export type SparcMockRun = {
 type Tutor = Pick<SparcAutoTutorRuleTurnParams, 'generateTutorUtterance' | 'generateOrientation' | 'orientationMode'>
   & { hasTable: (text: string) => boolean };
 
+function selectSimulatedMenuMove(options: readonly MenuOption[], strategy: SparcMenuStrategy, random: () => number) {
+  const moves = options.filter(option => option.id !== 'next-target');
+  if (strategy === 'unassisted-text') return moves.find(option => option.id === 'question.text');
+  if (strategy === 'random') return moves[Math.floor(random() * moves.length)];
+
+  // On a single KC, assisted probability increases monotonically with total assistance.
+  const scores = moves.map(option => {
+    const move = SPARC_CATEGORIZED_MOVE_DEFINITIONS.find(definition => definition.moveId === option.action);
+    if (move?.assistance === undefined) throw new Error('Missing assistance for an offered SPARC move');
+    return move.assistance;
+  });
+  const maximum = Math.max(...scores);
+  const tied = moves.filter((_, i) => scores[i] === maximum);
+  return tied[Math.floor(random() * tied.length)];
+}
+
 export function createSparcStudentSimulator(display: SparcTrialDisplay, run: SparcMockRun, tutor: Tutor,
   save: (snapshot: SparcMockRun) => Promise<void>, random = Math.random, onProgress?: () => void, onFeedback?: SparcFeedbackObserver) {
   const { pageKey, policyId, TDFId, sessionID, levelUnit } = run;
+  const menuStrategy = parseSparcMenuStrategy(policyId, run.menuStrategy);
   if (!resolveSparcLearningPreview(display.instructionalController?.learningPreview, display.instructionalController?.policyId)
     || display.instructionalController?.policyId !== policyId || display.pageKey !== pageKey || !sessionID) {
     throw new Error('Simulation requires the matching SPARC learning preview lesson');
@@ -132,8 +151,8 @@ export function createSparcStudentSimulator(display: SparcTrialDisplay, run: Spa
     if (!s.latest) return { type: 'document-loaded', eventId: pageKey + ':document-loaded', time, source: { pageKey, nodeId: 'root' } };
     if (s.menu?.status === 'pending') {
       const options = s.menu.options as MenuOption[];
-      const moves = options.filter(o => o.id !== 'next-target');
-      const move = moves[Math.floor(random() * moves.length)];
+      if (!menuStrategy) throw new Error('Unexpected student menu in agent control');
+      const move = selectSimulatedMenuMove(options, menuStrategy, random);
       if (!move || move.targetKind !== 'expectation') throw new Error('A simulated student requires an offered KC');
       const mastered = fixedGainKnowledge(s.facts, 'expectation:' + move.targetId) >= SPARC_FIXED_GAIN_CRITERION;
       const target = mastered ? options.find(o => o.id === 'next-target') : move;

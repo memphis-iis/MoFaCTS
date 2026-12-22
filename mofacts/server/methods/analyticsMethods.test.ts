@@ -164,7 +164,10 @@ describe('SPARC assessment batch authorization and loading', () => {
     assert.deepEqual(page.sourcesByQuestion, [['turn:question', sources]]);
     delete user!.sparcMock.personas;
     assert.equal((await mock.readSparcMockHistory.call(owner, run)).personas, null);
-    const first = { ...run, sessionID: '01234567-89ab-4def-8123-0123456789ac' };
+    await assert.rejects(mock.createSparcMockUser.call(owner, { ...run, menuStrategy: 'maximum-success' }, initial, personas), /student control/);
+    run.policyId = 'dynamic-instruction-student-v2';
+    const first = { ...run, menuStrategy: 'maximum-success', sessionID: '01234567-89ab-4def-8123-0123456789ac' };
+    await assert.rejects(mock.createSparcMockUser.call(owner, { ...first, menuStrategy: 'unknown' }, initial, personas), /menu strategy/);
     for (const total of [0, -1, 1.5, Infinity]) {
       await assert.rejects(mock.createSparcMockUser.call(owner, first, initial, personas, total), /count/);
     }
@@ -172,7 +175,8 @@ describe('SPARC assessment batch authorization and loading', () => {
     const batch = (await mock.readSparcMockHistory.call(owner, first)).batch!;
     assert.equal(batch.position, 1);
     assert.equal(batch.total, 2);
-    const next = { ...run, sessionID: batch.nextSessionID! };
+    const next = { ...first, sessionID: batch.nextSessionID! };
+    await assert.rejects(mock.createSparcMockUser.call(owner, { ...next, menuStrategy: 'random' }, initial, personas, 2, first.sessionID), /saved batch/);
     const advance = () => mock.createSparcMockUser.call(owner, next, initial, personas, 2, first.sessionID);
     await assert.rejects(mock.createSparcMockUser.call(owner, { ...next, model: changed }, initial, personas, 2, first.sessionID), /saved batch/);
     await assert.rejects(advance(), /Finish the current simulation/);
@@ -185,6 +189,7 @@ describe('SPARC assessment batch authorization and loading', () => {
       { sparc: { stateTransition: { transitionId: 'end:assessment',
         writes: [{ value: { factType: 'controller.completionState', slots: { completed: true } } }] } } });
     const nextId = await advance();
+    assert.equal((await mock.readSparcMockHistory.call(owner, next)).menuStrategy, 'maximum-success');
     assert.deepEqual((await mock.readSparcMockHistory.call(owner, next)).model, model);
     assert.equal(await advance(), nextId);
     assert.equal(users.size, 3);

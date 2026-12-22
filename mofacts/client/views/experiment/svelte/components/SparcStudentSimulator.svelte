@@ -6,6 +6,7 @@
   import { parseSparcSimulationModel, SPARC_SIMULATION_DEFAULTS } from '../../../../../../learning-components/runtime/sparcSimulationModel';
   import { hasSparcInstructionTable } from '../services/sparcInstructionMarkdown';
   import { isSparcStudentPolicy } from '../../../../../../learning-components/runtime/sparcInstructionalPolicies';
+  import { SPARC_MENU_STRATEGIES } from '../../../../../../learning-components/runtime/sparcSimulationStrategy';
   import { sparcMockHistory } from '../services/sparcMockHistory';
   import { createOpaqueSparcOpenRouterSessionId } from '../services/sparcOpenRouterSession';
 
@@ -40,6 +41,7 @@
   let values = targets.map(() => SPARC_COMPETITIVE_DEFAULTS.initialExpectation);
   let model = { ...SPARC_SIMULATION_DEFAULTS };
   let count = 1, batch = null;
+  let menuStrategy = 'random';
   $: canAdvance = !!batch?.nextSessionID && !saved.some(student => student.sessionID === batch.nextSessionID);
   let dialog, simulator, selected = '', saved = [], busy = false, playing = false, error = '';
   let timer;
@@ -54,6 +56,7 @@
     selected = '';
     batch = null;
     count = 1;
+    menuStrategy = 'random';
     draft = emptyDraft();
     error = '';
   }
@@ -102,6 +105,7 @@
     try {
       const sessionID = createOpaqueSparcOpenRouterSessionId();
       const run = { ...lesson, sessionID, personas: readPersonas(), model: parseSparcSimulationModel(model),
+        ...(isSparcStudentPolicy(lesson.policyId) ? { menuStrategy } : {}),
         records: [], initial: Object.fromEntries(targets.map((target, i) => [target.clusterKC, values[i]])) };
       const created = await store.create(run, count);
       if (dialog?.open) present(createInstance(created));
@@ -126,6 +130,7 @@
       if (view.complete) {
         const previous = simulator.snapshot();
         const run = await store.create({ ...lesson, sessionID: batch.nextSessionID,
+          ...(previous.menuStrategy ? { menuStrategy: previous.menuStrategy } : {}),
           initial: previous.initial, model: previous.model ?? SPARC_SIMULATION_DEFAULTS,
           personas: previous.personas, records: [] }, batch.total, previous.sessionID);
         if (!simulator) return;
@@ -193,6 +198,16 @@
           Number of simulated students
           <input class="form-control" type="number" min="1" step="1" required disabled={busy} bind:value={count} />
         </label>
+        {#if isSparcStudentPolicy(lesson.policyId)}
+          <label class="d-flex gap-2 align-items-center my-2">
+            Menu strategy
+            <select class="form-select" bind:value={menuStrategy} disabled={busy}>
+              {#each Object.entries(SPARC_MENU_STRATEGIES) as [id, label]}
+                <option value={id}>{label}</option>
+              {/each}
+            </select>
+          </label>
+        {/if}
         {#if count > 1}
           <p>Students run one at a time with the same starting settings. Keep this tab open. To resume, select the highest numbered student in the batch.</p>
         {/if}
@@ -276,6 +291,9 @@
     <details>
       <summary>Run details and history</summary>
       <p>mock-{view.sessionID}</p>
+      {#if simulator.snapshot().menuStrategy}
+        <p>Menu strategy · {SPARC_MENU_STRATEGIES[simulator.snapshot().menuStrategy]}</p>
+      {/if}
       {#if settings}
         <p>Student proficiency {settings.proficiencyOffset} logits · Learning-rate multiplier {settings.learningRateMultiplier} · Assistance discount {settings.assistanceDiscount}</p>
       {/if}

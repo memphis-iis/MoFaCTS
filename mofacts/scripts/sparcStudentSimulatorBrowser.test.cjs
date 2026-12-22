@@ -168,7 +168,7 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
       if (policy === 'agent') assert.equal(await page.evaluate(() => window.fixture.learnerReadable), true);
       await page.evaluate(() => window.fixture.mount(window.fixture.props));
       await button('Student simulator').click();
-      await page.locator('dialog select').selectOption({ index: 1 });
+      await page.getByLabel('Mock user').selectOption({ index: 1 });
       await panel.getByText('Run details and history').click();
       await panel.locator('summary').filter({ hasText: '#1' }).first().waitFor();
       assert.equal(await page.locator('.sparc-auto-tutor-turns').innerText(), '1 turn');
@@ -252,6 +252,11 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
       await button('Student simulator').click();
       assert.deepEqual(await page.locator('dialog textarea').evaluateAll(fields => fields.map(field => field.value)), Array(8).fill(''));
       await number.fill('3');
+      const strategy = page.getByLabel('Menu strategy');
+      if (policy === 'student') {
+        assert.equal(await strategy.inputValue(), 'random');
+        await strategy.selectOption('unassisted-text');
+      } else assert.equal(await strategy.count(), 0);
       await rate.fill('0');
       await discount.fill('1.5');
       await page.getByLabel('a · Explain A').fill('1');
@@ -266,16 +271,16 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
       await button('Student simulator').click();
       const current = page.locator('dialog option').filter({ hasText: 'Student 2 of 3' });
       await current.waitFor({ state: 'attached' });
-      await page.locator('dialog select').selectOption(await current.getAttribute('value'));
+      await page.getByLabel('Mock user').selectOption(await current.getAttribute('value'));
       await button('Resume batch').click();
       await panel.getByText(/Batch complete/).waitFor({ timeout: 45000 });
       assert.match(await panel.getByRole('status').innerText(), /Student 3 of 3/);
       assert.equal(await button('Resume batch').count(), 0);
       const students = await page.evaluate(() => [...window.fixture.runs.values()].filter(r => r.batch).map(r =>
-        [r.batch.position, r.initial.a, r.personas.teacher.traits[0], r.model.learningRateMultiplier, r.model.assistanceDiscount,
+        [r.batch.position, r.initial.a, r.personas.teacher.traits[0], r.model.learningRateMultiplier, r.model.assistanceDiscount, r.menuStrategy,
           r.records.some(row => row.sparc.mockOutcome?.gain === 0),
           r.records.filter(row => !['sparc-feedback-start', 'sparc-review-end'].includes(row.action)).at(-1).sparc.stateTransition.transitionId.endsWith(':cycle')]));
-      assert.deepEqual(students, [1, 2, 3].map(n => [n, 1, 'Patient', 0, 1.5, true, true]));
+      assert.deepEqual(students, [1, 2, 3].map(n => [n, 1, 'Patient', 0, 1.5, policy === 'student' ? 'unassisted-text' : undefined, true, true]));
       await button('Exit simulation').click();
     }
     assert.deepEqual(errors, []);

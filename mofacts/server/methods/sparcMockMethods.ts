@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { SparcMockBatch } from '../../../learning-components/units/sparcsession/sparcStudentSimulator';
 import { parseSparcPreviewPersonas } from '../../../learning-components/runtime/sparcPersonas';
 import { parseSparcSimulationModel, SPARC_SIMULATION_DEFAULTS } from '../../../learning-components/runtime/sparcSimulationModel';
+import { parseSparcMenuStrategy } from '../../../learning-components/runtime/sparcSimulationStrategy';
 import { isSparcCategorizedPolicy } from '../../../learning-components/runtime/sparcInstructionalPolicies';
 import { requireAccountProgressSession } from '../lib/participantProgressScope';
 import { requireAuthenticatedUser } from '../lib/methodAuthorization';
@@ -67,13 +68,15 @@ export function createSparcMockRegistration(deps: {
     const sessionID = input.sessionID;
     const userId = idFor(sessionID);
     const user = await deps.users.findOneAsync({ _id: userId, ...selector }, { fields: {
-      'sparcMock.initial': 1, 'sparcMock.personas': 1, 'sparcMock.batch': 1, 'sparcMock.model': 1,
+      'sparcMock.initial': 1, 'sparcMock.personas': 1, 'sparcMock.batch': 1, 'sparcMock.model': 1, 'sparcMock.menuStrategy': 1,
     } });
     if (!user) throw new Meteor.Error(404, 'Mock user unavailable for this administrator and lesson');
     const personas = user.sparcMock.personas === undefined ? null : parseSparcPreviewPersonas(user.sparcMock.personas);
     const batch: SparcMockBatch | undefined = user.sparcMock.batch;
     const model = user.sparcMock.model === undefined ? null : parseSparcSimulationModel(user.sparcMock.model);
-    return { ...scope, sessionID, userId, initial: Object.fromEntries(user.sparcMock.initial), model, personas, ...(batch ? { batch } : {}) };
+    const menuStrategy = parseSparcMenuStrategy(scope.policyId, user.sparcMock.menuStrategy);
+    return { ...scope, sessionID, userId, initial: Object.fromEntries(user.sparcMock.initial), model, personas,
+      ...(menuStrategy ? { menuStrategy } : {}), ...(batch ? { batch } : {}) };
   }
 
   function historyScope(run: Run & { userId: string }) {
@@ -108,7 +111,7 @@ export function createSparcMockRegistration(deps: {
   };
 
   const methods = {
-    async createSparcMockUser(this: Context, input: Run & { model: unknown }, initial: Record<string, number>, descriptions: unknown,
+    async createSparcMockUser(this: Context, input: Run & { model: unknown; menuStrategy?: unknown }, initial: Record<string, number>, descriptions: unknown,
       total = 1, previousSessionID?: string) {
       const { scope, ownerId, display } = await authorize(this, input);
       const _id = idFor(input.sessionID);
@@ -119,6 +122,9 @@ export function createSparcMockRegistration(deps: {
       }
       let personas;
       let model;
+      let menuStrategy;
+      try { menuStrategy = parseSparcMenuStrategy(scope.policyId, input.menuStrategy); }
+      catch (error) { throw new Meteor.Error(400, error instanceof Error ? error.message : 'Invalid menu strategy'); }
       try { model = parseSparcSimulationModel(input.model); }
       catch (error) { throw new Meteor.Error(400, error instanceof Error ? error.message : 'Invalid student model'); }
       try { personas = parseSparcPreviewPersonas(descriptions); }
@@ -128,6 +134,7 @@ export function createSparcMockRegistration(deps: {
       if (previousSessionID !== undefined) {
         const previous = await ownedRun(this, { ...scope, sessionID: previousSessionID });
         if (previous.batch?.nextSessionID !== input.sessionID || previous.batch.total !== total
+          || previous.menuStrategy !== menuStrategy
           || JSON.stringify(previous.model ?? SPARC_SIMULATION_DEFAULTS) !== JSON.stringify(model)
           || JSON.stringify(previous.personas) !== JSON.stringify(personas)
           || [...ids].some(id => previous.initial[id] !== initial[id])) {
@@ -144,11 +151,12 @@ export function createSparcMockRegistration(deps: {
       const entries = [...ids].map(id => [id, initial[id]]);
       try {
         await deps.users.insertAsync({ _id, username: _id, createdAt: new Date(), isMockUser: true,
-          sparcMock: { ...scope, ownerId, sessionID: input.sessionID, initial: entries, model, personas, ...(batch ? { batch } : {}) } });
+          sparcMock: { ...scope, ownerId, sessionID: input.sessionID, initial: entries, model, personas,
+            ...(menuStrategy ? { menuStrategy } : {}), ...(batch ? { batch } : {}) } });
       } catch (error) {
         if ((error as { code?: number }).code !== 11000) throw error;
         const prior = await ownedRun(this, input);
-        if (prior.batch?.id !== batch?.id || prior.batch?.total !== batch?.total || prior.batch?.position !== batch?.position) {
+        if (prior.menuStrategy !== menuStrategy || prior.batch?.id !== batch?.id || prior.batch?.total !== batch?.total || prior.batch?.position !== batch?.position) {
           throw new Meteor.Error(409, 'Conflicting simulation batch');
         }
         if (JSON.stringify(prior.personas) !== JSON.stringify(personas)) throw new Meteor.Error(409, 'Conflicting simulation personas');

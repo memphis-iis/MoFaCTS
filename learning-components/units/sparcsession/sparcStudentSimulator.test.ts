@@ -56,6 +56,25 @@ const generateTutorUtterance: SparcUtteranceGenerator = async request => {
 const tutor = { generateTutorUtterance, orientationMode: 'off' as const, hasTable: () => false };
 const save = async () => {};
 describe('SPARC preview simulator', () => {
+  it('chooses only unassisted text or a maximal success option and keeps the rule on resume', async () => {
+    for (const [menuStrategy, draw, action, assistance] of [
+      ['unassisted-text', .99, 'question.text', 0],
+      ['maximum-success', 0, 'explanation-rich-question.true-false', 2.75],
+      ['maximum-success', .99, 'explanation-visual-question.true-false', 2.75],
+    ] as const) {
+      const { run, display } = fixture(student);
+      run.menuStrategy = menuStrategy;
+      const sim = createSparcStudentSimulator(display, run, tutor, save);
+      await sim.step();
+      const resumed = createSparcStudentSimulator(display, sim.snapshot(), tutor, save, () => draw);
+      await resumed.step();
+      assert.equal(resumed.inspect().question?.action, 'instruction.dynamic.' + action);
+      await resumed.step();
+      assert.equal(resumed.inspect().trials[0]!.assistance, assistance);
+      assert.equal(resumed.snapshot().menuStrategy, menuStrategy);
+    }
+  });
+
   it('shares the discount and separates predicted and realized time across all 16 choices and both outcomes', async () => {
     const moves = SPARC_CATEGORIZED_MENU_OPTIONS.filter(o => o.id !== 'next-target');
     assert.equal(moves.length, 16);
