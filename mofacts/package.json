@@ -9,7 +9,10 @@
   },
   "overrides": {
     "@types/meteor": {
-      "mongodb": "7.8.0"
+      "mongodb": "7.9.0"
+    },
+    "@rsbuild/plugin-check-syntax": {
+      "htmlparser2": "11.0.0"
     },
     "@xmldom/xmldom": "^0.8.15",
     "follow-redirects": "^1.16.3",
