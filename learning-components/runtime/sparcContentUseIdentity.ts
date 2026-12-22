@@ -16,8 +16,9 @@ export function sparcPrimitiveContentUseKeys(
     keys.add(`text:${digest(part.text)}`);
     const payload = { ...part };
     delete payload.support;
-    // Adding a model answer does not change the question presented to the learner.
+    // A model answer or a cited source does not change what is taught or asked.
     delete payload.referenceAnswer;
+    delete payload.sources;
     const canonicalPayload = Object.fromEntries(Object.entries(payload).filter(([, value]) => value !== undefined));
     if (part.choices) canonicalPayload.choices = [...part.choices].sort((a, b) => a.id.localeCompare(b.id));
     keys.add(`payload:${digest(stableMoveJson(canonicalPayload))}`);

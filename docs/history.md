@@ -151,7 +151,8 @@ original learner, lesson, unit, session and page to read the accepted instructio
 and question by their indexed history IDs. The submitting event can generate
 the *next* question. Using that event's generated content would shift the data
 by one turn. Separate visual decisions must match the displayed asset. A figure
-included in a retrieved instruction has no independent similarity. Absent
+included in a retrieved instruction has no independent similarity. A piece taken
+from the lesson's authored content is recorded as `authored`, without similarity. Absent
 evidence stays blank. On SPARC submission rows, `KC (Cluster)` identifies the
 answered question's learning target when a cluster was not already recorded.
 

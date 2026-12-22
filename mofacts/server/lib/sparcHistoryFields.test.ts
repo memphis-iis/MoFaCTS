@@ -16,18 +16,18 @@ describe('SPARC recorded history fields', function() {
           payload: { questionId } }, writes: nodes.map(node => ({ value: { node } })),
       } },
     });
-    const reference = (entryId: string, similarity: number | null) => ({
-      entryId, source: similarity === null ? 'generated' : 'retrieved', similarity,
+    const reference = (entryId: string, similarity: number | null, source = similarity === null ? 'generated' : 'retrieved') => ({
+      entryId, source, similarity,
     });
-    const question = (turn: string, score: number | null) => row(turn, 'primitive:question', [
-      { id: turn + ':question', targetType: 'learningTarget', targetId: 'kc-' + turn, primitiveReference: reference('q-' + turn, score), referenceAnswer: 'private-key' },
+    const question = (turn: string, score: number | null, source?: string) => row(turn, 'primitive:question', [
+      { id: turn + ':question', targetType: 'learningTarget', targetId: 'kc-' + turn, primitiveReference: reference('q-' + turn, score, source), referenceAnswer: 'private-key' },
     ]);
     const instruction = (turn: string, score: number | null) => row(turn, 'instruction:accepted', [
       { id: turn + ':explanation', primitiveReference: reference('i-' + turn, score) },
       { id: turn + ':richContent', figure: { assetId: 'img-' + turn } },
     ]);
     const checkpoints = [question('one', .98), instruction('one', null), question('two', null), instruction('two', .99),
-      question('three', 0), question('four', null), instruction('four', null), question('five', null), instruction('five', null)];
+      question('three', 0), question('four', null, 'authored'), instruction('four', null), question('five', null), instruction('five', null)];
     const saved = checkpoints.map(record => ({ ...record, _id: sparcHistoryWriteId(record)! }));
     const reads: number[] = [];
     const load = createSparcSourceLoader(async (ids, fields) => {
@@ -67,7 +67,7 @@ describe('SPARC recorded history fields', function() {
     assert.deepEqual(sources(101), ['generated', 'i-one', '', 'retrieved', 'q-one', '0.98', 'retrieved', 'img-one', '0.96']);
     assert.deepEqual(sources(102), ['retrieved', 'i-two', '0.99', 'generated', 'q-two', '', 'retrieved', 'img-two', '']);
     assert.deepEqual(sources(103), ['', '', '', 'retrieved', 'q-three', '0', '', '', '']);
-    assert.deepEqual(sources(104).slice(-3), ['generated', 'img-four', '']);
+    assert.deepEqual(sources(104).slice(-6), ['authored', 'q-four', '', 'generated', 'img-four', '']);
     assert.deepEqual(sources(105).slice(-3), ['', 'img-five', '']);
   });
   it('exports simulated typed hits and blank misses once while excluding both from practice', function() {

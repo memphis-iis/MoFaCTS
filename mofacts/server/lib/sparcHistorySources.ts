@@ -68,7 +68,7 @@ async function readWorksheetTiming(rows: Row[], report: ExportOptions) {
 function reference(value: unknown): SparcHistorySources['question'] {
   if (!value || typeof value !== 'object') return;
   const { entryId, source, similarity } = value as SparcPrimitiveReference;
-  if (typeof entryId !== 'string' || !entryId || (source !== 'generated' && source !== 'retrieved')) return;
+  if (typeof entryId !== 'string' || !entryId || !['generated', 'retrieved', 'authored'].includes(source)) return;
   return { entryId, source, similarity: source === 'retrieved' && Number.isFinite(similarity) ? similarity : null };
 }
 

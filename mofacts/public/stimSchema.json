@@ -434,6 +434,13 @@
                                 "fact-model-rule"
                               ],
                               "description": "Complete authored fact/model/rule combination. Required for category-aware dynamic policies by upload validation."
+                            },
+                            "content": {
+                              "type": "array",
+                              "items": {
+                                "type": "object"
+                              },
+                              "description": "Authored explanations and questions that SPARC uses for this target before its library or generation."
                             }
                           }
                         }
@@ -455,6 +462,13 @@
                                 "fact-model-rule"
                               ],
                               "description": "Category of the intended corrective understanding."
+                            },
+                            "content": {
+                              "type": "array",
+                              "items": {
+                                "type": "object"
+                              },
+                              "description": "Authored explanations and questions that SPARC uses for this target before its library or generation."
                             }
                           }
                         }

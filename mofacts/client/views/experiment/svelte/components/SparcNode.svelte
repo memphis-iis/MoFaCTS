@@ -625,6 +625,15 @@
                 {#if component.figure !== undefined && !categorizedSupport}
                   <SparcPromptFigure figure={component.figure} figureId={component.id} {onFigureState} />
                 {/if}
+                {#if component.sources}
+                  <details class="sparc-sources">
+                    <summary>{sparcText('sparc.source')}</summary>
+                    {#each component.sources as source}
+                      <p><cite>{source.label}</cite></p>
+                      <blockquote>{source.text}</blockquote>
+                    {/each}
+                  </details>
+                {/if}
                 {/if}
                 {#if component.choices}
                   <svelte:self node={sparcQuestionAnswerNodes(component, !!component.readOnly)} {nodeValues}

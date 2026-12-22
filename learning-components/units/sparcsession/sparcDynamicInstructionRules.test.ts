@@ -14,7 +14,10 @@ import { applySparcProgressiveNodeOperations, collectSparcProgressiveNodeOperati
 import { createEmptySparcReplayState, replaySparcHistory } from './sparcStateReplay';
 import { createSparcStateTransitionHistoryRecord } from './sparcStateTransitionHistory';
 import { logistic, targetExpectancy } from './sparcCompetitiveSelection';
-import type { CanonicalHistoryRecord } from '../../runtime/historyEnvelope';
+import { DEFAULT_HISTORY_EXTENSION_FIELD_BUDGET_BYTES, getJsonUtf8ByteLength, type CanonicalHistoryRecord } from '../../runtime/historyEnvelope';
+import { sparcAuthoredCandidates, SPARC_AUTHORED_PIECE_MAX_BYTES } from '../../runtime/sparcAuthoredContent';
+import { sparcInstructionalNeedText } from '../../runtime/sparcInstructionalNeed';
+import { instructionalNeed, primitiveContext, type SparcInstructionCheckpoint } from './sparcMoveLibrary';
 import type { SparcOrientationMode } from '../../runtime/sparcOrientationMode';
 import type { SparcTrialDisplay, SparcTrialResult } from '../../trial-displays/sparc/SparcTrialDisplayAdapter';
 import type { SparcUtteranceRequest } from './sparcUtteranceRequest';
@@ -23,7 +26,8 @@ import type { SparcAuthoredDocument, SparcWorkingMemoryFact, SparcStateTransitio
 
 const transition = (row: CanonicalHistoryRecord) => (row.sparc as { stateTransition: SparcStateTransition }).stateTransition;
 
-function fixture(version: 'student' | 'agent', longIdentities = false, category: SparcTargetCategory = 'model-rule', targetCount = 7, misconceptionCount = 3) {
+function fixture(version: 'student' | 'agent', longIdentities = false, category: SparcTargetCategory = 'model-rule', targetCount = 7, misconceptionCount = 3,
+  pageKey = longIdentities ? 'sparc-dynamic-confidence-interval-agent-with-seven-long-target-identities' : 'dynamic-cycle') {
   const rows: CanonicalHistoryRecord[] = [];
   const requests: SparcUtteranceRequest[] = [];
   const orientationRequests: SparcOrientationRequest[] = [];
@@ -31,7 +35,6 @@ function fixture(version: 'student' | 'agent', longIdentities = false, category:
   const scoredResponses: { learnerText: string; event: SparcStateTransition['event'] }[] = [];
   const ids = Array.from({ length: targetCount }, (_, i) => String.fromCharCode(97 + i)).map(id => longIdentities ? `dynamic.biology-species-speciation-hlw4e-ch21-001.kc.${id}` : id);
   const misconceptionIds = Array.from({ length: misconceptionCount }, (_, i) => `m${i + 1}`);
-  const pageKey = longIdentities ? 'sparc-dynamic-confidence-interval-agent-with-seven-long-target-identities' : 'dynamic-cycle';
   const source: SparcTrialDisplay = {
     pageKey, schema: 'tutorscript-sparc/2.0', unitType: 'sparc-autotutor-dialogue',
     instructionalController: { adapterId: 'sparc-autotutor-v1', policyId: version === 'student' ? SPARC_CATEGORIZED_STUDENT_POLICY_ID : SPARC_CATEGORIZED_AGENT_POLICY_ID, policyVersion: 1 },
@@ -54,6 +57,7 @@ function fixture(version: 'student' | 'agent', longIdentities = false, category:
   const coverageByTarget = new Map<string, number>();
   let support = 0;
   let failQuestion = false;
+  let acceptedInstruction: SparcInstructionCheckpoint | undefined;
   let failOrientation = false;
   let failOrientationDecision = false;
   let strictHistory = false;
@@ -100,7 +104,7 @@ function fixture(version: 'student' | 'agent', longIdentities = false, category:
       }
       const explanation = request.moveDefinition.components!.includes('explanation') ? request.realizedInstruction?.explanation ?? 'An explanation of the target.' : null;
       const richContent = request.moveDefinition.components!.includes('richContent') ? request.realizedInstruction?.richContent ?? 'In the worked case, apply the rule to get 4.' : null;
-      if (explanation && !request.instructionCheckpoint) await request.onInstructionCheckpoint?.({ stage: 'accepted', content: { text: explanation, ...(richContent ? { support: { text: richContent } } : {}) } });
+      if (explanation && !request.instructionCheckpoint) await request.onInstructionCheckpoint?.(acceptedInstruction ?? { stage: 'accepted', content: { text: explanation, ...(richContent ? { support: { text: richContent } } : {}) } });
       await beforeQuestion?.();
       if (failQuestion) throw new Error('question failed');
       const question = request.realizedInstruction?.question ?? (request.moveDefinition.responseFormat === 'cloze' ? 'The condition determines whether the _____ applies.' : 'How does the rule apply to the new case?');
@@ -162,6 +166,7 @@ function fixture(version: 'student' | 'agent', longIdentities = false, category:
   return { source, rows, requests, orientationRequests, orientationDecisions, scoredResponses, submit, answer, choice, mcAnswer, menu, facts, evidence: (value: SparcRetainedEvidence[]) => { evidence = value; }, calls: () => calls,
     scores: (value: number, misconception = 0) => { coverage = value; support = misconception; }, firstTarget: (value: number) => { firstCoverage = value; },
     targetScore: (id: string, value: number) => { coverageByTarget.set(id, value); },
+    acceptInstruction: (value: SparcInstructionCheckpoint) => { acceptedInstruction = value; },
     fail: (value: boolean) => { failQuestion = value; }, failModel: (after?: number) => { failModelAfter = after; },
     failOrientation: (value: boolean) => { failOrientation = value; },
     mode: (value?: SparcOrientationMode) => { orientationMode = value; },
@@ -1220,6 +1225,42 @@ describe('Dynamic instruction production cycles', () => {
     f.fail(false); await f.submit();
     assert.equal(f.rows.filter(row => transition(row).transitionId.endsWith(':instruction:accepted')).length, 1);
     assert.equal(f.requests.at(-1)!.instructionCheckpoint?.stage, 'accepted');
+  });
+  it('finds authored content for the expectation or misconception selected by the cycle', async () => {
+    const f = fixture('student'); await f.answer(); await f.choice('question.text');
+    f.scores(.2, .8); await f.answer(); await f.choice('question.text', 100, true);
+    const { expectations, misconceptions } = f.source.autoTutorTargets!;
+    const withQuestion = (target: unknown) => {
+      const { text } = target as { text: string };
+      return { ...target as object, content: [{ kind: 'question', responseFormat: 'text', text: `Authored: ${text}`, referenceAnswer: 'Answer' }] };
+    };
+    const pages = [{ pageId: f.source.pageKey, display: { autoTutorTargets: {
+      expectations: expectations!.map(withQuestion), misconceptions: misconceptions!.map(withQuestion) } } }];
+    const questions = f.requests.filter(request => request.action === 'instruction.dynamic.question.text').map(request =>
+      sparcAuthoredCandidates(pages, { tdfId: 'lesson', pageId: request.pageId!, sessionId: 'session', eventId: 'event', previousQuestions: [],
+        context: primitiveContext(request, 'question', {}), queryText: sparcInstructionalNeedText(instructionalNeed(request, {})) }));
+    assert.deepEqual(questions.map(found => found.map(content => content.text)), [['Authored: Explain a'], ['Authored: Misconception m1']]);
+  });
+  it('saves the largest authored instruction with a long page ID and a long answer', async () => {
+    const content = { text: 'e'.repeat(1024), sources: [{ label: 'Unit 3 reader', text: 'Quoted passage.' }],
+      support: { text: 's'.repeat(1024), supportHeading: 'Worked Example', sources: [{ label: 'Lab manual', text: '' }] } };
+    content.support.sources[0]!.text = 'q'.repeat(SPARC_AUTHORED_PIECE_MAX_BYTES - getJsonUtf8ByteLength(content));
+    const f = fixture('agent', true, 'model-rule', 7, 3, 'p'.repeat(200));
+    f.acceptInstruction({ stage: 'accepted', content, reference: { entryId: 'a'.repeat(64), version: 'sparc-moves-v1', source: 'authored', similarity: null } });
+    for (let turn = 0; turn < 5; turn++) {
+      const timestamp = 1700000000000 + turn * 10000;
+      if (isSparcChoiceFormat(f.requests.at(-1)?.moveDefinition.responseFormat)) await f.answer(timestamp);
+      else await f.submit({ submittedNodes: { 'learner-response-input': 'a'.repeat(2048) }, triggeredBy: 'learner-response-submit', timestamp });
+    }
+    const accepted = f.rows.filter(row => transition(row).transitionId.endsWith(':instruction:accepted'));
+    assert.ok(accepted.length >= 3, `${accepted.length} accepted instructions`);
+    for (const row of accepted) {
+      const nodes = transition(row).writes.slice(1).map(write => (write.value as { node: Record<string, unknown> }).node);
+      assert.deepEqual(nodes.map(node => node.sources), [content.sources, content.support.sources]);
+      assert.ok(getJsonUtf8ByteLength(row.sparc) <= DEFAULT_HISTORY_EXTENSION_FIELD_BUDGET_BYTES);
+    }
+    const prompts = JSON.stringify(f.requests.map(request => [request.dialogueHistory, request.targetContent]));
+    assert.ok(!prompts.includes('Quoted passage.'), 'Sources stay out of the dialogue and target sent to the model');
   });
   it('resumes the selected components and feedback without another score or selection', async () => {
     const f = fixture('agent'); f.fail(true);

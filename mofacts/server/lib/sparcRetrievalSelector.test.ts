@@ -3,6 +3,11 @@ import { sparcRetrievalSelector } from './sparcRetrievalSelector';
 import { sparcRetrievalCategoryKey, type SparcRetrievalCategory } from '../../common/lib/sparcRetrieval';
 
 describe('Embedding-only descriptive matching', () => {
+  it('excludes lesson-authored entries from shared vector search', () => {
+    for (const kind of ['instruction', 'question']) {
+      assert.deepEqual(sparcRetrievalSelector({ kind, responseFormat: 'text' }).authoredTdfId, { $exists: false });
+    }
+  });
   it('rejects feedback and evaluation vector subscriptions', () => {
     assert.throws(() => sparcRetrievalSelector({}), /Invalid retrieval category/);
     for (const kind of ['feedback', 'evaluation']) {

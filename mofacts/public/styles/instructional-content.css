@@ -1874,6 +1874,7 @@ body.sparc-tools-math {
 }
 .sparc-html-block img { border-radius: var(--app-border-radius-sm); }
 .sparc-html-block :is(a, summary), .sparc-support-reference { text-underline-offset: 0.15em; }
+.sparc-sources { margin-block-start: var(--app-space-2); font-size: calc(var(--app-font-size-base) * 0.875); }
 
 /* Catalog video support uses the same central presentation tokens as other SPARC support. */
 .sparc-video {

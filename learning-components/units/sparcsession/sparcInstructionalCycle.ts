@@ -303,7 +303,7 @@ export async function commitSparcInstructionalCycle(params: SparcAutoTutorRuleTu
       const types = new Set(projected.map(fact => fact.factType));
       current = [...current.filter(fact => !types.has(fact.factType)), ...projected];
     }
-    const request = { ...createSparcUtteranceRequestFromFacts(current), ...(orientationOwned ? { orientationOwned: true } : {}), historySessionId: params.core.sessionID, learnerText: String(event.payload?.input ??
+    const request = { ...createSparcUtteranceRequestFromFacts(current), ...(orientationOwned ? { orientationOwned: true } : {}), historySessionId: params.core.sessionID, pageId: params.document.id, learnerText: String(event.payload?.input ??
       current.filter((fact) => fact.factType === 'dialogue.utterance' && fact.slots?.speaker === 'learner').at(-1)?.slots?.text ?? '') };
     if ((!request.learnerText && !isSparcCategorizedPolicy(params.document.instructionalController?.policyId))
       || request.sourceRuleId !== ruleId || request.selectedAction.snapshotId !== event.eventId
@@ -357,6 +357,7 @@ export async function commitSparcInstructionalCycle(params: SparcAutoTutorRuleTu
             writes.push(createSparcInstructionComponentWrite({ document: params.document, event, request, component, text: content.text,
               ...(content.figure ? { figure: content.figure } : {}), details: {
                 ...(content.video ? { video: content.video } : {}), ...(content.supportHeading ? { supportHeading: content.supportHeading } : {}),
+                ...(content.sources ? { sources: content.sources } : {}),
                 ...(checkpoint.reference ? { primitiveReference: checkpoint.reference } : {}),
                 ...(content.administrativeRemoval ? { administrativeRemoval: true as const } : {}),
               } }));

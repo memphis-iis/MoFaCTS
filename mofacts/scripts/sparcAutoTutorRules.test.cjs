@@ -42,6 +42,7 @@ require('../server/lib/sparcContentUse.test.ts');
 require('../server/lib/backup/dashboardHistoryRestore.test.ts');
 require('../server/lib/userDeletion.test.ts');
 require('../server/lib/sparcMoveLibraryService.test.ts');
+require('../server/lib/sparcAuthoredContent.test.ts');
 require('../server/lib/sparcRetrievalSelector.test.ts');
 require('../server/lib/sparcRetrievalPublication.test.ts');
 require('../server/lib/boundedExternalSort.test.ts');

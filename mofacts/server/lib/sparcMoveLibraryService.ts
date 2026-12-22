@@ -11,12 +11,15 @@ import { isSparcChoiceFormat, requireSparcReferenceAnswer } from '../../../learn
 import { SPARC_MOVE_LIBRARY_VERSION, stableMoveJson, assertSparcReusablePrimitiveKind, type SparcPrimitiveContent,
   type SparcPrimitiveTicket, type SparcPrimitiveContext, type SparcPrimitiveLookup, type SparcPrimitiveQuery, type SparcPrimitiveReference } from '../../../learning-components/runtime/sparcMoveLibraryContract';
 import { SPARC_INSTRUCTIONAL_NEED_VERSION, sparcLibraryMinimumSimilarity, sparcInstructionalNeedText } from '../../../learning-components/runtime/sparcInstructionalNeed';
-import { sparcContentUseKeys } from './sparcContentUse';
+import { sparcAuthoredCandidates } from '../../../learning-components/runtime/sparcAuthoredContent';
+import { sparcContentUseKeys, SparcContentAlreadyUsedError } from './sparcContentUse';
 
 export const moveDigest = (value: unknown) => createHash('sha256').update(stableMoveJson(value)).digest('hex');
 export type MoveEntry = {
   _id: string; version: string; context: SparcPrimitiveContext; kind: string; embeddingModel: string;
   embedding: number[]; content: SparcPrimitiveContent;
+  /** Authored entries are selected only through this lesson's current target list. */
+  authoredTdfId?: string;
   embeddingVersion?: string;
   contentUseKeys?: string[];
   createdAt: Date; requirements: string; move: string; target: string;
@@ -24,7 +27,7 @@ export type MoveEntry = {
 export type MoveRequest = { _id: string; userId: string; query: SparcPrimitiveQuery; embedding: number[];
   embeddingVersion?: string;
   contentUseKeys?: string[];
-  entryId?: string; source?: 'retrieved' | 'generated'; similarity?: number | null };
+  entryId?: string; source?: SparcPrimitiveReference['source']; similarity?: number | null };
 export interface MoveStore {
   request(id: string): Promise<MoveRequest | undefined>;
   saveRequest(value: MoveRequest): Promise<MoveRequest>;
@@ -46,6 +49,8 @@ export class SparcAcceptedContentChangedError extends Error {
 }
 
 export function createMoveLibraryService(deps: { store: MoveStore; embeddingModel: string;
+  /** SPARC pages of the lesson, whose targets may carry authored content. */
+  loadLessonPages?(tdfId: string): Promise<unknown>;
   verifyFigure?(assetId: string): Promise<void>;
   videoReuseStatus?(videos: readonly SparcVideoSegment[]): Promise<Map<string, boolean>>;
 }) {
@@ -95,6 +100,7 @@ export function createMoveLibraryService(deps: { store: MoveStore; embeddingMode
   const validateQuery = (query: SparcPrimitiveQuery, embedding: number[]) => {
       assertSparcReusablePrimitiveKind(query?.context?.kind);
       bounded(query?.tdfId, 'lesson identity', 200); bounded(query.sessionId, 'session identity', 200); bounded(query.eventId, 'event identity', 500);
+      if (query.pageId !== undefined) bounded(query.pageId, 'page identity', 500);
       bounded(query.queryText, 'instructional context', 30000);
       if (query.context?.version !== SPARC_MOVE_LIBRARY_VERSION
         || (query.context.orientationOwned !== undefined && query.context.orientationOwned !== true)
@@ -125,18 +131,40 @@ export function createMoveLibraryService(deps: { store: MoveStore; embeddingMode
           || saved.query.eventId !== query.eventId || saved.query.context.kind !== query.context.kind) throw new Error('Primitive request ownership mismatch');
         return existing(saved);
       }
+      const accept = async (entry: MoveEntry, source: 'authored' | 'retrieved', similarity: number | null) => {
+        const request: MoveRequest = { _id: id, userId, query, embedding, embeddingVersion: SPARC_INSTRUCTIONAL_NEED_VERSION,
+          entryId: entry._id, source, similarity, contentUseKeys: sparcContentUseKeys(entry.content, entry._id) };
+        return existing(await store.saveRequest(request), entry);
+      };
+      // Authored content comes first. All learners share one catalog entry per piece, so a revision or removal applies to later learners.
+      for (const content of sparcAuthoredCandidates(await deps.loadLessonPages?.(query.tdfId), query)) {
+        const { kind, target, responseFormat, requirements, move } = query.context;
+        const entryId = moveDigest([SPARC_MOVE_LIBRARY_VERSION, 'authored', query.tdfId, kind, target, kind === 'question' ? responseFormat : null, content]);
+        if (await store.removed(entryId)) continue;
+        try {
+          let entry = await store.entry(entryId);
+          if (entry && entry.authoredTdfId !== query.tdfId) throw new Error('Invalid authored lesson identity');
+          await verifyContent(entry?.content ?? content, query.context, !!entry);
+          if (!entry) {
+            entry = { _id: entryId, authoredTdfId: query.tdfId, version: SPARC_MOVE_LIBRARY_VERSION, context: query.context, kind, content, requirements, target, move,
+              embeddingModel: deps.embeddingModel, embeddingVersion: SPARC_INSTRUCTIONAL_NEED_VERSION, embedding, createdAt: new Date() };
+            await store.saveEntry(entry);
+          }
+          return await accept(entry, 'authored', null);
+        } catch (error) {
+          // Already shown in this run, or no longer usable: try the next piece.
+          if (!(error instanceof SparcContentAlreadyUsedError || error instanceof SparcCandidateUnusableError)) throw error;
+        }
+      }
       if (!selection) return { status: 'generate', ticket: { query, embedding }, previousQuestions: query.previousQuestions };
       const entry = await store.entry(selection.entryId);
-      if (!entry) throw new SparcCandidateUnusableError('The locally selected component was removed');
+      if (!entry || entry.authoredTdfId !== undefined) throw new SparcCandidateUnusableError('The selected component is unavailable for shared retrieval');
       if (entry.kind !== query.context.kind || entry.version !== SPARC_MOVE_LIBRARY_VERSION
         || entry.embeddingModel !== deps.embeddingModel || entry.embeddingVersion !== SPARC_INSTRUCTIONAL_NEED_VERSION
         || (entry.kind === 'question' && entry.context.responseFormat !== query.context.responseFormat)
       ) throw new Error('Local selection is outside the requested category');
       await verifyContent(entry.content, query.context, true);
-      const request: MoveRequest = { _id: id, userId, query, embedding, embeddingVersion: SPARC_INSTRUCTIONAL_NEED_VERSION,
-        entryId: selection.entryId, source: 'retrieved', similarity: selection.similarity,
-        contentUseKeys: sparcContentUseKeys(entry.content, entry._id) };
-      return existing(await store.saveRequest(request), entry);
+      return accept(entry, 'retrieved', selection.similarity);
     },
     async publish(userId: string, ticket: SparcPrimitiveTicket, content: SparcPrimitiveContent) {
       const { query, embedding } = ticket;

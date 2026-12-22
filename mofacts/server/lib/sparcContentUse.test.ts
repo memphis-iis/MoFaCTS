@@ -154,6 +154,15 @@ describe('SPARC durable content-use boundary', () => {
     assert.deepEqual(f.sessions().sessions, f.sessions().ended);
   });
 
+  it('presents cited content without its sources and still counts it as used', async () => {
+    const f = fixture(), sources = [{ label: 'Reader', text: 'Quoted passage.' }];
+    const cited = entry('cited', { text: 'A principle.', sources }), uncited = entry('uncited', { text: 'A principle.' });
+    f.rows.entries.set(cited._id, cited); f.rows.entries.set(uncited._id, uncited);
+    await f.storage.saveRequest(request('one', cited));
+    await f.present([history('saved-one', { text: 'A principle.' }, cited._id, 'one')]);
+    await assert.rejects(f.storage.saveRequest(request('two', uncited)), SparcContentAlreadyUsedError);
+  });
+
   it('permits the same accepted request to resume and refuses forged scope or changed catalog between selection and acceptance', async () => {
     const f = fixture(); const item = entry('item', { text: 'Accepted once.' }); f.rows.entries.set(item._id, item);
     const first = await f.storage.saveRequest(request('event', item));

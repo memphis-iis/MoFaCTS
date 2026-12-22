@@ -17,13 +17,14 @@ export function sparcLibraryPreviewNode(entry: {
     ...(entry.content.choices ? { choices: entry.content.choices } : {}),
     readOnly: true,
   };
+  const sources = entry.content.sources ? { sources: entry.content.sources } : {};
   // A catalog entry is independently inspectable. Learner sequence readiness
   // applies to complete teaching moves, not to their individual saved components.
   if (entry.kind === 'feedback' || entry.kind === 'video') return component;
   const children = entry.kind === 'instruction' ? [
-    { ...component, id: `${turnEventId}:explanation`, component: 'explanation' },
+    { ...component, ...sources, id: `${turnEventId}:explanation`, component: 'explanation' },
     ...(entry.content.support ? [{ ...component, id: `${turnEventId}:richContent`, component: 'richContent',
       value: entry.content.support.text, ...entry.content.support }] : []),
-  ] : [component];
+  ] : [{ ...component, ...sources }];
   return { ...component, id: `${turnEventId}:instruction`, children };
 }

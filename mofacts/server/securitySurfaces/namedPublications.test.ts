@@ -83,6 +83,23 @@ describe('named application publications', function() {
     }
   });
 
+  it('withholds authored SPARC content from learners but not from the lesson owner', async function() {
+    const id = Random.id();
+    const lessonFile = (content?: object) => ({ setspec: { sparcPages: [{ pageId: 'page', display: { autoTutorTargets: {
+      expectations: [{ clusterKC: 'kc', text: 'Target', ...content }],
+      misconceptions: [{ id: 'm1', text: 'Belief', ...content }],
+    } } }] } });
+    const authored = lessonFile({ content: [{ kind: 'question', referenceAnswer: 'private' }] });
+    const readBy = async (userId: string) => (await (await invoke('currentTdf', userId, id).result).fetchAsync())[0].rawStimuliFile;
+    try {
+      await Tdfs.insertAsync({ _id: id, ownerId: owner, content: { tdfs: { tutor: { setspec: { userselect: 'true' } } } }, rawStimuliFile: authored });
+      expect(await readBy(owner)).to.deep.equal(authored);
+      expect(await readBy(admin)).to.deep.equal(lessonFile());
+    } finally {
+      await Tdfs.removeAsync(id);
+    }
+  });
+
   it('reports effective due dates only for the requested instructor courses', async function() {
     const course = Random.id(), otherCourse = Random.id();
     const lessons = [Random.id(), Random.id(), Random.id()];

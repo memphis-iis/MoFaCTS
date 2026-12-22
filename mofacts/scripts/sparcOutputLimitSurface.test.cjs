@@ -133,7 +133,7 @@ it('renders inline response controls through choice, text, reload, pending and c
       action: 'instruction.dynamic.explanation-rich-question.text', component: kind,
       value: kind === 'richContent' ? '| Feature | First | Second |\n| --- | --- | --- |\n| **One comparison** | A | B |'
         : kind === 'explanation' ? 'Interpret the two cases.' : 'Which case differs?',
-      ...(kind === 'richContent' ? { supportHeading: 'Comparison' } : {}),
+      ...(kind === 'richContent' ? { supportHeading: 'Comparison', sources: [{ label: 'Unit 3 reader', text: '<b>Quoted</b> passage' }] } : {}),
     }));
     const groupedComparison = projectSparcInstructionMessages(comparisonNodes);
     for (const messages of [comparisonNodes, groupedComparison,
@@ -146,6 +146,10 @@ it('renders inline response controls through choice, text, reload, pending and c
       assert.equal(target.querySelectorAll('.sparc-worked-example strong').length, 1, 'Emphasis renders once');
       assert.equal((target.textContent.match(/One comparison/g) || []).length, 1, 'Support must not also appear through a second message path');
       assert.doesNotMatch(target.textContent, /\| --- |\*\*One comparison\*\*/);
+      const disclosures = target.querySelectorAll('details.sparc-sources');
+      assert.equal(disclosures.length, 1); assert.equal(disclosures[0].open, false);
+      assert.equal(disclosures[0].querySelector('summary').textContent, 'Source');
+      assert.equal(disclosures[0].querySelector('blockquote').textContent, '<b>Quoted</b> passage', 'A quotation is plain text');
       assertText();
     }
     for (const format of ['multiple-choice', 'true-false', 'menu']) {

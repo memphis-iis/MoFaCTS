@@ -13,7 +13,10 @@ export function assertSparcReusablePrimitiveKind(kind: unknown): asserts kind is
     throw new Error('Only reusable instruction may enter the library; feedback and evaluation must run fresh');
   }
 }
+/** A passage that an authored piece cites. */
+export type SparcContentSource = { readonly label: string; readonly text: string };
 export type SparcPrimitiveContent = {
+  sources?: readonly SparcContentSource[];
   /** Model response for text or cloze. Choice questions use the keyed option instead. */
   referenceAnswer?: string;
   text: string; video?: SparcVideoSegment; figure?: SparcPromptFigure; choices?: readonly SparcQuestionChoice[]; supportHeading?: string;
@@ -22,7 +25,7 @@ export type SparcPrimitiveContent = {
   support?: Omit<SparcPrimitiveContent, 'support' | 'choices' | 'referenceAnswer'>;
 };
 export type SparcPrimitiveReference = {
-  entryId: string; version: string; source: 'generated' | 'retrieved'; similarity: number | null;
+  entryId: string; version: string; source: 'generated' | 'retrieved' | 'authored'; similarity: number | null;
   priorNodeId?: string;
 };
 export type SparcPrimitiveContext = {
@@ -38,6 +41,8 @@ export type SparcPrimitiveContext = {
   supportKind?: 'written' | 'visual';
 };
 export type SparcPrimitiveQuery = {
+  /** Page that may supply authored content. Older saved requests have none. */
+  pageId?: string;
   tdfId: string; sessionId: string; eventId: string; context: SparcPrimitiveContext;
   queryText: string; previousQuestions: { text: string }[];
 };

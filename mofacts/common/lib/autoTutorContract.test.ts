@@ -111,6 +111,31 @@ describe('AutoTutor content contract', function() {
     }
   });
 
+  it('names the target and piece of invalid authored content', function() {
+    const stimuli = buildValidSparcAutoTutorStimuli();
+    const { instructionalController, autoTutorTargets } = stimuli.setspec.sparcPages[0]!.display;
+    const expectation = autoTutorTargets.expectations[0]!;
+    const misconception = autoTutorTargets.misconceptions[0]!;
+    const errors = () => validateAutoTutorContent({ tdf: buildValidSparcAutoTutorTdf(), stimuli }).errors;
+    const prefix = 'setspec.sparcPages[0].display.autoTutorTargets';
+    const question = { kind: 'question', responseFormat: 'cloze', text: 'The procedure covers the parameter in _____ of samples.', referenceAnswer: '95%' };
+
+    Object.assign(expectation, { content: [question] });
+    expect(errors()).to.deep.equal([`${prefix}.expectations[0] (autotutor.demo.kc.e1).content requires a category-aware instructional policy`]);
+
+    instructionalController.policyId = 'dynamic-instruction-agent-v2';
+    Object.assign(expectation, { category: 'fact' });
+    Object.assign(misconception, { category: 'fact' });
+    expect(errors()).to.deep.equal([]);
+
+    Object.assign(expectation, { content: [question, { ...question, text: 'No blank here.' }] });
+    Object.assign(misconception, { content: [{ kind: 'instruction', text: 'A correction.', sources: [{ label: 'Chapter 4' }] }] });
+    expect(errors()).to.deep.equal([
+      `${prefix}.expectations[0] (autotutor.demo.kc.e1).content[1]: Cloze question requires exactly one _____ blank in a meaningful statement`,
+      `${prefix}.misconceptions[0] (M1).content[0]: Sources require a nonempty list of label and text entries`,
+    ]);
+  });
+
   it('accepts a runtime-owned SPARC AutoTutor TDF and stimulus pair', function() {
     const result = validateAutoTutorContent({
       tdf: buildValidSparcAutoTutorTdf(),
