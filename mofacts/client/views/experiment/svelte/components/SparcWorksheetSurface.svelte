@@ -98,22 +98,32 @@
   {#if error}<p role="alert">{error}</p>{/if}
   {#if !ready}<p role="status">{text('common.loading')}</p>
   {:else if worksheet.phase !== 'complete'}
-    <p role="timer">{text('performance.timeRemaining', { seconds })}</p>
-    {#each worksheet.order as id (id)}
-      {@const question = worksheet.questions.find((item) => item.id === id)}
-      {@const selected = worksheet.selection(question)}
-      <div class="worksheet-question" class:incorrect={worksheet.phase === 'review' && selected?.value !== question.expected}>
-        <SparcNode node={workNode(question.node, selected)} nodeValues={{}} {inputLanguage} {inputTextDirection}
-          onButtonActivate={(node) => run(() => worksheet.answer(node.id))} />
-        {#if worksheet.phase === 'review'}
-          <p>{text('worksheet.yourAnswer', { answer: selected?.label ?? '' })}</p>
-          <p>{text('feedback.correctAnswerIs', { answer: question.choices.find((choice) => choice.value === question.expected)?.label ?? question.expected })}</p>
-          <p>{text(selected?.value === question.expected ? 'worksheet.correct' : 'worksheet.incorrect')}</p>
-        {/if}
-      </div>
-    {/each}
-    <button class="btn btn-primary" type="button" disabled={Boolean(error) || worksheet.closing || (worksheet.phase === 'review' && !reviewAppeared)} on:click={advance}>
-      {text(worksheet.phase === 'work' ? 'worksheet.submitContinue' : 'common.continue')}
-    </button>
+    <div class="worksheet-questions">
+      {#each worksheet.order as id (id)}
+        {@const question = worksheet.questions.find((item) => item.id === id)}
+        {@const selected = worksheet.selection(question)}
+        <div class="worksheet-question" class:incorrect={worksheet.phase === 'review' && selected?.value !== question.expected}>
+          <SparcNode node={workNode(question.node, selected)} nodeValues={{}} {inputLanguage} {inputTextDirection}
+            onButtonActivate={(node) => run(() => worksheet.answer(node.id))} />
+          {#if worksheet.phase === 'review'}
+            <p>{text('worksheet.yourAnswer', { answer: selected?.label ?? '' })}</p>
+            <p>{text('feedback.correctAnswerIs', { answer: question.choices.find((choice) => choice.value === question.expected)?.label ?? question.expected })}</p>
+            <p>{text(selected?.value === question.expected ? 'worksheet.correct' : 'worksheet.incorrect')}</p>
+          {/if}
+        </div>
+      {/each}
+    </div>
+    <div class="worksheet-actions">
+      <button class="btn btn-primary" type="button" disabled={Boolean(error) || worksheet.closing || (worksheet.phase === 'review' && !reviewAppeared)} on:click={advance}>
+        {text(worksheet.phase === 'work' ? 'worksheet.submitContinue' : 'common.continue')}
+      </button>
+      {#if !error && !worksheet.closing}
+        <span role="timer">
+          {text(worksheet.phase === 'work' ? 'worksheet.autoSubmit' : 'worksheet.autoContinue', {
+            time: Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+          })}
+        </span>
+      {/if}
+    </div>
   {/if}
 </section>

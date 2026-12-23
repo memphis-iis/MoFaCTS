@@ -472,6 +472,9 @@ describe('interfaceI18n', function() {
           expect(text, `${locale} ${key}`).not.to.equal(PLATFORM_LOCALE_RESOURCES.en[key]);
         }
       }
+      for (const key of ['worksheet.autoSubmit', 'worksheet.autoContinue'] as const) {
+        expect(translatePlatformString(locale, key, { time: '2:05' })).to.contain('2:05');
+      }
       expect(translatePlatformString(locale, 'worksheet.yourAnswer', { answer: 'alpha.' }))
         .to.contain('alpha.');
       expect(() => translatePlatformString(locale, 'worksheet.yourAnswer'))

@@ -48,6 +48,9 @@ Timing and randomization belong to each page, not to a second video-level copy.
 
 ## Work, feedback and resume
 
+The countdown beside the button shows minutes and seconds. It reads **Auto-submit in**
+during work and **Auto-continue in** during review. It stays visible as questions scroll.
+
 Work withholds visible correctness feedback. **Submit and Continue** or the work
 deadline waits for pending answer writes and opens review. It preserves recorded selections and writes only missing omission outcomes before review. Review reconstructs the latest recorded
 selection for each question in the saved order and overlays its authored correct
