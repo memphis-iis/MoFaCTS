@@ -142,8 +142,10 @@ describe('SPARC app instructional commit', () => {
     }
     clearSparcRuntimeState();
   });
-  it('uses the configured chain or reference anchor policy and resumes its accepted decision without injected candidate options', async () => {
-    for (const chain of [false, true]) for (const preceding of ['a', 'd']) {
+
+  for (const chain of [false, true]) for (const preceding of ['a', 'd']) {
+    const policy = chain ? 'chain' : 'reference';
+    it(`resumes the accepted ${policy} anchor after ${preceding} without injected candidate options`, async () => {
       clearSparcRuntimeState();
       const ids = ['a', 'b', 'c', 'd'];
       const strengths: Readonly<Record<string, number>> = { ab: .9, ac: .1, ad: .2, bc: .3, bd: .1, cd: .9 };
@@ -195,9 +197,9 @@ describe('SPARC app instructional commit', () => {
       assert.equal(resumed.committed, true);
       assert.deepEqual(targets, [expected, expected]);
       assert.equal(evaluations, 1);
-    }
-    clearSparcRuntimeState();
-  });
+      clearSparcRuntimeState();
+    });
+  }
 
   it('publishes accepted assessment progress before feedback and instruction, but never after a failed save', async () => {
     clearSparcRuntimeState();

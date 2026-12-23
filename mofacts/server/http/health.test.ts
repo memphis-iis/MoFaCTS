@@ -17,6 +17,9 @@ describe('/health endpoint payload', function() {
 });
 
 describe('/health mounted HTTP behavior', function() {
+  const requestTimeoutMs = 3000;
+  // The GET case makes two sequential requests. Let the request deadlines fire first.
+  this.timeout(2 * requestTimeoutMs + 1000);
   let origin: string;
 
   before(function() {
@@ -39,7 +42,7 @@ describe('/health mounted HTTP behavior', function() {
 
   it('serves health for GET through the mounted path and its suffixes', async function() {
     for (const path of ['/health?probe=1', '/health/phase3-characterization']) {
-      const response = await fetch(origin + path, { signal: AbortSignal.timeout(3000) });
+      const response = await fetch(origin + path, { signal: AbortSignal.timeout(requestTimeoutMs) });
       expect(response.status).to.equal(200);
       expect(response.headers.get('content-type')).to.equal('application/json; charset=utf-8');
       expect(response.headers.get('cache-control')).to.equal('no-store');
@@ -48,21 +51,21 @@ describe('/health mounted HTTP behavior', function() {
   });
 
   it('preserves HEAD without a response body', async function() {
-    const response = await fetch(origin + '/health', { method: 'HEAD', signal: AbortSignal.timeout(3000) });
+    const response = await fetch(origin + '/health', { method: 'HEAD', signal: AbortSignal.timeout(requestTimeoutMs) });
     expect(response.status).to.equal(200);
     expect(response.headers.get('cache-control')).to.equal('no-store');
     expect(await response.text()).to.equal('');
   });
 
   it('leaves an unsupported method to the application default handler', async function() {
-    const response = await fetch(origin + '/health', { method: 'POST', signal: AbortSignal.timeout(3000) });
+    const response = await fetch(origin + '/health', { method: 'POST', signal: AbortSignal.timeout(requestTimeoutMs) });
     expect(response.status).to.equal(405);
     expect(response.headers.get('allow')).to.equal('OPTIONS, GET, HEAD');
     await response.text();
   });
 
   it('leaves an adjacent prefix to the application rather than serving health JSON', async function() {
-    const response = await fetch(origin + '/health-phase3-characterization', { signal: AbortSignal.timeout(3000) });
+    const response = await fetch(origin + '/health-phase3-characterization', { signal: AbortSignal.timeout(requestTimeoutMs) });
     expect(response.headers.get('content-type')).to.match(/^text\/html(?:;|$)/i);
     await response.text();
   });

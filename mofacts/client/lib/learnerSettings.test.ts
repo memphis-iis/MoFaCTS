@@ -6,8 +6,6 @@ import { buildLearnerTdfConfig } from '../../common/lib/learnerTdfConfig';
 import { loadLaunchReadyTdf } from './launchReadyTdf';
 import { applyLearnerSettingsForLaunch, getLearnerTdfConfig } from './learnerSettings';
 
-declare const Tdfs: any;
-
 function lesson(id: string, drill: number) {
   return {
     _id: id, stimuliSetId: `set-${id}`,
@@ -60,14 +58,17 @@ describe('shared learner settings launch wiring', function() {
   it('applies settings to a normal course launch from the same loader used by reloads', async function() {
     sinon.stub(Meteor, 'userId').returns('learner');
     const tdf = lesson('a', 10000);
-    sinon.stub(Meteor, 'subscribe').returns({ ready: () => true, stop: () => {} } as any);
-    sinon.stub(Tdfs, 'findOne').returns(tdf);
-    sinon.stub(Meteor as any, 'callAsync').withArgs('getLearnerTdfConfig', 'a').resolves(
+    const courseAssignment = {
+      assignmentId: 'p', courseId: 'c', TDFId: 'a', launchSource: 'courses', launchMode: 'individual',
+    } as const;
+    const call = sinon.stub(Meteor as any, 'callAsync');
+    call.withArgs('getTdfById', 'a', { courseAssignment }).resolves(tdf);
+    call.withArgs('getLearnerTdfConfig', 'a').resolves(
       buildLearnerTdfConfig(tdf.content, 'a', { unit: { '1': { deliverySettings: { drill: 4500 } } } }),
     );
-    const result = await loadLaunchReadyTdf('a', { courseAssignment: {
-      assignmentId: 'p', courseId: 'c', TDFId: 'a', launchSource: 'courses', launchMode: 'individual',
-    } });
+    const result = await loadLaunchReadyTdf('a', { courseAssignment });
+    expect(call.firstCall.calledWithExactly('getTdfById', 'a', { courseAssignment })).to.equal(true);
+    expect(call.secondCall.calledWithExactly('getLearnerTdfConfig', 'a')).to.equal(true);
     expect(result.content.tdfs.tutor.unit[1].deliverySettings.drill).to.equal(4500);
     expect(result.tdfDoc.content).to.equal(result.content);
   });
