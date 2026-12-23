@@ -18,20 +18,15 @@ import type {
 import {
   buildDashboardStatsProjection,
   normalizeOptionalString,
-  PRACTICE_DASHBOARD_SNAPSHOT_VERSION,
   resolveDashboardTdfFileName,
 } from './dashboardCacheShared';
 import { ADMIN_API_KEY_SETTINGS_KEY } from '../lib/apiKeyResolution';
 import { validateConditionFamilyTutor } from '../../common/lib/tdfIdentityContract';
-import { enrolledCourseLessonIds } from '../lib/enrolledCourseLessons';
+import { PRACTICE_DASHBOARD_SNAPSHOT_VERSION } from '../../common/Definitions';
 
 type DashboardPracticeSnapshotDeps = {
   Meteor: any;
   Tdfs: any;
-  Courses: any;
-  Assignments?: any;
-  Sections?: any;
-  SectionUserMap?: any;
   UserDashboardCache: any;
   usersCollection: {
     findOneAsync: (selector: Record<string, unknown>, options?: Record<string, unknown>) => Promise<any>;
@@ -49,8 +44,7 @@ type DashboardPracticeSnapshotDeps = {
 type FirstContentUnitType = 'video' | 'autotutor' | 'assessment' | 'learning' | 'sparc' | 'conditionPool' | null;
 
 async function getDashboardVisibleTdfs(deps: DashboardPracticeSnapshotDeps, userId: string) {
-  const [assignedRootIds, user, adminApiKeySettings] = await Promise.all([
-    enrolledCourseLessonIds({ SectionUserMap: deps.SectionUserMap, Sections: deps.Sections, Courses: deps.Courses, Assignments: deps.Assignments }, userId, true),
+  const [user, adminApiKeySettings] = await Promise.all([
     deps.usersCollection.findOneAsync(
       { _id: userId },
       { fields: { speechAPIKey: 1, textToSpeechAPIKey: 1, ttsAPIKey: 1 } }
@@ -58,17 +52,16 @@ async function getDashboardVisibleTdfs(deps: DashboardPracticeSnapshotDeps, user
     deps.DynamicSettings.findOneAsync({ key: ADMIN_API_KEY_SETTINGS_KEY })
   ]);
 
-  const visibilityTerms: any[] = [
+  // Practice only lists lessons with an independent grant. Courses owns assignment discovery.
+  const visibilityTerms = [
     { ownerId: userId },
     { 'accessors.userId': userId },
     { 'content.tdfs.tutor.setspec.userselect': 'true' },
   ];
-  if (assignedRootIds.length > 0) {
-    visibilityTerms.push({ _id: { $in: assignedRootIds } });
-  }
 
   const projection = {
     _id: 1,
+    tdfAvailability: 1,
     stimuliSetId: 1,
     ownerId: 1,
     accessors: 1,
@@ -96,31 +89,6 @@ async function getDashboardVisibleTdfs(deps: DashboardPracticeSnapshotDeps, user
     'content.tdfs.tutor.unit.autotutorsession': 1,
     'content.tdfs.tutor.unit.unitinstructions': 1,
   };
-
-  const accessibleRoots = await deps.Tdfs.find(
-    { $or: visibilityTerms },
-    {
-      fields: {
-        _id: 1,
-        'content.fileName': 1,
-        'content.tdfs.tutor.setspec.condition': 1,
-        'content.tdfs.tutor.setspec.conditionTdfIds': 1,
-        tdfAvailability: 1,
-      }
-    }
-  ).fetchAsync();
-
-  const conditionTdfIds = new Set<string>();
-  for (const root of accessibleRoots) {
-    const validation = validateConditionFamilyTutor(root?.content?.tdfs?.tutor, { requireCanonicalIds: true });
-    if (validation.errors.length === 0) {
-      validation.conditionTdfIds.forEach((conditionTdfId: string) => conditionTdfIds.add(conditionTdfId));
-    }
-  }
-
-  if (conditionTdfIds.size > 0) {
-    visibilityTerms.push({ _id: { $in: Array.from(conditionTdfIds) } });
-  }
 
   const tdfs = await deps.Tdfs.find({ $or: visibilityTerms }, { fields: projection }).fetchAsync();
   const ownerIds: string[] = [...new Set<string>(
@@ -360,7 +328,7 @@ export function createDashboardPracticeSnapshotMethods(deps: DashboardPracticeSn
       const lessons: PracticeDashboardSnapshotLesson[] = [];
       for (const tdf of tdfs) {
         const TDFId = normalizeOptionalString(tdf?._id);
-        if (!TDFId) continue;
+      if (!TDFId || !deps.canViewDashboardTdf(userId, tdf)) continue;
         if (conditionChildIds.has(TDFId)) {
           continue;
         }

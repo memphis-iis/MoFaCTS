@@ -38,13 +38,15 @@ describe('Instructor Reporting deadline controls', function() {
       call.withArgs('getTdfAssignmentsByCourseIdMap').resolves({ course: [{ assignmentId: 'assignment', TDFId: 'lesson', displayName: 'Lesson' }] });
       call.withArgs('addUserDueDateException').resolves();
       let failNext = false;
-      const attempt = { userId: 'learner', username: 'Learner', count: 1, numCorrect: 1, totalTime: 2000, percentCorrect: '100.00%', totalTimeMins: '0.033' };
+      const attempt = { userId: 'learner', username: 'Learner', count: 1, numCorrect: 1, numIncorrect: 0,
+        totalTime: 2000, percentCorrect: '100.00%', totalTimeMins: '0.033' };
+      const study = { ...attempt, numCorrect: 0, percentCorrect: 'N/A' };
       call.withArgs('getClassPerformanceByTDF').callsFake(async (_method, _course, _lesson, cutoff) => {
         if (failNext) {
           failNext = false;
           throw new Error('Synthetic connection error');
         }
-        return [[attempt], [attempt], { assignmentDueAt: saved, cutoffAt: cutoff === false ? saved : cutoff, timezone: 'America/Chicago' }];
+        return [[study], [attempt], { assignmentDueAt: saved, cutoffAt: cutoff === false ? saved : cutoff, timezone: 'America/Chicago' }];
       });
       const lastCutoff = () => call.getCalls().filter(row => row.args[0] === 'getClassPerformanceByTDF').at(-1)?.args[3];
 
@@ -56,11 +58,17 @@ describe('Instructor Reporting deadline controls', function() {
       await flush();
       expect(host.querySelectorAll('tbody .instructor-reporting-student-link')).to.have.length(1);
       expect(host.querySelector('tbody .instructor-reporting-student-link')?.closest('tr')?.cells[2]?.textContent?.trim()).to.equal('2');
+      const accuracies = () => Array.from(host.querySelectorAll('tbody .instructor-reporting-student-link'),
+        link => link.closest('tr')?.cells[1]?.textContent?.trim());
+      expect(accuracies()).to.deep.equal(['100.00%']);
+      expect(host.querySelector('tfoot td')?.textContent?.trim()).to.equal('100.00%');
 
       host.querySelector<HTMLInputElement>('#due-date-filter')!.click();
       await flush();
       expect(lastCutoff()).to.equal(false);
       expect(host.querySelectorAll('tbody .instructor-reporting-student-link')).to.have.length(2);
+      expect(accuracies()).to.deep.equal(['N/A', '100.00%']);
+      expect(host.querySelector('tfoot td')?.textContent?.trim()).to.equal('100.00%');
       failNext = true;
       change('#practice-deadline-date', '2026-12-01T18:30');
       await flush();

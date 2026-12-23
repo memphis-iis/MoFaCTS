@@ -44,7 +44,9 @@ Implementation should stay inside the active MoFaCTS app tree under `mofacts/`.
 - Preserve existing practice launch behavior and runtime route guards.
 - Public course browsing must not create section membership or enrollment records.
 - Removing an ordinary private lesson assignment ends access granted by that course, including for students who started it. Reassignment restores access to the saved progress. Another active assignment or direct lesson share can independently grant access. Experiment participants retain progress-backed passwordless return.
-- Progressive launch authorizes against the current course and section enrollment before returning member lesson content; a cached course snapshot cannot retain access after enrollment is removed. Current course owners and administrators retain their existing access.
+- Individual and progressive launches, course-scoped history, and saved-state writes check the selected assignment against current section membership, course dates, and release time. A cached listing or saved session cannot grant course access.
+- Lessons available only through a course appear only in **Courses**, including members of progressive groups. **Practice** lists independently public, owned, and directly shared lessons. A lesson can appear in both places. Practice launches have no course attribution.
+- A lesson marked `repair-required` is unavailable in both views. A progressive session is unavailable if any included lesson requires repair. Other members can still be opened individually.
 - Edit existing sections by ID. Renaming preserves the section ID, its invitation URL, and its enrollments. Only sections explicitly marked for deletion are removed when the course is saved. A stale list is rejected; reload the course before editing again.
 - Removing a course section also removes its enrollment references and invalidates snapshots that already reference the course, including learners no longer discoverable through its surviving sections.
 - Existing assignment rows containing only `courseId` and `TDFId` must remain readable during migration.
@@ -79,7 +81,7 @@ Rules:
 - Only literal `private` and `public` are valid persisted values.
 - Server validation must reject any other value with a Meteor error.
 - Course list APIs must return `visibility` explicitly after read normalization.
-- Do not introduce new semester-based browse logic for this feature.
+- New courses have no semester field. Historical semester values are left in place and ignored by discovery, access checks, instructor lists, and reports. A new or renamed course must have a unique name for its instructor, ignoring case. The same rule applies when transferring ownership. Existing duplicate names can be kept during other edits.
 - Course availability is controlled by `beginDate`, `endDate`, and `timezone`.
 - `beginDate: null` means the course is visible immediately once other access rules pass.
 - `endDate: null` means the course has no scheduled end.
@@ -129,7 +131,7 @@ Rules:
 - `order` is zero-based, contiguous, and unique within a course after save.
 - `required` defaults to `true` for legacy rows.
 - `releaseAt` and `dueAt` are optional. Missing, `undefined`, and explicit clear actions normalize to `null`.
-- `releaseAt` controls ordinary learner visibility and launch availability.
+- `releaseAt` controls when enrolled learners can launch an assignment. Until then they can see its locked row.
 - `dueAt` controls deadline/status display and reporting; it does not block launch.
 - Legacy rows missing `order`, `required`, `createdAt`, or `updatedAt` are read with deterministic normalized values. Save operations should write the full normalized shape.
 - Assignment `_id` is first-class identity in contracts and UI payloads.
@@ -169,7 +171,7 @@ Course visibility window:
 - Date-visible public courses appear in the public courses section for every signed-in user.
 - Date-visible private courses appear only in assigned/managed contexts.
 - Courses outside the date-visible window do not appear to ordinary learners.
-- Teachers/admins may see outside-window courses in management surfaces, but `/courses` should mark them unavailable if shown for preview/admin contexts.
+- The course owner and administrators can preview assignments without joining, including outside the course window and before release. Teaching a different course grants no preview rights.
 
 ### Course Learner Snapshot Cache
 
@@ -179,7 +181,7 @@ Add a dedicated persisted cache collection for learner course browsing. Common c
 interface CourseLearnerSnapshotCacheDocument {
   _id: string;
   userId: string;
-  version: 5;
+  version: 6;
   generatedAt: Date;
   invalidatedAt: Date | null;
   assignedCourseIds: string[];
@@ -203,7 +205,7 @@ Rules:
 - Assigned/private course changes invalidate cache documents whose `assignedCourseIds` include the changed course id, plus enrolled learners who do not yet have a cache document.
 - Practice progress updates invalidate or refresh only the active learner's course snapshot cache.
 - Cache invalidation should set `invalidatedAt` rather than deleting documents silently.
-- Snapshot version 5 stores one `expiresAt: number | null` inside the snapshot payload. The deadline is the earliest relevant course start, course end plus one millisecond, assignment release, or due date plus one millisecond. Future courses hidden by their start date still contribute a deadline. A null deadline means no pending time transition.
+- Snapshot version 6 includes lesson repair status in assignment availability and stores one `expiresAt: number | null` inside the snapshot payload. The deadline is the earliest relevant course start, course end plus one millisecond, assignment release, or due date plus one millisecond. Future courses hidden by their start date still contribute a deadline. A null deadline means no pending time transition.
 - Each response adds `serverNow`, which is not persisted. The browser schedules the server-relative interval with a monotonic clock, so browser wall-clock changes cannot cause repeated refresh requests.
 - Course end and due dates retain their inclusive timestamp semantics. Due-date expiry refreshes the overdue label and never locks practice. Owner/admin course-date and release-preview behavior is unchanged.
 - Earlier derived snapshot versions rebuild lazily. No learner history, assignment, or course-data migration is required.
@@ -230,10 +232,13 @@ Rules:
 - `assignmentId` is required when launch source is `/courses`.
 - `courseId` and `TDFId` are included for query convenience and historical readability.
 - Runtime code validates that the assignment is released, belongs to the course, still contains the launched/source TDF, and—on a progressive launch—still contains the endpoint.
-- Public course launch context must be recorded even when the learner is not enrolled.
+- Public course visibility permits discovery and joining. Learners must join a section before using course assignments, including when following a saved link.
 - Existing non-course Practice launches continue without assignment context.
 - Progressive trial rows use the original member `TDFId`, original `stimuliSetId`, original item and cluster identities, and the original Unit 2 name. This lets an individual member launch replay trials previously completed in the progressive runtime.
-- An individual course launch reads all history for its TDF plus same-course rows from other TDFs with matching `clusterKC`. A progressive launch reads all history whose source `TDFId` is in its authorized ordering revision's prefix. Identical cluster names outside that prefix are excluded, while exact source-TDF history remains reusable across contexts.
+- When a lesson assignment delivers a condition, `courseAssignment.TDFId` identifies the assigned root and the history record's top-level `TDFId` identifies the delivered child. The server validates this relationship before saving or reading practice.
+- An individual course launch reads the learner's model-practice history for the delivered TDF across contexts. That history remains available even if the assigned root has no units. Sibling conditions do not share history solely because they have the same root.
+- The server also includes same-course practice from other TDFs that matches the learning unit's normalized `clusterKC` values. When preceding adaptive units can shift the unit order or a SPARC page chooses its targets, the server uses the delivered lesson's declared learning-session clusters. The client filters the results to the active model's concepts before rebuilding its counts.
+- A progressive launch reads history whose source `TDFId` is in its authorized ordering revision's prefix. Identical cluster names outside that prefix are excluded.
 - Reporting should prefer `assignmentId` for assignment-specific reporting and may use `courseId`/`TDFId` for legacy compatibility.
 
 ## Indexes
@@ -398,7 +403,7 @@ export interface LearnerCourseSnapshotAssignment extends CourseAssignmentSummary
 }
 
 export interface LearnerCoursesSnapshot {
-  version: 5;
+  version: 6;
   userId: string;
   generatedAt: number;
   expiresAt: number | null;
@@ -548,7 +553,7 @@ Cache rebuild query strategy:
 
 Snapshot response:
 
-- `version: 5`
+- `version: 6`
 - `userId`
 - `generatedAt`
 - `expiresAt`, as epoch milliseconds or null when no time transition is pending.
@@ -563,7 +568,7 @@ Unreleased behavior:
 - Ordinary learners see unreleased assignments as locked rows.
 - Locked rows show the release date/time in the course timezone.
 - Locked rows cannot launch.
-- Teachers and admins may see unreleased assignments in `/courses`.
+- Course owners and administrators may preview unreleased assignments in `/courses`.
 
 Caching behavior:
 
@@ -584,7 +589,8 @@ Required behavior:
 
 - The Courses page calls the existing lesson launch runner with `TDFId` plus `{ assignmentId, courseId, launchSource: 'courses' }`.
 - The launch runner stores the context in the same client/session state path that runtime history insertion can read.
-- Runtime startup validates that `assignmentId` belongs to `courseId` and `TDFId`.
+- Runtime startup validates that `assignmentId` belongs to `courseId` and the requested `TDFId` matches its lesson, declared condition, or progressive member. A separate Practice grant cannot authorize a course launch.
+- On resume, preserve the saved condition and progress while using the assignment selected in the current route. Opening the lesson in Practice clears prior course attribution. An unscoped link to an enrolled course-only lesson directs the learner to Courses.
 - History insert methods persist the context under the `courseAssignment` field.
 - If the assignment context is invalid, the launch fails clearly before history rows are written.
 - Non-course launches continue to write no `courseAssignment` field.
@@ -643,7 +649,7 @@ Performance rules:
 
 ### Enrollment teacher directory
 
-Signed-in learners see current teachers with at least one public section or a section they are enrolled in for the current semester. Staff retain their teacher directory. Each entry contains only the teacher ID and existing display label, which can be an email address. A direct invitation enrolls the learner in the specified section before loading the directory.
+Signed-in learners see current teachers with at least one public or enrolled section in a course whose date window is open. Staff retain their teacher directory. Each entry contains only the teacher ID and existing display label, which can be an email address. A direct invitation enrolls the learner in the specified section before loading the directory.
 
 ### `getAllCourseSections`
 
@@ -779,6 +785,20 @@ Launch behavior:
 
 ## Instructor Reporting
 
+Reports include practice by currently enrolled learners, including work started
+independently or through another course. For an assigned root TDF, the server
+includes the root and its declared `conditionTdfIds` once each. Selecting an
+individual progressive member reports only that member. The server verifies the
+selected assignment before resolving any condition IDs.
+
+Instructor Reporting uses the Practice Dashboard's rules for trials, scored
+answers, and time. Study trials contribute to **Count** and time. **Percent
+correct** is correct answers divided by correct plus incorrect answers. It shows
+`N/A` if there are no scored answers. Combined learner rows and class totals
+use the underlying answer counts. **Total time (min)** includes trial and
+feedback time for ordinary practice and recorded active learning intervals for
+SPARC. A dash indicates incomplete timing evidence.
+
 Reports resolve the exact saved `Assignments.dueAt`. An older lesson-level
 `setspec.duedate` supplies the cutoff if the assignment has no due date. A
 date-only lesson setting keeps its midnight UTC interpretation. A custom report
@@ -880,13 +900,14 @@ UI verification:
 - Verify Course Assignments add/reorder/date/save/reload.
 - Verify `/courses` desktop and mobile layouts.
 - Verify public course browsing does not enroll the learner.
+- Run `node --test scripts/courseAccess.test.cjs scripts/analyticsMethods.test.cjs scripts/functionalRegression.test.cjs scripts/sparcLessonAccess.test.cjs` from `mofacts/` to check course access, routing, reporting, and progress with isolated fixtures. Use Meteor CI for the installed handlers, publications, and rendered controls.
 - Verify unreleased assignment rows are visible but locked.
 - Verify assignment launch reaches the same runtime path as Practice.
 - Verify assignment launch writes course assignment context to history.
 
 ## Answered Decisions
 
-- Course browsing uses course `beginDate`, `endDate`, and `timezone`; it does not introduce new semester-based browse behavior.
+- Course browsing uses `beginDate`, `endDate`, and `timezone`. Instructor lists and reports retain courses across all dates.
 - `/courses` shows assigned courses in a top section when present and public courses underneath for every signed-in user.
 - Public course browsing does not enroll the learner.
 - Launching from `/courses` records assignment context in history.

@@ -6,7 +6,6 @@ import './classEdit.html';
 import './classEdit.css';
 import '../shared/adminUi/adminUi';
 import { meteorCallAsync } from '../..';
-import { curSemester } from '../../../common/Definitions';
 import { getActiveUiLocale } from '../../lib/interfaceLocaleState';
 import { translatePlatformString } from '../../lib/interfaceI18n';
 import { getErrorMessage } from '../../lib/errorUtils';
@@ -175,7 +174,6 @@ function currentCoursePayload(instance: ClassEditInstance): EditableCourse {
     ...draft,
     courseId: instance.selectedCourseId.get() || draft.courseId,
     teacherUserId: draft.teacherUserId || Meteor.userId(),
-    semester: draft.semester || curSemester,
   };
 }
 

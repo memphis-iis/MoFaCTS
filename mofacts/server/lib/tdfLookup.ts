@@ -1,21 +1,15 @@
 import { Meteor } from 'meteor/meteor';
-import { curSemester } from '../../common/Definitions';
+import { assignedRootsForLesson, courseLessonIdsForUser, LESSON_ACCESS_FIELDS, requireCourseAssignmentContext, userHasReleasedProgressiveAccess } from './enrolledCourseLessons';
+import type { MethodAuthorizationDeps } from './methodAuthorization';
+import { COURSE_ASSIGNMENT_DIRECT_LAUNCH_DENIED_REASON, type CourseAssignmentHistoryContext } from '../../common/courseAssignments.contracts';
 import { validateConditionFamilyTutor } from '../../common/lib/tdfIdentityContract';
 
 type UnknownRecord = Record<string, unknown>;
 type MethodContext = {
   userId?: string | null;
 };
-type CourseAssignmentLaunchContext = {
-  assignmentId: string;
-  courseId: string;
-  TDFId: string;
-  launchSource: 'courses';
-  launchMode: 'individual' | 'progressive';
-  progressiveEndpointTdfId?: string;
-};
 type TdfLookupOptions = {
-  courseAssignment?: CourseAssignmentLaunchContext | null;
+  courseAssignment?: CourseAssignmentHistoryContext | null;
 };
 type TdfAccessDoc = {
   _id?: string;
@@ -59,7 +53,7 @@ type TdfLookupDeps = {
     find: (selector: UnknownRecord, options?: UnknownRecord) => { fetchAsync: () => Promise<any[]> };
   };
   normalizeCanonicalId: (value: unknown) => string | null;
-  resolveAssignedRootTdfIdsForUser: (userId: string) => Promise<string[]>;
+  getMethodAuthorizationDeps: () => MethodAuthorizationDeps;
   canViewDashboardTdf: (userId: string, tdf: TdfAccessDoc | null | undefined) => boolean | Promise<boolean>;
   canAccessContentUploadTdf: (userId: string, tdf: TdfAccessDoc | null | undefined) => boolean | Promise<boolean>;
   isTdfOwner: (userId: string, tdf: TdfAccessDoc | null | undefined) => boolean;
@@ -79,13 +73,7 @@ function getTdfExperimentTarget(tdf: any) {
 }
 
 const TDF_ACCESS_FIELDS = {
-  _id: 1,
-  ownerId: 1,
-  accessors: 1,
-  tdfFileName: 1,
-  tdfAvailability: 1,
-  'content.fileName': 1,
-  'content.tdfs.tutor.setspec.userselect': 1,
+  ...LESSON_ACCESS_FIELDS,
   'content.tdfs.tutor.setspec.experimentTarget': 1,
 };
 
@@ -116,145 +104,6 @@ export function createTdfLookupHelpers(deps: TdfLookupDeps) {
     ).fetchAsync();
   }
 
-  async function requestedTdfIsConditionOfRoots(requestedTdfId: string, rootTdfIds: string[]) {
-    const normalizedRootIds = normalizeTdfKeys(rootTdfIds);
-    if (!requestedTdfId || normalizedRootIds.length === 0) {
-      return false;
-    }
-
-    const rootTdfDocs = await deps.Tdfs.find(
-      { _id: { $in: normalizedRootIds } },
-      { fields: { _id: 1, 'content.tdfs.tutor': 1 } }
-    ).fetchAsync();
-
-    for (const rootTdf of rootTdfDocs) {
-      const validation = validateConditionFamilyTutor(rootTdf?.content?.tdfs?.tutor, { requireCanonicalIds: true });
-      if (validation.isConditionRoot && validation.errors.length > 0) {
-        throw new Meteor.Error('tdf-identity-repair-required', 'This lesson family requires an identity repair.');
-      }
-      if (validation.conditionTdfIds.includes(requestedTdfId)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  async function requireMatchingCourseAssignmentContext(
-    userId: string,
-    requestedTdfId: string,
-    options: TdfLookupOptions | undefined,
-  ) {
-    const context = options?.courseAssignment;
-    if (!context || typeof context !== 'object' || Array.isArray(context)) {
-      throw new Meteor.Error(403, 'Launch this TDF through its active course assignment');
-    }
-    const assignmentId = deps.normalizeCanonicalId(context.assignmentId);
-    const courseId = deps.normalizeCanonicalId(context.courseId);
-    const contextTdfId = deps.normalizeCanonicalId(context.TDFId);
-    const launchMode = context.launchMode;
-    const endpointTdfId = deps.normalizeCanonicalId(context.progressiveEndpointTdfId);
-    if (
-      context.launchSource !== 'courses'
-      || (launchMode !== 'individual' && launchMode !== 'progressive')
-      || !assignmentId
-      || !courseId
-      || !contextTdfId
-    ) {
-      throw new Meteor.Error(400, 'Course assignment launch context is incomplete');
-    }
-    const requestedIsAssignedTdf = contextTdfId === requestedTdfId;
-    const requestedIsConditionChild = !requestedIsAssignedTdf &&
-      await requestedTdfIsConditionOfRoots(requestedTdfId, [contextTdfId]);
-    if (!requestedIsAssignedTdf && !requestedIsConditionChild) {
-      throw new Meteor.Error(400, 'Course assignment launch context does not match requested TDF');
-    }
-    const assignment = await deps.Assignments.findOneAsync(
-      { _id: assignmentId, courseId },
-      { fields: { _id: 1, assignmentType: 1, TDFId: 1, memberTdfIds: 1, releaseAt: 1 } },
-    );
-    if (!assignment) {
-      throw new Meteor.Error(400, 'Course assignment launch context does not match an assignment');
-    }
-    const isLessonAssignment = assignment.assignmentType === 'lesson' && String(assignment.TDFId || '') === contextTdfId;
-    const memberTdfIds = assignment.assignmentType === 'progressive' && Array.isArray(assignment.memberTdfIds)
-      ? assignment.memberTdfIds.map((id: unknown) => String(id || '').trim()).filter(Boolean)
-      : [];
-    const isProgressiveMember = memberTdfIds.includes(contextTdfId);
-    if (!isLessonAssignment && !isProgressiveMember) {
-      throw new Meteor.Error(400, 'Course assignment launch context does not contain requested TDF');
-    }
-    if (launchMode === 'individual' && endpointTdfId) {
-      throw new Meteor.Error(400, 'Individual course launch must not include a progressive endpoint');
-    }
-    if (launchMode === 'progressive' && (
-      !endpointTdfId
-      || endpointTdfId !== contextTdfId
-      || !memberTdfIds.includes(endpointTdfId)
-    )) {
-      throw new Meteor.Error(400, 'Progressive assignment endpoint is no longer a member');
-    }
-    const releaseAt = assignment.releaseAt ? new Date(assignment.releaseAt) : null;
-    if (releaseAt && Number.isFinite(releaseAt.getTime()) && releaseAt.getTime() > Date.now()) {
-      throw new Meteor.Error(403, 'Course assignment has not been released');
-    }
-    await requireUserEnrollmentForCourseContext(userId, courseId);
-  }
-
-  async function userHasReleasedProgressiveAccess(userId: string, requestedTdfId: string): Promise<boolean> {
-    const rows = await deps.Assignments.find(
-      {
-        assignmentType: 'progressive',
-        memberTdfIds: requestedTdfId,
-        $or: [{ releaseAt: null }, { releaseAt: { $exists: false } }, { releaseAt: { $lte: new Date() } }],
-      },
-      { fields: { courseId: 1 } },
-    ).fetchAsync();
-    for (const row of rows) {
-      const courseId = deps.normalizeCanonicalId(row?.courseId);
-      if (!courseId) continue;
-      try {
-        await requireUserEnrollmentForCourseContext(userId, courseId);
-        return true;
-      } catch (error) {
-        if (!(error instanceof Meteor.Error) || error.error !== 403) throw error;
-      }
-    }
-    return false;
-  }
-
-  async function requireUserEnrollmentForCourseContext(userId: string, courseId: string) {
-    const activeCourses = await deps.Courses.find(
-      { _id: courseId, semester: curSemester },
-      { fields: { _id: 1, visibility: 1 } },
-    ).fetchAsync();
-    if (activeCourses.length === 0) {
-      throw new Meteor.Error(403, 'Course assignment launch context is not active for current user');
-    }
-    const course = activeCourses[0];
-    if (course?.visibility === 'public') {
-      return;
-    }
-
-    const sectionRows = await deps.Sections.find(
-      { courseId },
-      { fields: { _id: 1 } },
-    ).fetchAsync();
-    const sectionIds = sectionRows
-      .map((section: any) => deps.normalizeCanonicalId(section?._id))
-      .filter((id: string | null): id is string => typeof id === 'string');
-    if (sectionIds.length === 0) {
-      throw new Meteor.Error(403, 'Course assignment launch context is not available for current user');
-    }
-
-    const enrollmentRows = await deps.SectionUserMap.find(
-      { userId, sectionId: { $in: sectionIds } },
-      { fields: { _id: 1 } },
-    ).fetchAsync();
-    if (enrollmentRows.length === 0) {
-      throw new Meteor.Error(403, 'Course assignment launch context is not available for current user');
-    }
-  }
-
   async function getTdfById(this: MethodContext | void, TDFId: string, options: TdfLookupOptions = {}) {
     if (!this?.userId) {
       return await deps.Tdfs.findOneAsync({ _id: TDFId });
@@ -272,29 +121,14 @@ export function createTdfLookupHelpers(deps: TdfLookupDeps) {
     }
 
     const loadFullTdf = async () => await deps.Tdfs.findOneAsync({ _id: TDFId }, { fields: { conditionAllocation: 0 } });
-    const assignedRootIds = new Set(await deps.resolveAssignedRootTdfIdsForUser(this.userId));
-    const normalizedRequestedTdfId = deps.normalizeCanonicalId(TDFId);
-    if (normalizedRequestedTdfId && options.courseAssignment) {
-      await requireMatchingCourseAssignmentContext(this.userId, normalizedRequestedTdfId, options);
+    const requestedId = deps.normalizeCanonicalId(TDFId);
+    if (!requestedId) throw new Meteor.Error(400, 'A lesson ID is required');
+    if (options.courseAssignment !== undefined && options.courseAssignment !== null) {
+      await requireCourseAssignmentContext(deps, this.userId, requestedId, options.courseAssignment, 'launch');
       return await loadFullTdf();
     }
-    if (normalizedRequestedTdfId && await userHasReleasedProgressiveAccess(this.userId, normalizedRequestedTdfId)) {
-      return await loadFullTdf();
-    }
-    if (normalizedRequestedTdfId && assignedRootIds.has(normalizedRequestedTdfId)) {
-      await requireMatchingCourseAssignmentContext(this.userId, normalizedRequestedTdfId, options);
-      return await loadFullTdf();
-    }
-    if (
-      normalizedRequestedTdfId &&
-      await requestedTdfIsConditionOfRoots(normalizedRequestedTdfId, [...assignedRootIds])
-    ) {
-      await requireMatchingCourseAssignmentContext(this.userId, normalizedRequestedTdfId, options);
-      return await loadFullTdf();
-    }
-    if (
-      await deps.canViewDashboardTdf(this.userId, tdfAccess)
-    ) {
+    if (await deps.canViewDashboardTdf(this.userId, tdfAccess)
+      || await userHasReleasedProgressiveAccess(deps, this.userId, requestedId)) {
       return await loadFullTdf();
     }
 
@@ -323,17 +157,12 @@ export function createTdfLookupHelpers(deps: TdfLookupDeps) {
         .filter((id: string | null): id is string => typeof id === 'string')
     )];
 
-    if (rootTdfIds.length === 0) {
-      throw new Meteor.Error(403, 'Not authorized to access this TDF');
-    }
-
-    const rootTdfDocs = await deps.Tdfs.find(
-      { _id: { $in: rootTdfIds } },
+    const rootTdfDocs = !rootTdfIds.length ? [] : await deps.Tdfs.find(
+      { _id: { $in: rootTdfIds }, 'content.tdfs.tutor.setspec.conditionTdfIds': requestedId },
       { fields: { _id: 1, ownerId: 1, accessors: 1, tdfAvailability: 1, 'content.tdfs.tutor': 1 } }
     ).fetchAsync();
 
     for (const rootTdf of rootTdfDocs) {
-      const rootId = String(rootTdf?._id || '');
       const canViewRoot = await deps.canViewDashboardTdf(this.userId, rootTdf);
       const rootExperimentTarget = getTdfExperimentTarget(rootTdf);
       if (!user) {
@@ -346,11 +175,8 @@ export function createTdfLookupHelpers(deps: TdfLookupDeps) {
       const canAccessExperimentRoot =
         !!rootExperimentTarget &&
         userExperimentTarget === rootExperimentTarget;
-      if (!canViewRoot && !assignedRootIds.has(rootId) && !canAccessExperimentRoot) {
+      if (!canViewRoot && !canAccessExperimentRoot) {
         continue;
-      }
-      if (rootId === TDFId) {
-        return await loadFullTdf();
       }
       if (rootTdf.tdfAvailability === 'repair-required') {
         continue;
@@ -362,6 +188,10 @@ export function createTdfLookupHelpers(deps: TdfLookupDeps) {
       if (familyValidation.conditionTdfIds.includes(TDFId)) {
         return await loadFullTdf();
       }
+    }
+    const assignedIds = await courseLessonIdsForUser(deps, this.userId, 'assignment-context');
+    if (assignedIds.includes(requestedId) || (await assignedRootsForLesson(deps.Tdfs, assignedIds, requestedId)).length) {
+      throw new Meteor.Error(403, COURSE_ASSIGNMENT_DIRECT_LAUNCH_DENIED_REASON);
     }
     throw new Meteor.Error(403, 'Not authorized to access this TDF');
   }

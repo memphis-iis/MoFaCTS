@@ -1,13 +1,12 @@
 import { commitCourseEdit } from '../lib/courseSectionEdit';
 import { COURSE_DELETE_VERIFICATION, COURSE_JOIN_VERIFICATION, COURSE_CREATE_VERIFICATION, COURSE_EDIT_VERIFICATION, COURSE_EXCEPTION_VERIFICATIONS, COURSE_ASSIGNMENT_SAVE_VERIFICATION, COURSE_READ_VERIFICATIONS } from '../../common/securityAudit/verificationCatalog';
 import type { MeteorMethodBinding } from '../securitySurfaces/registerMeteorMethods';
-import { enrolledCourseLessonIds } from '../lib/enrolledCourseLessons';
+import { courseLessonIdsForUser, parseNullablePersistedDate, requireCourseAssignmentAccess } from '../lib/enrolledCourseLessons';
 import { operationalHistorySelector } from '../../common/historyEnvelope';
 import { Meteor } from 'meteor/meteor';
 import { progressiveRevisionId, progressiveRevisionPrefix } from '../lib/progressiveAssignmentRevision';
 import { DEFAULT_COURSE_TIMEZONE, type DueDateException } from '../../common/courseAssignments.contracts';
 import { ensurePublishedDeploymentBrandProfile } from '../lib/deploymentBrandProfileRegistry';
-import { curSemester } from '../../common/Definitions';
 import { unitHasConfigurableRuntime } from '../../common/lib/learnerTdfConfig';
 import type {
   CourseAssignmentEditorSnapshot,
@@ -30,7 +29,7 @@ import {
   requireAuthenticatedUser,
   type MethodAuthorizationDeps,
 } from '../lib/methodAuthorization';
-import { courseIsDateVisible, createCourseLearnerSnapshotCacheHelpers } from '../lib/courseLearnerSnapshotCache';
+import { createCourseLearnerSnapshotCacheHelpers } from '../lib/courseLearnerSnapshotCache';
 import { requireAccountProgressSession } from '../lib/participantProgressScope';
 import { prepareStimuliSetForRuntime } from '../lib/stimulusLookup';
 
@@ -171,12 +170,6 @@ function parseDateLike(value: unknown, fieldName: string, timezone: string): Dat
   return date;
 }
 
-function parseNullablePersistedDate(value: unknown): Date | null {
-  if (!value) return null;
-  const date = value instanceof Date ? value : new Date(value as string | number);
-  return Number.isFinite(date.getTime()) ? date : null;
-}
-
 function normalizeCourseDates(payload: UnknownRecord, existingCourse?: any) {
   const timezone = normalizeTimezone(payload.timezone ?? existingCourse?.timezone, !!existingCourse);
   const beginDate = parseDateLike(payload.beginDate === undefined ? existingCourse?.beginDate : payload.beginDate, 'Course begin date', timezone);
@@ -198,6 +191,7 @@ function getTdfSummary(tdf: any) {
   const translationStatus = normalizeOptionalString(setspec.translationStatus) || '';
   return {
     TDFId: String(tdf?._id || ''),
+    tdfAvailability: tdf.tdfAvailability,
     fileName,
     displayName,
     title: displayName,
@@ -359,10 +353,10 @@ export function createCourseService(deps: CourseMethodsDeps) {
   const createCoursePolicy = Object.freeze({ kind: 'course-management', operation: 'create-course', authorize: requireTeacherOrAdmin } as const);
   const courseManagementPolicy = Object.freeze({ kind: 'course-management', operation: 'manage-course', authorize: assertCanManageCourse } as const);
 
-  async function assertUniqueCourseNameForTeacher(courseName: string, teacherUserId: string, semester: string, excludingCourseId?: string) {
+  async function assertUniqueCourseNameForTeacher(courseName: string, teacherUserId: string, excludingCourseId?: string) {
     const normalizedCourseName = courseName.toLowerCase();
     const existingCourses = await deps.Courses.find(
-      { teacherUserId, semester },
+      { teacherUserId },
       { fields: { _id: 1, courseName: 1 } }
     ).fetchAsync();
     const duplicate = existingCourses.find((course: any) =>
@@ -416,6 +410,7 @@ export function createCourseService(deps: CourseMethodsDeps) {
       {
         fields: {
           _id: 1,
+          tdfAvailability: 1,
           ownerId: 1,
           accessors: 1,
           stimuliSetId: 1,
@@ -449,7 +444,6 @@ export function createCourseService(deps: CourseMethodsDeps) {
         getUserDisplayIdentifier: deps.getUserDisplayIdentifier,
         normalizeCourseVisibility,
         normalizeTimezone,
-        parseNullablePersistedDate,
         normalizeAssignmentRow,
         getTdfSummariesByIds,
       });
@@ -509,11 +503,15 @@ export function createCourseService(deps: CourseMethodsDeps) {
     return { $match: { $or: [{ visibility: 'public' }, { 'section._id': { $in: enrollments.map(row => row.sectionId).filter(Boolean) } }] } };
   }
 
-  function currentCourseSections() {
+  function courseSectionsForDirectory(learner: boolean) {
+    const now = new Date();
     return [
-      {
-        $match: { semester: curSemester },
-      },
+      ...(learner ? [{ $match: {
+        $and: [
+          { $or: [{ beginDate: null }, { beginDate: { $lte: now } }] },
+          { $or: [{ endDate: null }, { endDate: { $gte: now } }] },
+        ],
+      } }] : []),
       {
         $lookup: {
           from: 'section',
@@ -536,7 +534,7 @@ export function createCourseService(deps: CourseMethodsDeps) {
     try {
       const filter = await learnerSectionFilter(actingUserId);
       return await deps.Courses.rawCollection().aggregate([
-        ...currentCourseSections(),
+        ...courseSectionsForDirectory(!!filter),
         ...(filter ? [filter] : []),
         {
           $project: {
@@ -545,7 +543,6 @@ export function createCourseService(deps: CourseMethodsDeps) {
             courseId: '$_id',
             courseName: 1,
             teacherUserId: 1,
-            semester: 1,
             visibility: { $ifNull: ['$visibility', 'private'] },
             beginDate: 1,
             endDate: 1,
@@ -563,8 +560,8 @@ export function createCourseService(deps: CourseMethodsDeps) {
     instructorId = await instructorReadPolicy.authorize(this, instructorId);
     deps.serverConsole('getAllCoursesForInstructor:', instructorId);
     const courses = await deps.Courses.find(
-      { teacherUserId: instructorId, semester: curSemester },
-      { fields: { _id: 1, courseName: 1, teacherUserId: 1, semester: 1, visibility: 1, beginDate: 1, endDate: 1, timezone: 1 } }
+      { teacherUserId: instructorId },
+      { fields: { _id: 1, courseName: 1, teacherUserId: 1, visibility: 1, beginDate: 1, endDate: 1, timezone: 1 } }
     ).fetchAsync();
     return courses.map(normalizeCourseDocumentForRead);
   }
@@ -903,7 +900,6 @@ export function createCourseService(deps: CourseMethodsDeps) {
       },
       {
         $match: {
-          'course.semester': curSemester,
           'course.teacherUserId': instructorId,
         },
       },
@@ -966,7 +962,7 @@ export function createCourseService(deps: CourseMethodsDeps) {
   }
 
   function resolveAssignedRootTdfIdsForUser(userId: string) {
-    return enrolledCourseLessonIds(deps, userId, false);
+    return courseLessonIdsForUser(deps, userId, 'assignment-context');
   }
 
   async function getLearnerCoursesSnapshot(this: MethodContext): Promise<LearnerCoursesSnapshot> {
@@ -1002,34 +998,7 @@ export function createCourseService(deps: CourseMethodsDeps) {
       { fields: { _id: 1, courseId: 1, assignmentType: 1, title: 1, memberTdfIds: 1, releaseAt: 1, progressiveRevisions: 1 } },
     );
     if (!assignment) throw new Meteor.Error(404, 'Progressive assignment no longer exists');
-    const [course, roleFlags] = await Promise.all([
-      deps.Courses.findOneAsync(
-        { _id: assignment.courseId },
-        { fields: { _id: 1, teacherUserId: 1, beginDate: 1, endDate: 1 } },
-      ),
-      getUserRoleFlags(deps.getMethodAuthorizationDeps(), userId, ['admin'] as const),
-    ]);
-    if (!course) throw new Meteor.Error(404, 'Course no longer exists');
-    if (!roleFlags.admin && String(course.teacherUserId || '') !== userId) {
-      if (!courseIsDateVisible(parseNullablePersistedDate, course)) {
-        throw new Meteor.Error(403, 'Course is not currently available');
-      }
-      const sectionRows = await deps.Sections.find(
-        { courseId: course._id },
-        { fields: { _id: 1 } },
-      ).fetchAsync();
-      const enrollment = sectionRows.length > 0
-        ? await deps.SectionUserMap.findOneAsync(
-          { userId, sectionId: { $in: sectionRows.map((section: any) => section._id) } },
-          { fields: { _id: 1 } },
-        )
-        : null;
-      if (!enrollment) throw new Meteor.Error(403, 'User is not enrolled in this course');
-    }
-    const releaseAt = parseNullablePersistedDate(assignment.releaseAt);
-    if (releaseAt && releaseAt.getTime() > Date.now()) {
-      throw new Meteor.Error(403, 'Progressive assignment has not been released');
-    }
+    await requireCourseAssignmentAccess(deps, userId, assignment.courseId, assignment.releaseAt);
     const memberTdfIds = assignmentMemberTdfIds(assignment);
     const endpointIndex = memberTdfIds.indexOf(normalizedEndpointId);
     if (revisionId === undefined && endpointIndex < 1) {
@@ -1116,7 +1085,7 @@ export function createCourseService(deps: CourseMethodsDeps) {
     let visibleTeachers: Set<string> | undefined;
     if (filter) {
       const owners = await deps.Courses.rawCollection().aggregate([
-        ...currentCourseSections(), filter,
+        ...courseSectionsForDirectory(true), filter,
         { $match: { 'section._id': { $exists: true } } },
         { $group: { _id: '$teacherUserId' } },
       ]).toArray();
@@ -1137,7 +1106,7 @@ export function createCourseService(deps: CourseMethodsDeps) {
 
   async function addCourse(this: MethodContext, mycourse: { sections: string[] } & UnknownRecord) {
     const actor = await createCoursePolicy.authorize(this);
-    assertKnownFields(mycourse, ['courseId', 'courseName', 'teacherUserId', 'semester', 'beginDate', 'endDate', 'timezone', 'visibility', 'sections'], 'Course');
+    assertKnownFields(mycourse, ['courseId', 'courseName', 'teacherUserId', 'beginDate', 'endDate', 'timezone', 'visibility', 'sections'], 'Course');
     const { beginDate, endDate, timezone } = normalizeCourseDates(mycourse);
     const sections = normalizeCourseSections(mycourse.sections);
     const courseName = normalizeCourseName(mycourse.courseName);
@@ -1145,12 +1114,10 @@ export function createCourseService(deps: CourseMethodsDeps) {
       throw new Meteor.Error(400, 'Course name is required');
     }
     const teacherUserId = await resolveCourseOwner(actor, mycourse.teacherUserId);
-    const semester = normalizeOptionalString(mycourse.semester) || curSemester;
-    await assertUniqueCourseNameForTeacher(courseName, teacherUserId, semester);
+    await assertUniqueCourseNameForTeacher(courseName, teacherUserId);
     const courseDoc = {
       courseName,
       teacherUserId,
-      semester,
       beginDate,
       endDate,
       timezone,
@@ -1166,7 +1133,7 @@ export function createCourseService(deps: CourseMethodsDeps) {
   }
 
   async function editCourse(this: MethodContext, mycourse: { _id: string; courseId: string; sections: string[] } & UnknownRecord) {
-    assertKnownFields(mycourse, ['_id', 'courseId', 'courseName', 'teacherUserId', 'semester', 'beginDate', 'endDate', 'timezone', 'visibility', 'sections', 'existingSections'], 'Course');
+    assertKnownFields(mycourse, ['_id', 'courseId', 'courseName', 'teacherUserId', 'beginDate', 'endDate', 'timezone', 'visibility', 'sections', 'existingSections'], 'Course');
     const targetCourseId = deps.normalizeCanonicalId(mycourse._id) || deps.normalizeCanonicalId(mycourse.courseId);
     const actor = await courseManagementPolicy.authorize(this, targetCourseId || '');
     const { course } = actor;
@@ -1176,13 +1143,15 @@ export function createCourseService(deps: CourseMethodsDeps) {
       throw new Meteor.Error(400, 'Course name is required');
     }
     const teacherUserId = await resolveCourseOwner(actor, mycourse.teacherUserId, course.teacherUserId);
-    const semester = normalizeOptionalString(mycourse.semester) || course.semester || curSemester;
-    await assertUniqueCourseNameForTeacher(courseName, teacherUserId, semester, targetCourseId || undefined);
+    // Existing courses can share a historical name. Only a new name or owner needs a uniqueness check.
+    if (teacherUserId !== course.teacherUserId || courseName.toLowerCase() !== normalizeCourseName(course.courseName).toLowerCase()) {
+      await assertUniqueCourseNameForTeacher(courseName, teacherUserId, targetCourseId || undefined);
+    }
     const visibility = mycourse.visibility === undefined
       ? normalizeCourseVisibility(course.visibility)
       : normalizeCourseVisibility(mycourse.visibility);
     await commitCourseEdit(String(course._id), course.teacherUserId, {
-      courseName, teacherUserId, semester, beginDate, endDate, timezone, visibility,
+      courseName, teacherUserId, beginDate, endDate, timezone, visibility,
     }, mycourse.existingSections, mycourse.sections);
     await invalidateCourseSnapshotsForCourse(String(targetCourseId), 'course-updated');
     return targetCourseId;

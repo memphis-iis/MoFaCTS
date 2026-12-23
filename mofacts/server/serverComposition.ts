@@ -142,6 +142,7 @@ import {
 } from './lib/contentAccessPolicy';
 import {
   ADMIN_API_KEY_SETTINGS_KEY,
+  createAudioKeyResolver,
   type ApiKeyResolutionDeps,
 } from './lib/apiKeyResolution';
 import {
@@ -210,16 +211,10 @@ function getApiKeyResolutionDeps(): ApiKeyResolutionDeps {
   };
 }
 
-function getAudioApiKeyResolutionDeps(): ApiKeyResolutionDeps {
-  return {
-    ...getApiKeyResolutionDeps(),
-    authorizeTdfExecution: async (userId, tdfId, hasDirectKeyAccess) => {
-      if (hasDirectKeyAccess) return;
-      const tdf = await getTdfById.call({ userId }, tdfId);
-      if (!tdf) throw new Meteor.Error(404, 'This lesson is unavailable.');
-    },
-  };
-}
+const getAudioApiKeyResolutionDeps = createAudioKeyResolver(
+  getApiKeyResolutionDeps(),
+  (userId, tdfId, courseAssignment) => getTdfById.call({ userId }, tdfId, { courseAssignment }),
+);
 
 function getSparcApiKeyResolutionDeps(): ApiKeyResolutionDeps {
   return { ...getApiKeyResolutionDeps(), authorizeTdfExecution: async (userId, tdfId) => {
@@ -446,7 +441,7 @@ const tdfLookupHelpers = createTdfLookupHelpers({
   Sections,
   SectionUserMap,
   normalizeCanonicalId,
-  resolveAssignedRootTdfIdsForUser,
+  getMethodAuthorizationDeps,
   canViewDashboardTdf,
   canAccessContentUploadTdf,
   isTdfOwner,
@@ -986,11 +981,25 @@ async function getTdfByExperimentTargetPublic(this: MethodContext, experimentTar
   return buildPublicExperimentEntry(tdf);
 }
 
-async function getStimuliSetByIdPublic(this: MethodContext, stimuliSetId: string | number) {
+async function getStimuliSetByIdPublic(
+  this: MethodContext,
+  stimuliSetId: string | number,
+  options: { TDFId?: string; courseAssignment?: CourseAssignmentHistoryContext | null } = {},
+) {
   const userId = requireAuthenticatedUser(this.userId, 'Must be logged in to access stimulus content', 401);
   const candidates = getStimuliSetIdCandidatesForMethod(stimuliSetId);
   if (candidates.length === 0) {
     throw new Meteor.Error(400, 'Invalid stimuli set id');
+  }
+
+  if (options.courseAssignment != null) {
+    const tdfId = normalizeCanonicalId(options.TDFId);
+    if (!tdfId) throw new Meteor.Error(400, 'Course stimuli require the delivered lesson ID');
+    const lesson = await getTdfById.call({ userId }, tdfId, options);
+    if (!lesson || !candidates.includes(lesson.stimuliSetId)) {
+      throw new Meteor.Error(403, 'The requested stimulus set does not belong to this course lesson');
+    }
+    return prepareStimuliSetForRuntime(lesson);
   }
 
   const tdfs = await Tdfs.find(

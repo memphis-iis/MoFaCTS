@@ -19,7 +19,7 @@ import {
     normalizeExperimentTarget,
 } from './lib/experimentTargetFamilyResolver';
 import { collectionMongoName } from '../common/collectionOwnership';
-import { enrolledCourseLessonIds } from './lib/enrolledCourseLessons';
+import { courseLessonIdsForUser } from './lib/enrolledCourseLessons';
 import { DynamicSettings } from '../common/Collections';
 import { CLIENT_VERBOSITY_SETTING } from '../common/loggingSettings';
 import { themeRegistry } from './lib/themeRegistry';
@@ -221,14 +221,15 @@ registerNamedPublication(Meteor, 'files.assets.all', {
     const accessibleStimSetIds = await tdfPublicationAccess.resolveAssetStimuliSetIds(this.userId as string);
     // Course-only metadata is delivered once per subscription. A later file
     // change must not be streamed under a grant that may already have ended.
-    const assigned = await resolveAssignedRootTdfIdsForUser(this.userId as string);
+    const assigned = await courseLessonIdsForUser({ SectionUserMap, Sections, Courses, Assignments }, this.userId as string, 'runtime-assets');
     const snapshotIds: string[] = [];
     if (assigned.length) {
         const fields = { stimuliSetId: 1, 'content.tdfs.tutor.setspec.condition': 1, 'content.tdfs.tutor.setspec.conditionTdfIds': 1 };
-        const roots = await Tdfs.find({ _id: { $in: assigned } }, { fields }).fetchAsync();
-        const children = await lessonFamilyResolver.findConditionChildrenForRoots(roots, { stimuliSetId: 1 });
+        const roots = await Tdfs.find({ _id: { $in: assigned }, tdfAvailability: { $ne: 'repair-required' } }, { fields }).fetchAsync();
+        const children = await lessonFamilyResolver.findConditionChildrenForRoots(roots, { stimuliSetId: 1, tdfAvailability: 1 });
         const independent = new Set(accessibleStimSetIds);
-        const courseSets = normalizeStimSetIds([...roots, ...children].map(tdf => tdf.stimuliSetId)).filter(id => !independent.has(id));
+        const courseSets = normalizeStimSetIds([...roots, ...children]
+            .filter(tdf => tdf.tdfAvailability !== 'repair-required').map(tdf => tdf.stimuliSetId)).filter(id => !independent.has(id));
         if (courseSets.length) {
             const files = await DynamicAssets.collection.find(
                 { userId: { $ne: this.userId }, 'meta.stimuliSetId': { $in: courseSets } },
@@ -338,10 +339,7 @@ registerNamedPublication(Meteor, 'currentTdf', {
         return this.ready();
     }
 
-    const assignedRoots = await resolveAssignedRootTdfIdsForUser(this.userId as string);
-    if (assignedRoots.includes(id)) return this.ready();
-    const assignedConditions = await lessonFamilyResolver.resolveConditionChildIdsForRootIds(assignedRoots);
-    if (assignedConditions.includes(id)) return this.ready();
+    // Only independent access is published. Course launches go through the assignment-aware method.
     return Tdfs.find({ _id: id }, { fields: runtimeLessonFields(this.userId, tdf) });
 });
 
@@ -387,10 +385,6 @@ const TDF_CONTENT_UPLOAD_DETAIL_FIELDS = {
     'content.fileName': 1,
     'content.tdfs.tutor.setspec': 1
 };
-
-function resolveAssignedRootTdfIdsForUser(userId: string) {
-    return enrolledCourseLessonIds({ SectionUserMap, Sections, Courses, Assignments }, userId, true);
-}
 
 const tdfPublicationAccess = createTdfPublicationAccessResolver({
     tdfs: Tdfs as any,

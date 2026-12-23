@@ -1,3 +1,4 @@
+import { getCourseAssignmentLaunchContext } from '../../lib/courseAssignmentLaunchContext';
 import { Meteor } from 'meteor/meteor';
 import { Session } from 'meteor/session';
 import { currentUserHasRole } from '../../lib/roleUtils';
@@ -127,6 +128,7 @@ export function createAppUnitEngineRuntimeContext(): AppUnitEngineRuntimeContext
           'getAdaptiveOutcomeRows',
           Meteor.userId(),
           Session.get('currentTdfId'),
+          getCourseAssignmentLaunchContext(),
         ),
         getCurrentStimuliSet: () => Session.get('currentStimuliSet'),
         kcMultiple: KC_MULTIPLE,

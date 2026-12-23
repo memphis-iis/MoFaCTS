@@ -234,10 +234,10 @@ export async function createPerformanceIndexes() {
     await ensureSectionsCourseIndex();
 
     await Courses.rawCollection().createIndex(
-      { teacherUserId: 1, semester: 1 },
-      { name: 'perf_teacher_semester', background: true }
+      { teacherUserId: 1 },
+      { name: 'course_teacher', background: true }
     );
-    serverConsole('  Created: Courses.teacher_semester');
+    serverConsole('  Created: Courses.teacherUserId');
 
     await Courses.rawCollection().createIndex(
       { visibility: 1, beginDate: 1, endDate: 1, teacherUserId: 1 },

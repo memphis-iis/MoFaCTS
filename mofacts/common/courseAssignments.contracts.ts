@@ -1,6 +1,8 @@
 import type { PracticeDashboardProgressStats } from '../server/methods/dashboardCacheMethods.contracts';
 
 export const DEFAULT_COURSE_TIMEZONE = 'America/Chicago';
+export const COURSE_SNAPSHOT_VERSION = 6;
+export const COURSE_ASSIGNMENT_DIRECT_LAUNCH_DENIED_REASON = 'Launch this TDF through its active course assignment';
 
 export type CourseVisibility = 'private' | 'public';
 export type CourseAssignmentAvailability = 'available' | 'scheduled' | 'unavailable';
@@ -42,6 +44,7 @@ export interface SaveCourseAssignmentsInput {
 }
 
 export interface CourseAssignmentTdfSummary {
+  tdfAvailability?: 'available' | 'repair-required';
   hasConfigurableSettings?: boolean;
   TDFId: string;
   title: string;
@@ -125,7 +128,7 @@ export interface LearnerCourseSnapshotCourse {
 }
 
 export interface LearnerCoursesSnapshot {
-  version: 5;
+  version: typeof COURSE_SNAPSHOT_VERSION;
   userId: string;
   generatedAt: number;
   /** Earliest server-owned time boundary; null means no pending time transition. */

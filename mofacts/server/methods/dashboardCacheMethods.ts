@@ -3,8 +3,8 @@ import type {
   DashboardHistoryRecord,
   DashboardTdfStats,
 } from './dashboardCacheMethods.contracts';
-import { practiceHistoryMetrics } from '../../common/practiceHistory';
-import { curSemester } from '../../common/Definitions';
+import { applyPracticeHistoryTotals } from './dashboardCacheShared';
+import { courseIsDateVisible } from '../lib/enrolledCourseLessons';
 import type { DashboardHistoryRefreshResult } from '../lib/dashboardHistoryRefresh';
 import { createDashboardLearnerConfigMethods } from './dashboardLearnerConfigMethods';
 import { createDashboardPracticeSnapshotMethods } from './dashboardPracticeSnapshotMethods';
@@ -110,15 +110,9 @@ export function applyDashboardHistoryRecordToStats(
   stats.practicedItemKeys = practicedItemKeys;
   stats.sessionDateKeys = sessionDateKeys;
 
-  const metrics = practiceHistoryMetrics(historyRecord);
+  const metrics = applyPracticeHistoryTotals(stats, historyRecord, computePracticeTimeMs);
   if (!metrics.relevant) return stats;
-  stats.totalTrials += metrics.response ? 1 : 0;
-  if (metrics.binaryOutcome === 'correct') stats.correctTrials += 1;
-  if (metrics.binaryOutcome === 'incorrect') stats.incorrectTrials += 1;
-  stats.timeRecorded = stats.timeRecorded !== false && metrics.timeRecorded;
   stats.itemsRecorded = stats.itemsRecorded !== false && metrics.itemsRecorded;
-  stats.totalTimeMs += historyRecord.levelUnitType === 'sparc' ? metrics.durationMs
-    : metrics.response ? computePracticeTimeMs(historyRecord.CFEndLatency, historyRecord.CFFeedbackLatency) : 0;
   stats.totalTimeMinutes = Number((stats.totalTimeMs / 60000).toFixed(1));
   if (metrics.itemsApply) stats.itemsPracticedApplies = true;
   for (const key of metrics.itemKeys) if (!practicedItemKeys.includes(key)) practicedItemKeys.push(key);
@@ -297,10 +291,11 @@ export function createDashboardCacheMethods({
     }
 
     const activeCourses = await Courses.find(
-      { _id: { $in: assignedCourseIds }, semester: curSemester },
-      { fields: { _id: 1 } }
+      { _id: { $in: assignedCourseIds } },
+      { fields: { _id: 1, beginDate: 1, endDate: 1 } }
     ).fetchAsync();
     const activeCourseIds = activeCourses
+      .filter((course: any) => courseIsDateVisible(course))
       .map((course: any) => normalizeOptionalId(course?._id))
       .filter((courseId: string | null): courseId is string => typeof courseId === 'string');
     if (activeCourseIds.length === 0) {
@@ -331,12 +326,8 @@ export function createDashboardCacheMethods({
   }
 
   const practiceSnapshotMethods = createDashboardPracticeSnapshotMethods({
-    Courses,
     Meteor,
     Tdfs,
-    Assignments,
-    Sections,
-    SectionUserMap,
     UserDashboardCache,
     usersCollection,
     DynamicSettings,

@@ -41,9 +41,9 @@ describe('instructorReportingState', function() {
 
   it('merges both cutoff buckets into one row per learner and retains exact totals', function() {
     const splitRows = [
-      { userId: 'u1', username: 'Ada', count: 2, numCorrect: 1, totalTime: 60000, percentCorrect: '50.00%', totalTimeMins: '1.000' },
-      { userId: 'u1', username: 'Ada', count: 1, numCorrect: 1, totalTime: 30000, percentCorrect: '100.00%', totalTimeMins: '0.500' },
-      { userId: 'u2', username: 'Ben', count: 1, numCorrect: 0, totalTime: 5, percentCorrect: '0.00%', totalTimeMins: '0.000' },
+      { userId: 'u1', username: 'Ada', count: 2, numCorrect: 1, numIncorrect: 1, totalTime: 60000, percentCorrect: '50.00%', totalTimeMins: '1.000' },
+      { userId: 'u1', username: 'Ada', count: 1, numCorrect: 1, numIncorrect: 0, totalTime: 30000, percentCorrect: '100.00%', totalTimeMins: '0.500' },
+      { userId: 'u2', username: 'Ben', count: 1, numCorrect: 0, numIncorrect: 1, totalTime: 5, percentCorrect: '0.00%', totalTimeMins: '0.000' },
     ];
     const visible = mergeReportingRows(splitRows);
     expect(visible.map(row => [row.userId, row.count, row.percentCorrect])).to.deep.equal([
@@ -57,5 +57,30 @@ describe('instructorReportingState', function() {
       totalTimeMins: '1.500',
     });
     expect(totals).to.deep.equal(getReportingTotals(splitRows));
+  });
+
+  it('keeps study trials in the count and weights combined accuracy by scored answers', function() {
+    const study = { userId: 'u1', username: 'Ada', count: 10, numCorrect: 0, numIncorrect: 0,
+      totalTime: 60000, percentCorrect: 'N/A', totalTimeMins: '1.000' };
+    const scored = { ...study, numCorrect: 8, numIncorrect: 2, percentCorrect: '80.00%' };
+    const misses = { ...study, userId: 'u2', username: 'Ben', count: 6, numIncorrect: 6, percentCorrect: '0.00%' };
+    const split = [study, scored, misses];
+    const combined = mergeReportingRows(split);
+    expect(combined[0]).to.include({ count: 20, numCorrect: 8, numIncorrect: 2, percentCorrect: '80.00%', totalTimeMins: '2.000' });
+    expect(getReportingTotals(split)).to.deep.equal({ count: 26, percentCorrect: '50.00%', totalTimeMins: '3.000' });
+    expect(getReportingTotals(combined)).to.deep.equal(getReportingTotals(split));
+    expect(getReportingTotals([study]).percentCorrect).to.equal('N/A');
+    expect(getReportingTotals([misses]).percentCorrect).to.equal('0.00%');
+    expect(getReportingTotals([]).percentCorrect).to.equal('N/A');
+  });
+
+  it('marks incomplete time as unrecorded in combined rows and totals', function() {
+    const timed = { userId: 'u1', username: 'Ada', count: 1, numCorrect: 0, numIncorrect: 0,
+      totalTime: 60000, percentCorrect: 'N/A', totalTimeMins: '1.000' };
+    const split = [timed, { ...timed, totalTime: null, totalTimeMins: '-' }];
+    const combined = mergeReportingRows(split);
+    expect(combined[0]).to.include({ totalTime: null, totalTimeMins: '-', count: 2 });
+    expect(getReportingTotals(split).totalTimeMins).to.equal('-');
+    expect(getReportingTotals(combined)).to.deep.equal(getReportingTotals(split));
   });
 });

@@ -100,7 +100,8 @@ describe('courseAssignmentLaunchContext', function() {
     ).to.throw(/Invalid course assignment launch context/);
   });
 
-  it('restores persisted course assignment launch context for card reloads', function() {
+  it('restores persisted context before a launch has been selected', function() {
+    Session.set('courseAssignmentLaunchContext', undefined);
     const context = {
       assignmentId: 'assignment-1',
       courseId: 'course-1',
@@ -135,21 +136,18 @@ describe('courseAssignmentLaunchContext', function() {
     expect(getCourseAssignmentLaunchContext()).to.deep.equal(context);
   });
 
-  it('clears course assignment context only when persisted state explicitly clears it', function() {
-    setCourseAssignmentLaunchContext({
-      assignmentId: 'assignment-1',
-      courseId: 'course-1',
-      TDFId: 'tdf-1',
-      launchSource: 'courses',
-          launchMode: 'individual',
-    });
-
-    const restored = restoreCourseAssignmentLaunchContextFromState({
-      courseAssignmentLaunchContext: null,
-    });
-
-    expect(restored).to.equal(null);
-    expect(getCourseAssignmentLaunchContext()).to.equal(null);
+  it('keeps the chosen course or Practice when resuming the same lesson from a different assignment', function() {
+    const previous = { assignmentId: 'a', courseId: 'first', TDFId: 'lesson',
+      launchSource: 'courses' as const, launchMode: 'individual' as const };
+    const selected = { ...previous, courseId: 'second', assignmentId: 'b' };
+    setCourseAssignmentLaunchContext(selected);
+    for (const saved of [previous, null]) {
+      expect(restoreCourseAssignmentLaunchContextFromState({ courseAssignmentLaunchContext: saved })).to.deep.equal(selected);
+      expect(applyCourseAssignmentLaunchContext({ TDFId: 'lesson' })).to.deep.include({ courseAssignment: selected });
+    }
+    clearCourseAssignmentLaunchContext();
+    expect(restoreCourseAssignmentLaunchContextFromState({ courseAssignmentLaunchContext: previous })).to.equal(null);
+    expect(applyCourseAssignmentLaunchContext({ TDFId: 'lesson' })).not.to.have.property('courseAssignment');
   });
 
   it('writes the active course launch context during state persistence', function() {

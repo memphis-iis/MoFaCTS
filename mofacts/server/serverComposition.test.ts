@@ -8,6 +8,7 @@ import { Roles } from 'meteor/alanning:roles';
 import { asyncMethods, methods } from './serverComposition';
 import sinon from 'sinon';
 import { Random } from 'meteor/random';
+import { strict as assert } from 'node:assert';
 import { expect } from 'chai';
 import { compressHistoryRecord } from '../common/historyCompression';
 import { SERVER_VERBOSITY_SETTING } from '../common/loggingSettings';
@@ -646,11 +647,10 @@ describe('public TDF and stimulus method authorization', function() {
     expect(tdf._id).to.equal('owned-tdf');
   });
 
-  it('blocks direct TDF lookup for a student with an active course assignment', async function() {
+  it('keeps course-only lessons out of Practice and honors independent sharing', async function() {
     await CoursesAny.insertAsync({
       _id: 'course-direct-block',
       teacherUserId: 'teacher-user',
-      semester: 'SU_2022',
     });
     await SectionsAny.insertAsync({
       _id: 'section-direct-block',
@@ -671,10 +671,9 @@ describe('public TDF and stimulus method authorization', function() {
       _id: 'assigned-direct-tdf',
       ownerId: 'teacher-user',
       stimuliSetId: 108,
-      accessors: [{ userId: 'assigned-student' }],
       content: {
         fileName: 'AssignedDirect.json',
-        tdfs: { tutor: { setspec: { lessonname: 'Assigned Direct', userselect: 'true' } } },
+        tdfs: { tutor: { setspec: { lessonname: 'Assigned Direct', userselect: 'false' } } },
       },
     });
 
@@ -685,13 +684,20 @@ describe('public TDF and stimulus method authorization', function() {
       expect(error.error).to.equal(403);
       expect(error.reason).to.equal('Launch this TDF through its active course assignment');
     }
+    const actor = { userId: 'assigned-student' };
+    const inPractice = async () => (await MeteorAny.server.method_handlers.getPracticeDashboardSnapshot.call(actor))
+      .lessons.some((lesson: { TDFId: string }) => lesson.TDFId === 'assigned-direct-tdf');
+    expect(await inPractice()).to.equal(false);
+    await TdfsAny.updateAsync('assigned-direct-tdf', { $set: { accessors: [actor] } });
+    expect(await inPractice()).to.equal(true);
+    const direct = await (asyncMethods.getTdfById as any).call(actor, 'assigned-direct-tdf');
+    expect(direct._id).to.equal('assigned-direct-tdf');
   });
 
   it('allows active course-assignment TDF lookup with matching launch context', async function() {
     await CoursesAny.insertAsync({
       _id: 'course-launch-context',
       teacherUserId: 'teacher-user',
-      semester: 'SU_2022',
     });
     await SectionsAny.insertAsync({
       _id: 'section-launch-context',
@@ -766,7 +772,7 @@ describe('public TDF and stimulus method authorization', function() {
     expect((await lookup())._id).to.equal(id);
     expect(await dashboardIds()).to.include(id);
     await TdfsAny.updateAsync(id, { $unset: { accessors: 1 } });
-    await CoursesAny.insertAsync({ _id: 'other-course', semester: 'SU_2022', teacherUserId: 'teacher-user' });
+    await CoursesAny.insertAsync({ _id: 'other-course', teacherUserId: 'teacher-user' });
     await SectionsAny.insertAsync({ _id: 'other-section', courseId: 'other-course' });
     await SectionUserMapAny.insertAsync({ userId: actor.userId, sectionId: 'other-section' });
     Object.assign(context.courseAssignment, { courseId: 'other-course', assignmentId: 'other-assignment' });
@@ -779,7 +785,6 @@ describe('public TDF and stimulus method authorization', function() {
     await CoursesAny.insertAsync({
       _id: 'course-condition-direct-block',
       teacherUserId: 'teacher-user',
-      semester: 'SU_2022',
     });
     await SectionsAny.insertAsync({
       _id: 'section-condition-direct-block',
@@ -806,7 +811,7 @@ describe('public TDF and stimulus method authorization', function() {
           tutor: {
             setspec: {
               lessonname: 'Assigned Condition Root',
-              userselect: 'true',
+              userselect: 'false',
               condition: ['AssignedConditionChild.json'],
               conditionTdfIds: ['assigned-condition-child'],
             },
@@ -818,10 +823,9 @@ describe('public TDF and stimulus method authorization', function() {
       _id: 'assigned-condition-child',
       ownerId: 'teacher-user',
       stimuliSetId: 113,
-      accessors: [{ userId: 'assigned-student' }],
       content: {
         fileName: 'AssignedConditionChild.json',
-        tdfs: { tutor: { setspec: { lessonname: 'Assigned Condition Child', userselect: 'true' } } },
+        tdfs: { tutor: { setspec: { lessonname: 'Assigned Condition Child', userselect: 'false' } } },
       },
     });
 
@@ -838,7 +842,6 @@ describe('public TDF and stimulus method authorization', function() {
     await CoursesAny.insertAsync({
       _id: 'course-condition-launch-context',
       teacherUserId: 'teacher-user',
-      semester: 'SU_2022',
     });
     await SectionsAny.insertAsync({
       _id: 'section-condition-launch-context',
@@ -904,7 +907,6 @@ describe('public TDF and stimulus method authorization', function() {
     await CoursesAny.insertAsync({
       _id: 'course-progressive-direct',
       teacherUserId: 'teacher-user',
-      semester: 'SU_2022',
     });
     await SectionsAny.insertAsync({
       _id: 'section-progressive-direct',
@@ -939,13 +941,17 @@ describe('public TDF and stimulus method authorization', function() {
     );
 
     expect(tdf._id).to.equal('progressive-direct-one');
+    const actor = { userId: 'assigned-student' };
+    const practice = await MeteorAny.server.method_handlers.getPracticeDashboardSnapshot.call(actor);
+    expect(practice.lessons.map((row: any) => row.TDFId)).not.to.include(tdf._id);
+    await CoursesAny.updateAsync('course-progressive-direct', { $set: { endDate: new Date(1) } });
+    await assert.rejects((asyncMethods.getTdfById as any).call(actor, tdf._id), { error: 403 });
   });
 
-  it('allows public course-assignment TDF lookup without section enrollment', async function() {
+  it('requires section enrollment to launch a public course assignment', async function() {
     await CoursesAny.insertAsync({
       _id: 'course-launch-public',
       teacherUserId: 'teacher-user',
-      semester: 'SU_2022',
       visibility: 'public',
     });
     await AssignmentsAny.insertAsync({
@@ -964,8 +970,8 @@ describe('public TDF and stimulus method authorization', function() {
       },
     });
 
-    const tdf = await (asyncMethods.getTdfById as any).call(
-      { userId: 'not-enrolled-student' },
+    const lookup = () => (asyncMethods.getTdfById as any).call(
+      { userId: 'public-student' },
       'assigned-public-tdf',
       {
         courseAssignment: {
@@ -978,14 +984,16 @@ describe('public TDF and stimulus method authorization', function() {
       },
     );
 
-    expect(tdf._id).to.equal('assigned-public-tdf');
+    await assert.rejects(lookup(), { error: 403, reason: 'User is not enrolled in this course' });
+    await SectionsAny.insertAsync({ _id: 'section-public', courseId: 'course-launch-public' });
+    await SectionUserMapAny.insertAsync({ userId: 'public-student', sectionId: 'section-public' });
+    expect((await lookup())._id).to.equal('assigned-public-tdf');
   });
 
   it('rejects course-assignment TDF lookup when the current user is not enrolled in that course', async function() {
     await CoursesAny.insertAsync({
       _id: 'course-launch-unenrolled',
       teacherUserId: 'teacher-user',
-      semester: 'SU_2022',
     });
     await SectionsAny.insertAsync({
       _id: 'section-launch-unenrolled',
@@ -1025,7 +1033,7 @@ describe('public TDF and stimulus method authorization', function() {
       expect.fail('Expected unenrolled course-assignment TDF lookup to be denied');
     } catch (error: any) {
       expect(error.error).to.equal(403);
-      expect(error.reason).to.equal('Course assignment launch context is not available for current user');
+      expect(error.reason).to.equal('User is not enrolled in this course');
     }
   });
 
@@ -1037,7 +1045,6 @@ describe('public TDF and stimulus method authorization', function() {
     await CoursesAny.insertAsync({
       _id: 'assigned-course',
       teacherUserId: 'teacher-user',
-      semester: 'SU_2022',
     });
     await SectionsAny.insertAsync({
       _id: 'assigned-section',
@@ -1137,6 +1144,22 @@ describe('public TDF and stimulus method authorization', function() {
     } catch (error: any) {
       expect(error.error).to.equal(403);
     }
+  });
+
+  it('binds course stimulus reads to the delivered lesson and current section', async function() {
+    const userId = Random.id(), courseId = Random.id(), sectionId = Random.id(), TDFId = Random.id();
+    await CoursesAny.insertAsync({ _id: courseId, visibility: 'public', teacherUserId: Random.id() });
+    await SectionsAny.insertAsync({ _id: sectionId, courseId });
+    const assignmentId = await AssignmentsAny.insertAsync({ courseId, assignmentType: 'lesson', TDFId });
+    await TdfsAny.insertAsync({ _id: TDFId, stimuliSetId: 101, ownerId: Random.id(), rawStimuliFile: { setspec: { clusters: [] } },
+      stimuli: [{ stimulusKC: 1, clusterKC: 1, correctResponse: 'answer' }] });
+    const read = (set: number) => (asyncMethods.getStimuliSetById as any).call({ userId }, set, {
+      TDFId, courseAssignment: { courseId, assignmentId, TDFId, launchMode: 'individual', launchSource: 'courses' },
+    });
+    await assert.rejects(read(101), { error: 403 });
+    await SectionUserMapAny.insertAsync({ sectionId, userId });
+    expect((await read(101))[0].stimulusKC).to.equal(1);
+    await assert.rejects(read(102), { error: 403 });
   });
 
   it('allows owner public stimulus lookup by stimuliSetId', async function() {
@@ -1317,6 +1340,31 @@ describe('public TDF and stimulus method authorization', function() {
       provider.restore();
       await Roles.removeUsersFromRolesAsync(teacher, 'teacher');
       await Roles.removeUsersFromRolesAsync(admin, 'admin');
+    }
+  });
+
+  it('checks enrollment before resolving course audio for the first trial', async function() {
+    const userId = await MeteorUsersAny.insertAsync({ username: Random.id() });
+    const courseId = await CoursesAny.insertAsync({ teacherUserId: Random.id(), visibility: 'public' });
+    const sectionId = await SectionsAny.insertAsync({ courseId, sectionName: 'A' });
+    const TDFId = await TdfsAny.insertAsync({ ownerId: Random.id(), content: { tdfs: { tutor: { setspec: {
+      userselect: 'false', speechAPIKey: encryptData('synthetic-speech'), textToSpeechAPIKey: encryptData('synthetic-tts'),
+    } } } } });
+    const assignmentId = await AssignmentsAny.insertAsync({ courseId, TDFId, assignmentType: 'lesson' });
+    const assignment = { courseId, assignmentId, TDFId, launchMode: 'individual', launchSource: 'courses' } as const;
+    const check = () => methods.hasUserPersonalKeys.call({ userId }, TDFId, assignment);
+    await assert.rejects(check(), { error: 403 });
+    const enrollment = await SectionUserMapAny.insertAsync({ userId, sectionId });
+    expect(await check()).to.include({ hasSR: true, hasTTS: true, speechSource: 'tdf', ttsSource: 'tdf' });
+    await SectionUserMapAny.removeAsync(enrollment);
+    const provider = sinon.stub(globalThis, 'fetch').rejects(new Error('Unexpected provider call'));
+    try {
+      const handlers = MeteorAny.server.method_handlers;
+      await assert.rejects(handlers.makeGoogleSpeechAPICall.call({ userId }, TDFId, null, {}, 'answer', assignment), { error: 403 });
+      await assert.rejects(handlers.makeGoogleTTSApiCall.call({ userId }, TDFId, 'answer', 1, 0, '', 'en-US', assignment), { error: 403 });
+      expect(provider.callCount).to.equal(0);
+    } finally {
+      provider.restore();
     }
   });
 
@@ -1690,6 +1738,34 @@ describe('learner analytics method authorization', function() {
     }
   });
 
+  it('counts only completed study and answer trials in the current assessment on resume', async function() {
+    const scope = { userId: 'current-user', TDFId: 'tdf-mixed', levelUnit: 2, levelUnitType: 'schedule' };
+    const count = () => (asyncMethods.getAssessmentCompletedTrialCountFromHistory as any).call(
+      { userId: scope.userId }, scope.userId, scope.TDFId, scope.levelUnit,
+    );
+    const study = { ...scope, studentResponseType: 'HINT_REQUEST', outcome: 'study' };
+    const answer = { ...scope, studentResponseType: 'ATTEMPT' };
+    for (const row of [
+      { ...study, outcome: 'incorrect' },
+      { ...answer, outcome: 'study' },
+      { ...study, userId: 'other-user' },
+      { ...study, TDFId: 'other-tdf' },
+      { ...study, levelUnit: 3 },
+      { ...study, levelUnitType: 'model' },
+      { ...study, tdfDeletedAt: new Date() },
+      { ...study, isMockUser: true },
+    ]) {
+      await HistoriesAny.insertAsync(row);
+    }
+    expect(await count()).to.equal(0);
+
+    await HistoriesAny.insertAsync(study);
+    expect(await count()).to.equal(1);
+    await HistoriesAny.insertAsync({ ...answer, outcome: 'correct' });
+    await HistoriesAny.insertAsync({ ...answer, outcome: 'incorrect' });
+    expect(await count()).to.equal(3);
+  });
+
   it('returns explicit identity fields for learning history reconstruction', async function() {
     await HistoriesAny.insertAsync({
       _id: 'learning-history-explicit-identity',
@@ -1806,11 +1882,61 @@ describe('learner analytics method authorization', function() {
     expect(unitScopedRows.map((row: any) => row.time)).to.deep.equal([2000]);
   });
 
+  it('restores saved condition practice and only matching shared course evidence', async function() {
+    const actor = { userId: 'current-user' };
+    const courseAssignment = {
+      assignmentId: 'assignment-a', courseId: 'course-a', TDFId: 'condition-root',
+      launchSource: 'courses', launchMode: 'individual',
+    };
+    const childId = 'condition-a';
+    await MeteorUsersAny.insertAsync({ _id: actor.userId, profile: {}, loginParams: {} });
+    await CoursesAny.insertAsync({ _id: courseAssignment.courseId, teacherUserId: 'teacher-user' });
+    await SectionsAny.insertAsync({ _id: 'section-a', courseId: courseAssignment.courseId });
+    await SectionUserMapAny.insertAsync({ ...actor, sectionId: 'section-a' });
+    await AssignmentsAny.insertAsync({
+      _id: courseAssignment.assignmentId, courseId: courseAssignment.courseId,
+      assignmentType: 'lesson', TDFId: courseAssignment.TDFId, order: 0, required: true,
+    });
+    await TdfsAny.insertAsync({
+      _id: courseAssignment.TDFId, ownerId: 'teacher-user',
+      content: { fileName: 'root.json', tdfs: { tutor: { setspec: {
+        condition: ['a.json', 'b.json'], conditionTdfIds: [childId, 'condition-b'],
+      } } } },
+    });
+    await TdfsAny.insertAsync({
+      _id: childId, ownerId: 'teacher-user', stimuliSetId: 'set-1',
+      content: { fileName: 'a.json', tdfs: { tutor: { setspec: {}, unit: [
+        { learningsession: { clusterlist: '1' } },
+        { learningsession: { clusterlist: '0' } },
+      ] } } },
+      rawStimuliFile: { setspec: { clusters: [{ clusterKC: 'other' }, { clusterKC: 'cluster-1' }] } },
+    });
+    await (asyncMethods.insertHistory as any).call(actor, createServerHistoryRecord({ TDFId: childId, courseAssignment }));
+    const saved = await HistoriesAny.findOneAsync({ ...actor, TDFId: childId });
+    expect(saved.courseAssignment).to.deep.equal(courseAssignment);
+
+    const shared = { ...actor, TDFId: 'prior-lesson', levelUnitType: 'model', clusterKC: 'cluster-1', time: 1000,
+      courseAssignment: { ...courseAssignment, assignmentId: 'prior-assignment', TDFId: 'prior-lesson' } };
+    for (const row of [
+      { ...shared },
+      { ...shared, TDFId: childId, courseAssignment: null, time: 1500 },
+      { ...shared, TDFId: 'condition-b', courseAssignment, clusterKC: 'other' },
+      { ...shared, courseAssignment: { ...shared.courseAssignment, courseId: 'course-b' } },
+      { ...shared, TDFId: childId, userId: 'other-user' },
+    ]) {
+      await HistoriesAny.insertAsync(row);
+    }
+    const rows = await (asyncMethods.getLearningHistoryForUnit as any).call(
+      actor, actor.userId, childId, 0, false, { courseAssignment },
+    );
+    expect(rows.map((row: any) => row.TDFId)).to.deep.equal(['prior-lesson', childId, childId]);
+    expect(rows[2]._id).to.equal(saved._id);
+  });
+
   it('returns exact source-TDF history for an individual course launch', async function() {
     await CoursesAny.insertAsync({
       _id: 'course-a',
       teacherUserId: 'teacher-user',
-      semester: 'SU_2022',
     });
     await SectionsAny.insertAsync({
       _id: 'section-course-a',
@@ -1930,7 +2056,6 @@ describe('learner analytics method authorization', function() {
     await CoursesAny.insertAsync({
       _id: 'course-a',
       teacherUserId: 'teacher-user',
-      semester: 'SU_2022',
     });
     await SectionsAny.insertAsync({
       _id: 'section-course-a',
@@ -1970,11 +2095,10 @@ describe('learner analytics method authorization', function() {
     expect(rows).to.deep.equal([]);
   });
 
-  it('allows public course-scoped learning history without section enrollment', async function() {
+  it('requires section enrollment for public course-scoped learning history', async function() {
     await CoursesAny.insertAsync({
       _id: 'course-public-history',
       teacherUserId: 'teacher-user',
-      semester: 'SU_2022',
       visibility: 'public',
     });
     await AssignmentsAny.insertAsync({
@@ -1986,7 +2110,7 @@ describe('learner analytics method authorization', function() {
       required: true,
     });
 
-    const rows = await (asyncMethods.getLearningHistoryForUnit as any).call(
+    const read = () => (asyncMethods.getLearningHistoryForUnit as any).call(
       { userId: 'current-user' },
       'current-user',
       'tdf-public-history',
@@ -2003,14 +2127,16 @@ describe('learner analytics method authorization', function() {
       }
     );
 
-    expect(rows).to.deep.equal([]);
+    await assert.rejects(read(), { error: 403, reason: 'User is not enrolled in this course' });
+    await SectionsAny.insertAsync({ _id: 'section-public-history', courseId: 'course-public-history' });
+    await SectionUserMapAny.insertAsync({ userId: 'current-user', sectionId: 'section-public-history' });
+    expect(await read()).to.deep.equal([]);
   });
 
   it('rejects course-scoped learning history when the current user is not enrolled in that course', async function() {
     await CoursesAny.insertAsync({
       _id: 'course-unenrolled-history',
       teacherUserId: 'teacher-user',
-      semester: 'SU_2022',
     });
     await SectionsAny.insertAsync({
       _id: 'section-unenrolled-history',
@@ -2045,7 +2171,7 @@ describe('learner analytics method authorization', function() {
       expect.fail('Expected unenrolled course-scoped learning history read to be denied');
     } catch (error: any) {
       expect(error.error).to.equal(403);
-      expect(error.reason).to.equal('Course assignment history context is not available for current user');
+      expect(error.reason).to.equal('User is not enrolled in this course');
     }
   });
 
@@ -2969,11 +3095,11 @@ describe('course method authorization', function() {
     const run = (who: string, selected: string, cutoff: number | false = false) =>
       MeteorAny.server.method_handlers.getClassPerformanceByTDF.call({ userId: who }, course, selected, cutoff);
     for (const origin of [undefined, course, otherCourse]) {
-      await HistoriesAny.insertAsync({ userId: learner, TDFId: lesson, outcome: 'correct', recordedServerTime: 1,
+      await HistoriesAny.insertAsync({ userId: learner, TDFId: lesson, levelUnitType: 'model', outcome: 'correct', recordedServerTime: 1,
         ...(origin ? { courseAssignment: { courseId: origin } } : {}) });
     }
-    await HistoriesAny.insertAsync({ userId: outsider, TDFId: lesson, outcome: 'correct', recordedServerTime: 1 });
-    await HistoriesAny.insertAsync({ userId: learner, TDFId: otherLesson, outcome: 'correct', recordedServerTime: 1 });
+    await HistoriesAny.insertAsync({ userId: outsider, TDFId: lesson, levelUnitType: 'model', outcome: 'correct', recordedServerTime: 1 });
+    await HistoriesAny.insertAsync({ userId: learner, TDFId: otherLesson, levelUnitType: 'model', outcome: 'correct', recordedServerTime: 1 });
     await expectCourseDenial(() => run(outsider, lesson), 403);
     await expectCourseDenial(() => run(owner, otherLesson), 403);
     const [met, late] = await run(owner, lesson);
@@ -2985,7 +3111,7 @@ describe('course method authorization', function() {
     const cutoff = Date.parse('2026-12-01T17:00:00-06:00');
     await AssignmentsAny.updateAsync(assignment, { $set: { dueAt: new Date(cutoff) } });
     for (const recordedServerTime of [cutoff - 1, cutoff, cutoff + 1]) {
-      await HistoriesAny.insertAsync({ userId: learner, TDFId: lesson, outcome: 'correct', recordedServerTime });
+      await HistoriesAny.insertAsync({ userId: learner, TDFId: lesson, levelUnitType: 'model', outcome: 'correct', recordedServerTime });
     }
     const [before, after, timing] = await run(owner, lesson);
     expect(timing).to.deep.equal({ assignmentDueAt: cutoff, cutoffAt: cutoff, timezone: 'America/Chicago' });
@@ -2995,6 +3121,46 @@ describe('course method authorization', function() {
     expect([withException[0].count, stillLate[0].count]).to.deep.equal([5, 1]);
     expect(refreshed).to.deep.equal(timing);
     expect((await run(owner, lesson, cutoff - 1))[2]).to.deep.equal({ ...timing, cutoffAt: cutoff - 1 });
+  });
+
+  it('limits assigned root reporting to enrolled practice on the root and its declared conditions', async function() {
+    const [owner, learner, outsider] = await Promise.all(Array.from({ length: 3 }, () =>
+      MeteorUsersAny.insertAsync({ username: Random.id() })));
+    const course = await CoursesAny.insertAsync({ teacherUserId: owner, timezone: 'America/Chicago' });
+    const section = await SectionsAny.insertAsync({ courseId: course });
+    await SectionUserMapAny.insertAsync({ userId: learner, sectionId: section });
+    const left = Random.id(), right = Random.id(), other = Random.id();
+    const root = await TdfsAny.insertAsync({ content: { fileName: 'root.json', tdfs: { tutor: { setspec: {
+      condition: ['left.json', 'right.json'], conditionTdfIds: [left, right],
+    } } } } });
+    await TdfsAny.insertAsync({ _id: left, content: { fileName: 'left.json' } });
+    await TdfsAny.insertAsync({ _id: right, content: { fileName: 'right.json' } });
+    const cutoff = Date.parse('2026-12-01T17:00:00Z');
+    await AssignmentsAny.insertAsync({ courseId: course, assignmentType: 'lesson', TDFId: root, dueAt: new Date(cutoff) });
+    const trial = { userId: learner, TDFId: left, levelUnitType: 'model', outcome: 'correct',
+      CFEndLatency: 2000, CFFeedbackLatency: 500, recordedServerTime: cutoff - 1 };
+    for (const row of [
+      { ...trial, TDFId: root, levelUnitType: 'schedule', outcome: 'study' },
+      trial,
+      { ...trial, TDFId: right, outcome: 'incorrect' },
+      { ...trial, TDFId: right, recordedServerTime: cutoff, outcome: 'study' },
+      { ...trial, TDFId: right, levelUnitType: 'sparc', sparc: { worksheet: { kind: 'review' } } },
+      { ...trial, TDFId: right, levelUnitType: 'sparc', sparc: { reportingVersion: 1, activeLearning: { durationMs: 7500 } } },
+      { ...trial, TDFId: other }, { ...trial, userId: outsider }, { ...trial, isMockUser: true },
+      { ...trial, tdfDeletedAt: new Date() }, { ...trial, modelEvidenceSource: 'assessment' },
+      { ...trial, levelUnitType: 'Instruction' },
+    ]) await HistoriesAny.insertAsync(row);
+    const run = (who: string, id: string) =>
+      MeteorAny.server.method_handlers.getClassPerformanceByTDF.call({ userId: who }, course, id, false);
+    await expectCourseDenial(() => run(outsider, root), 403);
+    await expectCourseDenial(() => run(owner, left), 403);
+    const [before, after] = await run(owner, root);
+    expect(before).to.have.length(1);
+    expect(after).to.have.length(1);
+    expect(before[0]).to.include({ userId: learner, count: 3, numCorrect: 1, numIncorrect: 1,
+      percentCorrect: '50.00%', totalTime: 15000 });
+    expect(after[0]).to.include({ userId: learner, count: 1, numCorrect: 0, numIncorrect: 0,
+      percentCorrect: 'N/A', totalTime: 2500 });
   });
 
   it('binds course deletion to its owner or an administrator', async function() {
@@ -3082,7 +3248,7 @@ describe('course method authorization', function() {
     const teacher = await MeteorUsersAny.insertAsync({ username: Random.id() });
     const student = await MeteorUsersAny.insertAsync({ username: Random.id() });
     await Roles.addUsersToRolesAsync(teacher, 'teacher');
-    const courseId = await CoursesAny.insertAsync({ teacherUserId: teacher, semester: 'SU_2022', courseName: 'Original', timezone: 'America/Chicago' });
+    const courseId = await CoursesAny.insertAsync({ teacherUserId: teacher, courseName: 'Original', timezone: 'America/Chicago' });
     const sectionId = await SectionsAny.insertAsync({ courseId, sectionName: 'A' });
     const sibling = await SectionsAny.insertAsync({ courseId, sectionName: 'B' });
     const membership = await SectionUserMapAny.insertAsync({ userId: student, sectionId });
@@ -3179,7 +3345,7 @@ describe('course method authorization', function() {
     const admin = await MeteorUsersAny.insertAsync({ username: Random.id() });
     await Roles.addUsersToRolesAsync(teacher, 'teacher');
     await Roles.addUsersToRolesAsync(admin, 'admin');
-    const courseId = await CoursesAny.insertAsync({ teacherUserId: teacher, semester: 'SU_2022', timezone: 'America/Chicago' });
+    const courseId = await CoursesAny.insertAsync({ teacherUserId: teacher, timezone: 'America/Chicago' });
     const first = await TdfsAny.insertAsync({ ownerId: admin, accessors: [{ userId: teacher }] });
     const second = await TdfsAny.insertAsync({ ownerId: teacher });
     const save = MeteorAny.server.method_handlers.saveCourseAssignments;
@@ -3225,7 +3391,7 @@ describe('course method authorization', function() {
       const teacher = await MeteorUsersAny.insertAsync({ username: Random.id(), email_canonical: label });
       if (kind !== 'former') await Roles.addUsersToRolesAsync(teacher, 'teacher');
       const course = await CoursesAny.insertAsync({ teacherUserId: teacher, courseName: kind,
-        semester: kind === 'past' ? 'past' : 'SU_2022', visibility: ['private', 'other'].includes(kind) ? 'private' : 'public' });
+        endDate: kind === 'past' ? new Date(1) : null, visibility: ['private', 'other'].includes(kind) ? 'private' : 'public' });
       const section = kind === 'empty' ? null : await SectionsAny.insertAsync({ courseId: course, sectionName: kind });
       fixtures.push({ teacher, label, section });
     }
@@ -3255,6 +3421,45 @@ describe('course method authorization', function() {
     }
   });
 
+  it('matches course visibility and launch permissions for learners and staff across historical terms', async function() {
+    const snapshot = boundCourseRead('getLearnerCoursesSnapshot', 'own-account-session');
+    const [owner, admin, learner] = await Promise.all(Array.from({ length: 3 }, () =>
+      MeteorUsersAny.insertAsync({ username: Random.id() })));
+    await Roles.addUsersToRolesAsync(owner, 'teacher');
+    await Roles.addUsersToRolesAsync(admin, 'admin');
+    const courseId = await CoursesAny.insertAsync({
+      teacherUserId: owner, courseName: 'Historical course', semester: 'historical', visibility: 'private',
+      timezone: 'America/Chicago',
+    });
+    const sectionId = await SectionsAny.insertAsync({ courseId, sectionName: 'A' });
+    await SectionUserMapAny.insertAsync({ userId: learner, sectionId });
+    const TDFId = await TdfsAny.insertAsync({ ownerId: Random.id(), content: { fileName: 'private.json' } });
+    const assignmentId = await AssignmentsAny.insertAsync({
+      courseId, assignmentType: 'lesson', TDFId, releaseAt: new Date(Date.now() + 3600000),
+    });
+    const launch = (userId: string) => MeteorAny.server.method_handlers.getTdfById.call({ userId }, TDFId, {
+      courseAssignment: { assignmentId, courseId, TDFId, launchSource: 'courses', launchMode: 'individual' },
+    });
+    const read = async (userId: string) => (await snapshot.call({ userId })).assignedCourses
+      .find((course: any) => course.courseId === courseId)?.assignments[0]?.availability;
+    try {
+      expect(await read(learner)).to.equal('scheduled');
+      await expectCourseDenial(() => launch(learner), 403, 'Course assignment has not been released');
+      for (const viewer of [owner, admin]) {
+        expect(await read(viewer)).to.equal('available');
+        expect((await launch(viewer))._id).to.equal(TDFId);
+      }
+      await AssignmentsAny.updateAsync(assignmentId, { $set: { releaseAt: null, dueAt: new Date(1) } });
+      expect((await launch(learner))._id).to.equal(TDFId);
+      await CoursesAny.updateAsync(courseId, { $set: { endDate: new Date(1) } });
+      await expectCourseDenial(() => launch(learner), 403, 'Course is not currently available');
+      await CourseLearnerSnapshotCache.removeAsync({ userId: learner });
+      expect(await read(learner)).to.equal(undefined);
+    } finally {
+      await CourseLearnerSnapshotCache.removeAsync({ userId: { $in: [learner, admin, owner] } });
+    }
+  });
+
   it('binds instructor course reads to the instructor or an administrator', async function() {
     const teacher = await MeteorUsersAny.insertAsync({ username: Random.id() });
     const admin = await MeteorUsersAny.insertAsync({ username: Random.id() });
@@ -3263,7 +3468,7 @@ describe('course method authorization', function() {
     const courseId = Random.id(), otherCourseId = Random.id(), lessonId = Random.id();
     const fileName = 'synthetic-course-lesson.json';
     for (const [id, instructor] of [[courseId, teacher], [otherCourseId, admin]]) {
-      await CoursesAny.insertAsync({ _id: id, semester: 'SU_2022', teacherUserId: instructor, courseName: id });
+      await CoursesAny.insertAsync({ _id: id, teacherUserId: instructor, courseName: id });
       await AssignmentsAny.insertAsync({ courseId: id, assignmentType: 'lesson', TDFId: lessonId });
     }
     await TdfsAny.insertAsync({ _id: lessonId, content: { fileName } });

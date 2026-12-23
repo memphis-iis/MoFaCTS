@@ -327,10 +327,13 @@ const courseAssignmentDisplayHelpers = {
   isLocked(this: CourseAssignmentDisplayRow) {
     return this.availability !== 'available';
   },
+  isProgressiveLocked(this: CourseAssignmentDisplayRow) {
+    return this.availability !== 'available' || this.progressivePrefixUnavailable === true;
+  },
   statusLabel(this: CourseAssignmentDisplayRow) {
     const row = this;
     if (row.availability === 'scheduled') return courseText('courses.locked');
-    if (row.availability === 'unavailable') return courseText('courses.notEnrolled');
+    if (row.availability === 'unavailable') return courseText(row.membership === 'public' ? 'courses.notEnrolled' : 'courses.unavailable');
     return row.required ? courseText('courses.required') : courseText('courses.optional');
   },
   statusClass(this: CourseAssignmentDisplayRow) {
@@ -509,19 +512,15 @@ Template.courses.events({
         launchSource: 'courses' as const,
         launchMode: 'individual' as const,
       };
-      const tdf: any = await meteorCallAsync('getTdfById', assignment.TDFId, {
-        courseAssignment: launchContext,
-      });
-      const setspec = tdf?.content?.tdfs?.tutor?.setspec || {};
       await selectTdf(
         assignment.TDFId,
         assignment.title,
         assignment.currentStimuliSetId,
-        resolveSpeechIgnoreOutOfGrammarResponses(setspec),
-        setspec.speechOutOfGrammarFeedback || translatePlatformString(getActiveUiLocale(), 'speech.outOfGrammarFeedback'),
+        undefined,
+        undefined,
         'Course assignment launch',
-        Boolean(tdf?.content?.isMultiTdf),
-        setspec,
+        undefined,
+        {},
         false,
         false,
         { courseAssignment: launchContext },
@@ -536,7 +535,7 @@ Template.courses.events({
     const assignment = this as CourseAssignmentDisplayRow;
     const progressiveReverseOrder = Session.get(progressiveOrderKey(assignment.assignmentId)) === true;
     if (assignment.assignmentType !== 'progressive' || Number(assignment.progressiveMemberIndex) < 1) return;
-    if (assignment.availability !== 'available') return;
+    if (assignment.availability !== 'available' || assignment.progressivePrefixUnavailable) return;
     const scope = `course:launch:${assignment.assignmentId}:${assignment.TDFId}`;
     const course = currentCourseFromAssignment(instance, assignment);
     if (!course) {

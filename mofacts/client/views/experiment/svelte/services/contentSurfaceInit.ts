@@ -412,7 +412,10 @@ async function ensureCanonicalStimuliSetLoadedForStandardInit(tdfFile: TdfFileLi
     if (!stimuliSetId) {
       throw new Error('[Content Surface Init] Standard init requires current stimuli or a canonical stimuliSetId');
     }
-    const fetchedSet = await meteorCallAsync('getStimuliSetById', stimuliSetId);
+    const fetchedSet = await meteorCallAsync('getStimuliSetById', stimuliSetId, {
+      TDFId: Session.get('currentTdfId'),
+      courseAssignment: getCourseAssignmentLaunchContext(),
+    });
     if (!Array.isArray(fetchedSet) || fetchedSet.length === 0) {
       throw new Error(`[Content Surface Init] Stimuli set ${String(stimuliSetId)} could not be loaded for standard initialization`);
     }

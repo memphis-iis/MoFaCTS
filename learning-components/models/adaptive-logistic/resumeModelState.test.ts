@@ -1,4 +1,5 @@
 import { strict as assert } from 'assert';
+import { hydrateLearningSessionModelState } from './hydrateLearningSessionModelState';
 import { applyResumeModelState } from './resumeModelState';
 
 function createAggregate(overrides: Record<string, unknown> = {}) {
@@ -39,6 +40,27 @@ function createCardProbabilities(): any {
     responses: {},
   };
 }
+
+describe('hydrateLearningSessionModelState', function() {
+  it('replays only active concepts from the delivered lesson and shared course history', async function() {
+    const cardProbabilities = createCardProbabilities();
+    cardProbabilities.cards.push({ clusterKC: 'decimals', canUse: false, stims: [] });
+    const own = { TDFId: 'condition-a', clusterKC: 'fractions.lcd' };
+    const shared = { TDFId: 'other-lesson', clusterKC: ' Fractions.LCD ' };
+    await hydrateLearningSessionModelState({
+      userId: 'learner', tdfId: 'condition-a', currentUnitNumber: 3, resetStudentPerformance: false,
+      cardProbabilities, stimClusters: [], hiddenItems: [],
+      getLearningHistoryForUnit: async () => [own, { TDFId: 'other-lesson', clusterKC: 'decimals' }, shared],
+      reconstructLearningStateFromHistory: rows => {
+        assert.deepEqual(rows, [own, shared]);
+        return { clusterState: {}, stimulusState: {}, responseState: {}, numQuestionsAnswered: rows.length };
+      },
+      getHistoryResponseKey: () => '',
+      setOverallOutcomeHistory: () => {}, setOverallStudyHistory: () => {}, setNumVisibleCards: () => {}, log: () => {},
+    });
+    assert.equal(cardProbabilities.numQuestionsAnswered, 2);
+  });
+});
 
 describe('applyResumeModelState shared cluster hydration', function() {
   it('projects shared cluster practice onto a local stimulus when item identity differs', function() {

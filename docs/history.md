@@ -18,9 +18,13 @@ a substitute for an original.
 matching database selectors. Compose these with the caller's existing authorization,
 course, lesson, knowledge-component and unit scopes. Model history accepts original
 `schedule` and `model` records, including SPARC model observations. Instruction and
-playback events are not added to model history. Activity-specific reads, such as an
-assessment's resume count, retain their explicit activity filter. Existing identity,
-timing, outcome and event validation still applies.
+playback events are not added to model history. Activity-specific reads retain their
+explicit activity filter. Existing identity, timing, outcome and event validation
+still applies.
+
+Assessment resume counts saved `schedule` records for the learner, delivered lesson
+and unit. Each `ATTEMPT` with outcome `correct` or `incorrect` and each `HINT_REQUEST`
+with outcome `study` advances the position in the saved schedule by one entry.
 
 New assessment writes use the existing wire format; no TDF/config changes or history
 migration are needed. `insertHistory` rejects the obsolete copy combination with

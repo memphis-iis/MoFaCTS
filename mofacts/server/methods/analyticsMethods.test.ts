@@ -1,7 +1,9 @@
 import { modelPracticeHistorySelector, operationalHistorySelector } from '../../common/historyEnvelope';
 import { expect } from 'chai';
+import { canViewDashboardTdf } from '../lib/contentAccessPolicy';
 import { strict as assert } from 'node:assert';
 import { createSparcMockRegistration } from './sparcMockMethods';
+import { getClassPerformanceByTdfWorkflow } from '../lib/classPerformance';
 import { progressiveRevisionId } from '../lib/progressiveAssignmentRevision';
 import { HistoryCommitConflictError } from '../lib/historyCommitStorage';
 import { SparcPresentationConflictError } from '../lib/sparcContentUse';
@@ -9,17 +11,6 @@ import { createAnalyticsMethodRegistration } from './analyticsMethods';
 
 const createAnalyticsMethods = (deps: Parameters<typeof createAnalyticsMethodRegistration>[0]) =>
   createAnalyticsMethodRegistration(deps).methods;
-
-function createMeteorErrorClass() {
-  return class MeteorError extends Error {
-    error: string | number;
-
-    constructor(error: string | number, reason?: string) {
-      super(reason || String(error));
-      this.error = error;
-    }
-  };
-}
 
 function createHistoryRecord(overrides: Record<string, unknown> = {}) {
   return {
@@ -258,7 +249,10 @@ function createAnalyticsDeps(overrides: Record<string, unknown> = {}) {
         insertedHistory.push(document);
         return 'history-id';
       },
-      rawCollection: () => ({ aggregate: () => ({ toArray: async () => [] }) }),
+      rawCollection: () => ({
+        aggregate: () => ({ toArray: async () => [] }),
+        find: () => { throw new Error('Unexpected class performance history query'); },
+      }),
     },
     StimulusCrowdStats: {
       upsertAsync: async () => true,
@@ -307,8 +301,7 @@ function createAnalyticsDeps(overrides: Record<string, unknown> = {}) {
       findOneAsync: async () => ({ _id: 'learner-1', profile: {}, loginParams: {} }),
     },
     getMethodAuthorizationDeps: () => ({
-      Meteor: { Error: createMeteorErrorClass() },
-      Roles: { userIsInRoleAsync: async () => false },
+      userIsInRoleAsync: async () => false,
     }),
     normalizeCanonicalId: (value: unknown) => {
       if (value === null || value === undefined) return null;
@@ -320,7 +313,7 @@ function createAnalyticsDeps(overrides: Record<string, unknown> = {}) {
       const normalized = String(value).trim();
       return normalized ? normalized : null;
     },
-    canViewDashboardTdf: async () => false,
+    canViewDashboardTdf,
     resolveAssignedRootTdfIdsForUser: async () => [],
     allocateNextEventId: () => {
       nextEventId += 1;
@@ -360,7 +353,7 @@ describe('analyticsMethods', function() {
     }
   });
 
-  it('rejects writes after system deletion even when authorization was cached', async () => {
+  it('rejects writes after system deletion even after a successful write', async () => {
     const { deps, insertedHistory } = createAnalyticsDeps();
     const methods = createAnalyticsMethods(deps as any);
     await methods.insertHistory.call({ userId: 'learner-1' }, createHistoryRecord());
@@ -520,6 +513,28 @@ describe('analyticsMethods', function() {
     expect(crowdUpdates).to.equal(1);
   });
 
+  it('requests completed answers and study trials for assessment resume', async function() {
+    const selectors: Record<string, unknown>[] = [];
+    const { deps } = createAnalyticsDeps({ Histories: {
+      find: (selector: Record<string, unknown>) => {
+        selectors.push(selector);
+        return { countAsync: async () => 3 };
+      },
+    } });
+    const methods = createAnalyticsMethods(deps as any);
+    expect(await methods.getAssessmentCompletedTrialCountFromHistory.call(
+      { userId: 'learner-1' }, 'learner-1', 'tdf-1', 2,
+    )).to.equal(3);
+    expect(selectors).to.deep.equal([{
+      userId: 'learner-1', TDFId: 'tdf-1', levelUnitType: 'schedule', levelUnit: 2,
+      $or: [
+        { studentResponseType: 'ATTEMPT', outcome: { $in: ['correct', 'incorrect'] } },
+        { studentResponseType: 'HINT_REQUEST', outcome: 'study' },
+      ],
+      ...operationalHistorySelector(),
+    }]);
+  });
+
   it('counts both answered video outcomes and excludes unrelated histories on resume', async function() {
     const selectors: Record<string, unknown>[] = [];
     const { deps } = createAnalyticsDeps({ Histories: {
@@ -555,12 +570,23 @@ describe('analyticsMethods', function() {
     }
     expect(reads).to.equal(0);
   });
+  const enrollment = {
+    Sections: { find: () => ({ fetchAsync: async () => [{ _id: 'section', courseId: 'course-1' }] }) },
+    SectionUserMap: { find: () => ({ fetchAsync: async () => [{ sectionId: 'section' }] }) },
+  };
+
   function createAssignedRootDeps(overrides: Record<string, unknown> = {}) {
     return createAnalyticsDeps({
+      ...enrollment,
       resolveAssignedRootTdfIdsForUser: async () => ['root-tdf'],
       Tdfs: {
         find: (selector: Record<string, any>) => ({
           fetchAsync: async () => {
+            if (selector._id?.$in?.includes('root-tdf') && selector.$or) {
+              return [{ _id: 'root-tdf', content: { tdfs: { tutor: { setspec: {
+                condition: ['child.json'], conditionTdfIds: ['child-tdf'],
+              } } } } }];
+            }
             const refs = [
               ...(selector._id?.$in || []),
               ...(selector.$or
@@ -607,6 +633,63 @@ describe('analyticsMethods', function() {
     });
   }
 
+  it('reports the assigned root and its canonical conditions even with a saved deadline', async function() {
+    const dueAt = new Date('2026-12-01T17:00:00Z');
+    const histories = [
+      { TDFId: 'root-tdf', levelUnitType: 'schedule', outcome: 'study', recordedServerTime: dueAt.getTime() - 2 },
+      { TDFId: 'child-tdf', levelUnitType: 'model', outcome: 'correct', recordedServerTime: dueAt.getTime() - 1 },
+      { TDFId: 'child-tdf', levelUnitType: 'model', outcome: 'incorrect', recordedServerTime: dueAt.getTime() },
+      { TDFId: 'unrelated', levelUnitType: 'model', outcome: 'incorrect', recordedServerTime: dueAt.getTime() },
+    ];
+    const { deps } = createAssignedRootDeps({
+      Courses: { find: () => ({ fetchAsync: async () => [{ teacherUserId: 'teacher' }] }) },
+      Assignments: { findOneAsync: async () => ({ _id: 'assignment', assignmentType: 'lesson', dueAt }) },
+      Sections: { find: () => ({ fetchAsync: async () => [{ _id: 'section' }] }) },
+      SectionUserMap: { find: () => ({ fetchAsync: async () => [{ userId: 'learner' }] }) },
+      usersCollection: { find: () => ({ fetchAsync: async () => [{ _id: 'learner', username: 'Ada' }] }) },
+      Histories: { rawCollection: () => ({
+        async *find(selector: { TDFId: { $in: string[] } }) {
+          expect(selector.TDFId.$in).to.deep.equal(['root-tdf', 'child-tdf']);
+          for (const row of histories) {
+            if (selector.TDFId.$in.includes(row.TDFId)) yield { ...row, userId: 'learner', CFEndLatency: 1000 };
+          }
+        },
+      }) },
+      getClassPerformanceByTdfWorkflow,
+    });
+    const methods = createAnalyticsMethods(deps as any);
+    const [before, after, timing] = await methods.getClassPerformanceByTDF.call({ userId: 'teacher' }, 'course', 'root-tdf');
+    expect(timing.cutoffAt).to.equal(dueAt.getTime());
+    expect(before[0]).to.include({ username: 'Ada', count: 2, percentCorrect: '100.00%', totalTime: 2000 });
+    expect(after[0]).to.include({ username: 'Ada', count: 1, percentCorrect: '0.00%', totalTime: 1000 });
+  });
+
+  it('rejects a condition root without canonical IDs before reading learner history', async function() {
+    const { deps } = createAssignedRootDeps({
+      Courses: { find: () => ({ fetchAsync: async () => [{ teacherUserId: 'teacher' }] }) },
+      Assignments: { findOneAsync: async () => ({ _id: 'assignment', assignmentType: 'lesson' }) },
+      Tdfs: { findOneAsync: async () => ({ content: { tdfs: { tutor: { setspec: { condition: ['child.json'] } } } } }) },
+      getClassPerformanceByTdfWorkflow: () => { throw new Error('Unexpected history query'); },
+    });
+    const methods = createAnalyticsMethods(deps as any);
+    await assert.rejects(methods.getClassPerformanceByTDF.call({ userId: 'teacher' }, 'course', 'root-tdf'),
+      { error: 'tdf-identity-repair-required' });
+  });
+
+  it('keeps a selected progressive member separate from other lessons', async function() {
+    const { deps } = createAssignedRootDeps({
+      Courses: { find: () => ({ fetchAsync: async () => [{ teacherUserId: 'teacher' }] }) },
+      Assignments: { findOneAsync: async () => ({ _id: 'progressive', assignmentType: 'progressive', memberTdfIds: ['child-tdf', 'other'] }) },
+      getClassPerformanceByTdfWorkflow: async (_course: string, ids: string[], cutoff: number | null) => {
+        expect(ids).to.deep.equal(['child-tdf']);
+        expect(cutoff).to.equal(null);
+        return [[], []];
+      },
+    });
+    const methods = createAnalyticsMethods(deps as any);
+    await methods.getClassPerformanceByTDF.call({ userId: 'teacher' }, 'course', 'child-tdf');
+  });
+
   for (const userId of [undefined, null, '', '   ']) {
     for (const allocateCondition of [false, true]) {
       it(`rejects missing caller identity ${JSON.stringify(userId)} before state access (allocation=${allocateCondition})`, async function() {
@@ -633,6 +716,7 @@ describe('analyticsMethods', function() {
   it('replaces stale condition-scoped control state for an explicit fresh condition launch', async function() {
     let updateModifier: Record<string, any> | null = null;
     const { deps } = createAssignedRootDeps({
+      canViewDashboardTdf: () => true,
       GlobalExperimentStates: {
         find: () => ({ fetchAsync: async () => [] }),
         findOneAsync: async () => ({
@@ -886,10 +970,8 @@ describe('analyticsMethods', function() {
     }
   });
 
-  it('getStimulusCrowdStatsForDeck rejects an ordinary assigned TDF without course context', async function() {
-    const { deps } = createAssignedRootDeps({
-      canViewDashboardTdf: async () => true,
-    });
+  it('getStimulusCrowdStatsForDeck rejects a course-only TDF without course context', async function() {
+    const { deps } = createAssignedRootDeps();
     const methods = createAnalyticsMethods(deps as any) as Record<string, any>;
 
     try {
@@ -908,6 +990,7 @@ describe('analyticsMethods', function() {
   it('scopes progressive history to exact prefix TDFs and excludes future same-cluster lessons', async function() {
     let capturedSelector: Record<string, unknown> | null = null;
     const { deps, insertedHistory } = createAnalyticsDeps({
+      ...enrollment,
       Histories: {
         find: (selector: Record<string, unknown>) => {
           capturedSelector = selector;
@@ -1011,47 +1094,55 @@ describe('analyticsMethods', function() {
     expect(insertedHistory).to.have.length(1);
   });
 
-  it('insertHistory accepts course history for a resolved child of the assigned root TDF', async function() {
-    const { deps, insertedHistory } = createAnalyticsDeps({
-      Tdfs: {
-        find: (selector: Record<string, any>) => ({
-          fetchAsync: async () => {
-            const refs = [
-              ...(selector._id?.$in || []),
-              ...(selector.$or
-              ?.flatMap((term: Record<string, any>) => [
-                ...(term._id?.$in || []),
-                ...(term['content.fileName']?.$in || []),
-              ]) || []),
-            ];
-            return refs.includes('child.json') || refs.includes('child-tdf')
-              ? [{ _id: 'child-tdf', content: { fileName: 'child.json' } }]
-              : [];
-          },
-        }),
-        findOneAsync: async (selector: Record<string, unknown>) => {
-          if (selector._id === 'root-tdf') {
-            return {
-              _id: 'root-tdf',
-              content: {
-                tdfs: {
-                  tutor: {
-                    setspec: {
-                      condition: ['child.json'],
-                      conditionTdfIds: ['child-tdf'],
-                    },
-                  },
-                },
-              },
-            };
-          }
-          if (selector._id === 'child-tdf') {
-            return { _id: 'child-tdf', content: { fileName: 'child.json' } };
-          }
-          return null;
-        },
-        updateAsync: async () => true,
-      },
+  it('rechecks course membership, dates and release for state, adaptive outcomes, reads and writes', async function() {
+    const course = { _id: 'course-1', visibility: 'public', teacherUserId: 'teacher', endDate: null as Date | null };
+    const assignment = { _id: 'assignment-1', assignmentType: 'lesson', TDFId: 'root-tdf', releaseAt: null as Date | null };
+    const courseAssignment = {
+      assignmentId: assignment._id, courseId: course._id, TDFId: assignment.TDFId, launchSource: 'courses', launchMode: 'individual',
+    } as const;
+    let enrolled = true;
+    const { deps, insertedHistory } = createAssignedRootDeps({
+      SectionUserMap: { find: () => ({ fetchAsync: async () => enrolled ? [{ sectionId: 'section' }] : [] }) },
+      Courses: { find: () => ({ fetchAsync: async () => [course] }) },
+      Assignments: { find: () => ({ fetchAsync: async () => [] }), findOneAsync: async () => assignment },
+    });
+    const methods = createAnalyticsMethods(deps as any);
+    const userId = 'learner-1';
+    const actor = { userId };
+    const state = { currentRootTdfId: 'root-tdf', currentTdfId: 'child-tdf', conditionTdfId: 'child-tdf', courseAssignmentLaunchContext: courseAssignment };
+    const requests = [
+      () => methods.createExperimentState.call(actor, state),
+      () => methods.getAdaptiveOutcomeRows.call(actor, userId, 'child-tdf', courseAssignment),
+      () => methods.getLearningHistoryForUnit.call(actor, userId, 'child-tdf', 0, false, { courseAssignment }),
+      () => methods.insertHistory.call(actor, createHistoryRecord({ TDFId: 'child-tdf', courseAssignment })),
+    ];
+    for (const request of requests) await request();
+    expect(insertedHistory).to.have.length(1);
+    enrolled = false;
+    for (const request of requests) await assert.rejects(request(), { error: 403, reason: 'User is not enrolled in this course' });
+    enrolled = true;
+    course.endDate = new Date(1);
+    for (const request of requests) await assert.rejects(request(), { error: 403, reason: 'Course is not currently available' });
+    course.endDate = null;
+    assignment.releaseAt = new Date(Date.now() + 60000);
+    for (const request of requests) await assert.rejects(request(), { error: 403, reason: 'Course assignment has not been released' });
+    await assert.rejects(methods.createExperimentState.call(actor, { ...state, courseAssignmentLaunchContext: null }), { error: 403 });
+    await methods.createExperimentState.call({ userId: 'teacher' }, state);
+    expect(insertedHistory).to.have.length(1);
+  });
+
+  it('allows Practice history for an independently accessible lesson that is also assigned', async function() {
+    const { deps, insertedHistory } = createAssignedRootDeps({ canViewDashboardTdf: () => true });
+    const methods = createAnalyticsMethods(deps as any);
+    const actor = { userId: 'learner-1' };
+    await methods.getLearningHistoryForUnit.call(actor, actor.userId, 'root-tdf', 0);
+    await methods.insertHistory.call(actor, createHistoryRecord({ TDFId: 'root-tdf' }));
+    expect(insertedHistory).to.have.length(1);
+    expect(insertedHistory[0]).not.to.have.property('courseAssignment');
+  });
+
+  it('reads the same condition child that was saved under a course assignment root', async function() {
+    const { deps, insertedHistory } = createAssignedRootDeps({
       Assignments: {
         findOneAsync: async (selector: Record<string, unknown>) => (
           selector._id === 'assignment-1' &&
@@ -1064,24 +1155,96 @@ describe('analyticsMethods', function() {
         find: () => ({ fetchAsync: async () => [{ _id: 'course-1', visibility: 'public' }] }),
       },
     });
-    const methods = createAnalyticsMethods(deps as any) as Record<string, any>;
-
-    await methods.insertHistory.call({ userId: 'learner-1' }, createHistoryRecord({
-      TDFId: 'child-tdf',
-      courseAssignment: {
-        assignmentId: 'assignment-1',
-        courseId: 'course-1',
-        TDFId: 'root-tdf',
-        launchSource: 'courses',
-          launchMode: 'individual',
+    const selectors: Record<string, unknown>[] = [];
+    const methods = createAnalyticsMethods({
+      ...deps,
+      Histories: {
+        ...deps.Histories,
+        find: (selector: Record<string, unknown>) => {
+          selectors.push(selector);
+          return deps.Histories.find();
+        },
       },
-    }));
-
-    expect(insertedHistory).to.have.length(1);
-    expect(insertedHistory[0]?.courseAssignment).to.deep.include({
+    } as any);
+    const actor = { userId: 'learner-1' };
+    const courseAssignment = {
       assignmentId: 'assignment-1',
       courseId: 'course-1',
       TDFId: 'root-tdf',
+      launchSource: 'courses',
+      launchMode: 'individual',
+    } as const;
+    await methods.insertHistory.call(actor, createHistoryRecord({ TDFId: 'child-tdf', courseAssignment }));
+    expect(insertedHistory).to.have.length(1);
+    expect(insertedHistory[0]?.TDFId).to.equal('child-tdf');
+    expect(insertedHistory[0]?.courseAssignment).to.deep.equal(courseAssignment);
+
+    await methods.getLearningHistoryForUnit.call(actor, actor.userId, 'child-tdf', 0, false, { courseAssignment });
+    assert.deepEqual(selectors, [{
+      userId: actor.userId,
+      ...modelPracticeHistorySelector(),
+      $or: [{ TDFId: { $in: [insertedHistory[0]?.TDFId] } }],
+    }]);
+
+    await assert.rejects(
+      methods.getLearningHistoryForUnit.call(actor, actor.userId, 'unrelated-tdf', 0, false, { courseAssignment }),
+      /does not match requested TDF/,
+    );
+    expect(selectors).to.have.length(1);
+  });
+
+  it('scopes shared clusters to the delivered learning unit or the lesson for runtime-selected targets', async function() {
+    const actor = { userId: 'learner-1' };
+    const courseAssignment = {
+      assignmentId: 'assignment-1', courseId: 'course-1', TDFId: 'root-tdf',
+      launchSource: 'courses', launchMode: 'individual',
+    } as const;
+    const units: Record<string, unknown>[] = [
+      { learningsession: { clusterlist: '0-1' } },
+      { learningsession: { clusterlist: '2' } },
+    ];
+    const child = {
+      _id: 'child-tdf',
+      content: { fileName: 'child.json', tdfs: { tutor: { unit: units } } },
+      rawStimuliFile: { setspec: { clusters: [
+        { clusterKC: ' Fractions.Add ' }, { clusterKC: 'fractions.lcd' }, { clusterKC: 'decimals' }, { clusterKC: 'unused' },
+      ] } },
+    };
+    const selectors: Record<string, unknown>[] = [];
+    const { deps } = createAssignedRootDeps({
+      Assignments: { findOneAsync: async () => ({ assignmentType: 'lesson', TDFId: courseAssignment.TDFId }) },
+      Courses: { find: () => ({ fetchAsync: async () => [{ _id: courseAssignment.courseId, visibility: 'public' }] }) },
+      Histories: { find: (selector: Record<string, unknown>) => {
+        selectors.push(selector);
+        return { fetchAsync: async () => [] };
+      } },
     });
+    const methods = createAnalyticsMethods({
+      ...deps,
+      Tdfs: {
+        ...deps.Tdfs,
+        findOneAsync: async (selector: Record<string, unknown>) => selector._id === child._id
+          ? child : deps.Tdfs.findOneAsync(selector),
+      },
+    } as any);
+    for (const index of [0, 1]) {
+      await methods.getLearningHistoryForUnit.call(actor, actor.userId, child._id, index, false, { courseAssignment });
+    }
+    units.unshift({ sparcsession: { pageId: 'page-a' } });
+    await methods.getLearningHistoryForUnit.call(actor, actor.userId, child._id, 0, false, { courseAssignment });
+    units[0] = { adaptive: ['2,t'] };
+    // An inserted unit moved the last learning session past the end of the authored array.
+    await methods.getLearningHistoryForUnit.call(actor, actor.userId, child._id, 3, false, { courseAssignment });
+    const lessonKeys = ['fractions.add', 'fractions.lcd', 'decimals'];
+    assert.deepEqual(selectors, [
+      ['fractions.add', 'fractions.lcd'], ['decimals'], lessonKeys, lessonKeys,
+    ].map(keys => ({
+      userId: actor.userId,
+      ...modelPracticeHistorySelector(),
+      $or: [
+        { TDFId: { $in: [child._id] } },
+        { 'courseAssignment.courseId': courseAssignment.courseId, clusterKC: { $in: keys } },
+      ],
+    })));
   });
 });

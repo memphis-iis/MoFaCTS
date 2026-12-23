@@ -1,4 +1,4 @@
-export const curSemester = 'SU_2022';
+export const PRACTICE_DASHBOARD_SNAPSHOT_VERSION = 5;
 export const INVALID = 'invalid';
 export const ENTER_KEY = 13;
 export const KC_MULTIPLE = 10000;

@@ -1,4 +1,5 @@
 import { Meteor } from 'meteor/meteor';
+import type { CourseAssignmentHistoryContext } from '../../common/courseAssignments.contracts';
 import { CONDITION_COUNT_VERIFICATIONS } from '../../common/securityAudit/verificationCatalog';
 import type { MeteorMethodBinding } from '../securitySurfaces/registerMeteorMethods';
 import {
@@ -58,9 +59,9 @@ export function createAnalyticsConditionCountRegistration(
     operation: 'increment',
     async authorize(userId: MethodContext['userId'], rootId: string, index: number, spec: {
       loadbalancing?: unknown; countcompletion?: unknown; conditionTdfIds?: string[];
-    } | undefined) {
+    } | undefined, courseAssignment?: CourseAssignmentHistoryContext | null) {
       await callbacks.validateExperimentStateMutation(
-        userId, rootId, { currentTdfId: rootId }, 'methods.incrementTdfConditionCount'
+        userId, rootId, { currentTdfId: rootId, courseAssignmentLaunchContext: courseAssignment }, 'methods.incrementTdfConditionCount'
       );
       if (spec?.loadbalancing === 'not-max') {
         if (spec.countcompletion === 'beginning') {
@@ -116,7 +117,7 @@ export function createAnalyticsConditionCountRegistration(
       await deps.Tdfs.updateAsync({ _id: normalizedTdfId }, { $set: { conditionCounts }, $unset: { conditionAllocation: '' }, $inc: { tdfRevision: 1 } });
     },
 
-    incrementTdfConditionCount: async function(this: MethodContext, TDFId: string, conditionIndex: number) {
+    incrementTdfConditionCount: async function(this: MethodContext, TDFId: string, conditionIndex: number, courseAssignment?: CourseAssignmentHistoryContext | null) {
       deps.serverConsole('incrementTdfConditionCount', TDFId, conditionIndex);
       const normalizedTdfId = deps.normalizeCanonicalId(TDFId);
       if (!normalizedTdfId) {
@@ -142,7 +143,7 @@ export function createAnalyticsConditionCountRegistration(
       if (!Number.isFinite(Number(currentCount)) || Number(currentCount) < 0) {
         throw new Meteor.Error(400, 'Invalid condition count');
       }
-      await increment.authorize(this.userId, normalizedTdfId, conditionIndex, tdf?.content?.tdfs?.tutor?.setspec);
+      await increment.authorize(this.userId, normalizedTdfId, conditionIndex, tdf?.content?.tdfs?.tutor?.setspec, courseAssignment);
       await deps.Tdfs.updateAsync(
         { _id: normalizedTdfId },
         { $inc: { [`conditionCounts.${conditionIndex}`]: 1, tdfRevision: 1 } }

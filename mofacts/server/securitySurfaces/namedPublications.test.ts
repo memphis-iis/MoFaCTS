@@ -3,7 +3,6 @@ import { expect } from 'chai';
 import { Roles } from 'meteor/alanning:roles';
 import { Meteor } from 'meteor/meteor';
 import { Random } from 'meteor/random';
-import { curSemester } from '../../common/Definitions';
 import { Tdfs, DynamicSettings, UserDashboardCache } from '../../common/Collections';
 import { DEPLOYMENT_BRAND_PROFILE_KEY } from '../../common/deploymentBrandProfile';
 import { CLIENT_VERBOSITY_SETTING } from '../../common/loggingSettings';
@@ -100,12 +99,35 @@ describe('named application publications', function() {
     }
   });
 
+  it('publishes an assigned lesson only with independent access and a usable identity', async function() {
+    const courseId = Random.id(), sectionId = Random.id(), enrollment = Random.id(), id = Random.id(), assignment = Random.id();
+    try {
+      await Courses.insertAsync({ _id: courseId, teacherUserId: admin, visibility: 'public' });
+      await Sections.insertAsync({ _id: sectionId, courseId });
+      await SectionUserMap.insertAsync({ _id: enrollment, userId: owner, sectionId });
+      await Assignments.insertAsync({ _id: assignment, courseId, assignmentType: 'lesson', TDFId: id });
+      await Tdfs.insertAsync({ _id: id, ownerId: admin });
+      expect(await invoke('currentTdf', owner, id).result).to.equal(undefined);
+      await Tdfs.updateAsync(id, { $set: { accessors: [{ userId: owner }] } });
+      const docs = await (await invoke('currentTdf', owner, id).result).fetchAsync();
+      expect(docs.map((doc: { _id: string }) => doc._id)).to.deep.equal([id]);
+      await Tdfs.updateAsync(id, { $set: { tdfAvailability: 'repair-required' } });
+      expect(await invoke('currentTdf', owner, id).result).to.equal(undefined);
+    } finally {
+      await Tdfs.removeAsync(id);
+      await Assignments.removeAsync(assignment);
+      await SectionUserMap.removeAsync(enrollment);
+      await Sections.removeAsync(sectionId);
+      await Courses.removeAsync(courseId);
+    }
+  });
+
   it('reports effective due dates only for the requested instructor courses', async function() {
     const course = Random.id(), otherCourse = Random.id();
     const lessons = [Random.id(), Random.id(), Random.id()];
     try {
-      await Courses.insertAsync({ _id: course, teacherUserId: admin, semester: curSemester });
-      await Courses.insertAsync({ _id: otherCourse, teacherUserId: owner, semester: curSemester });
+      await Courses.insertAsync({ _id: course, teacherUserId: admin });
+      await Courses.insertAsync({ _id: otherCourse, teacherUserId: owner });
       for (const [i, id] of lessons.entries()) {
         const setspec = { lessonname: id, ...(i < 2 ? { duedate: '2026-03-04' } : {}) };
         await Tdfs.insertAsync({ _id: id, ownerId: admin, content: { tdfs: { tutor: { setspec } } } });
@@ -188,7 +210,7 @@ describe('named application publications', function() {
     const lesson = Random.id(), set = Random.id(), asset = Random.id(), enrollment = Random.id();
     const files = DynamicAssets.collection.rawCollection();
     try {
-      await Courses.insertAsync({ _id: course, semester: curSemester });
+      await Courses.insertAsync({ _id: course });
       await Sections.insertAsync({ _id: section, courseId: course });
       await SectionUserMap.insertAsync({ _id: enrollment, userId: owner, sectionId: section });
       await Assignments.insertAsync({ _id: assignment, courseId: course, assignmentType: 'lesson', TDFId: lesson });

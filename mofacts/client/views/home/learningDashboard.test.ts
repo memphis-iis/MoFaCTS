@@ -16,7 +16,7 @@ if (Meteor.isClient) describe('practice dashboard lesson identity', function() {
   let call: sinon.SinonStub;
   let lessons: any[];
   const userId = 'practice-identity-test';
-  const snapshotKey = `mofacts.practiceDashboardSnapshot.v4.${userId}`;
+  const snapshotKey = `mofacts.practiceDashboardSnapshot.v5.${userId}`;
   const searchKey = `mofacts.practiceDashboardSearch.v1.${userId}`;
   const sessionKeys = ['learnerTdfConfigOverrides', 'homeHasPracticeRecords', 'showSpeechAPISetup',
     'learningDashboardLessonCommandFeedback', 'curStudentID'];
@@ -38,7 +38,7 @@ if (Meteor.isClient) describe('practice dashboard lesson identity', function() {
         { TDFId: 'adaptive', displayName: 'Adaptive', isUsed: true, lastPracticeTimestamp: 1 },
     ];
     call.withArgs('getPracticeDashboardSnapshot').resolves({
-      version: 4, userId, creators: [], lessons,
+      version: 5, userId, creators: [], lessons,
     });
     call.withArgs('getTdfById').callsFake(async (_method, id) => ({
       content: { tdfs: { tutor: { setspec: { lessonname: id }, unit: [] } } },
@@ -82,6 +82,20 @@ if (Meteor.isClient) describe('practice dashboard lesson identity', function() {
     expect(element).to.not.equal(undefined);
     return element as HTMLElement;
   }
+
+  it('removes repair-required launch actions from both layouts and resumes the next available lesson', function() {
+    host.allTdfsList.set(host.allTdfsList.get().map((lesson: any) => lesson.TDFId === 'control'
+      ? { ...lesson, availability: 'repair-required' } : lesson));
+    Tracker.flush();
+    expect(container.querySelector('.resume-card [data-tdfid="adaptive"]')).to.not.equal(null);
+    for (const row of ['.learning-dashboard-row', '.learning-dashboard-card']) {
+      expect(container.querySelector(`${row} [data-tdfid="control"]`)).to.equal(null);
+      expect(container.querySelector(`${row} [data-tdfid="adaptive"]`)).to.not.equal(null);
+    }
+    host.allTdfsList.set(host.allTdfsList.get().map((lesson: any) => ({ ...lesson, availability: 'repair-required' })));
+    Tracker.flush();
+    expect(container.querySelector('.resume-card')).to.equal(null);
+  });
 
   for (const layout of ['cards', 'table'] as const) {
     it(`keeps settings and reset on adaptive after control moves sections (${layout})`, async function() {

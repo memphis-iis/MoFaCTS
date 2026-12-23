@@ -236,7 +236,9 @@
             <tr class="learning-dashboard-row {{#if this.isUsed}}learning-dashboard-row--used{{else}}learning-dashboard-row--unused{{/if}}">
               <td class="learning-dashboard-cell learning-dashboard-cell--action" data-label="{{t 'dashboard.action'}}">
                 <div class="learning-dashboard-cell__value learning-dashboard-action">
-                  {{#if this.conditions}}
+                  {{#if requiresRepair}}
+                    <span class="text-muted">{{t 'courses.unavailable'}}</span>
+                  {{else if this.conditions}}
                     <div class="learning-dashboard-action-group">
                       <button class="btn btn-sm btn-success learning-dashboard-action-button start-condition-root">{{t 'dashboard.start'}}</button>
                       {{#if showSettingsButton}}
@@ -421,7 +423,9 @@
           {{/unless}}
         </div>
 
-        {{#if this.conditions}}
+        {{#if requiresRepair}}
+          <span class="text-muted">{{t 'courses.unavailable'}}</span>
+        {{else if this.conditions}}
           {{!-- Owner of a condition-pool root TDF: selector is in the card title; just show Start --}}
           <button class="btn btn-sm btn-success start-condition-root learning-dashboard-card-button">{{t 'dashboard.start'}}</button>
           {{#if showSettingsButton}}

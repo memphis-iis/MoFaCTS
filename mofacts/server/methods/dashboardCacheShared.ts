@@ -1,4 +1,7 @@
+import { practiceHistoryMetrics } from '../../common/practiceHistory';
 import type {
+  ComputePracticeTimeMs,
+  DashboardHistoryRecord,
   DashboardStatsByTdf,
   DashboardSummaryStats,
   DashboardTdfStats,
@@ -7,7 +10,37 @@ import type {
 
 export const DASHBOARD_LEVEL_UNIT_TYPES = ['model', 'schedule', 'autotutor', 'sparc', 'video'];
 export const DASHBOARD_CACHE_VERSION = 12;
-export const PRACTICE_DASHBOARD_SNAPSHOT_VERSION = 4;
+
+/** Evidence needed for trial counts, scoring and time in both practice and instructor reports. */
+export const PRACTICE_HISTORY_FIELDS = {
+  levelUnitType: 1, outcome: 1, CFEndLatency: 1, CFFeedbackLatency: 1,
+  'sparc.reportingVersion': 1, 'sparc.activeLearning.durationMs': 1, 'sparc.assessment.practicedTargetIds': 1,
+  'sparc.stateTransition.writes.value.node.speaker': 1,
+  'sparc.stateTransition.event.payload.correct': 1, 'sparc.stateTransition.event.payload.choiceId': 1,
+  'sparc.worksheet.kind': 1,
+  'sparc.stateTransition.transitionId': 1,
+  'sparc.stateTransition.event.eventId': 1,
+  'sparc.stateTransition.event.type': 1,
+} as const;
+
+export type PracticeTotals = Pick<DashboardTdfStats,
+  'totalTrials' | 'correctTrials' | 'incorrectTrials' | 'totalTimeMs' | 'timeRecorded'>;
+
+export function applyPracticeHistoryTotals(
+  stats: PracticeTotals,
+  historyRecord: DashboardHistoryRecord,
+  computePracticeTimeMs: ComputePracticeTimeMs,
+) {
+  const metrics = practiceHistoryMetrics(historyRecord);
+  if (!metrics.relevant) return metrics;
+  stats.totalTrials += metrics.response ? 1 : 0;
+  if (metrics.binaryOutcome === 'correct') stats.correctTrials += 1;
+  if (metrics.binaryOutcome === 'incorrect') stats.incorrectTrials += 1;
+  stats.timeRecorded = stats.timeRecorded !== false && metrics.timeRecorded;
+  stats.totalTimeMs += historyRecord.levelUnitType === 'sparc' ? metrics.durationMs
+    : metrics.response ? computePracticeTimeMs(historyRecord.CFEndLatency, historyRecord.CFFeedbackLatency) : 0;
+  return metrics;
+}
 
 export function normalizeOptionalString(value: unknown): string | null {
   if (value === null || value === undefined) return null;

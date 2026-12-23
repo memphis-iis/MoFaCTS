@@ -13,6 +13,7 @@ export type CourseAssignmentDisplayRow = Omit<LearnerCourseSnapshotLessonAssignm
   progressiveGroupTitle?: string;
   progressiveMemberIndex?: number;
   progressiveMemberCount?: number;
+  progressivePrefixUnavailable?: boolean;
   rowType: 'assignment';
   rowId: string;
   parentRowId: string;
@@ -90,6 +91,7 @@ function assignmentDisplayRows(
       rowId: `${parentRowId}-assignment-${assignment.assignmentId}`,
     }];
   }
+  const repairIndex = assignment.members.findIndex(member => member.tdfAvailability === 'repair-required');
   return assignment.members.map((member, memberIndex) => ({
     assignmentId: assignment.assignmentId,
     courseId: assignment.courseId,
@@ -97,6 +99,7 @@ function assignmentDisplayRows(
     progressiveGroupTitle: assignment.title,
     progressiveMemberIndex: memberIndex,
     progressiveMemberCount: assignment.members.length,
+    progressivePrefixUnavailable: repairIndex >= 0 && memberIndex >= repairIndex,
     TDFId: member.TDFId,
     title: member.title,
     fileName: member.fileName,
@@ -113,7 +116,7 @@ function assignmentDisplayRows(
     releaseAt: assignment.releaseAt,
     dueAt: assignment.dueAt,
     required: assignment.required,
-    availability: assignment.availability,
+    availability: member.tdfAvailability === 'repair-required' ? 'unavailable' : assignment.availability,
     createdAt: assignment.createdAt,
     updatedAt: assignment.updatedAt,
     ...courseFields,

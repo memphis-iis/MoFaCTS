@@ -61,7 +61,7 @@ function fixture(){
  const users=[{_id:'student',profile:{}},{_id:'demo-user',createdAt:new Date(now-3600000),profile:{createdBy:'provisionExperimentUser',experimentTarget:'public-demo-test'}},{_id:'intruder',profile:{}},{_id:'expired',createdAt:new Date(now-86400001),profile:{createdBy:'provisionExperimentUser',experimentTarget:'public-demo-test'}},{_id:'ordinary',createdAt:new Date(0),profile:{createdBy:'provisionExperimentUser',experimentTarget:'ordinary-study'}}];
  const assignments=['agent','student-policy','progressive'].map(TDFId=>({_id:'assignment-'+TDFId,courseId:'course',assignmentType:'lesson',TDFId}));
  const contexts=Object.fromEntries(assignments.map(a=>[a.TDFId,{assignmentId:a._id,courseId:a.courseId,TDFId:a.TDFId,launchSource:'courses',launchMode:'individual'}]));
- const lookup=createTdfLookupHelpers({serverConsole(){},Tdfs:collection(lessons),usersCollection:collection(users),GlobalExperimentStates:collection([]),Assignments:collection(assignments),Courses:collection([{_id:'course',semester:'SU_2022',visibility:'private'}]),Sections:collection([{_id:'section',courseId:'course'}]),SectionUserMap:collection([{_id:'enrollment',userId:'student',sectionId:'section'}]),normalizeCanonicalId:v=>typeof v==='string'&&v.trim()?v.trim():null,resolveAssignedRootTdfIdsForUser:async userId=>userId==='student'?['agent','student-policy','progressive']:[],...contentAccess});
+ const lookup=createTdfLookupHelpers({serverConsole(){},Tdfs:collection(lessons),usersCollection:collection(users),GlobalExperimentStates:collection([]),Assignments:collection(assignments),Courses:collection([{_id:'course',visibility:'private'}]),Sections:collection([{_id:'section',courseId:'course'}]),SectionUserMap:collection([{_id:'enrollment',userId:'student',sectionId:'section'}]),normalizeCanonicalId:v=>typeof v==='string'&&v.trim()?v.trim():null,getMethodAuthorizationDeps:()=>auth,...contentAccess});
  const quota=[];
  const demos=createSparcDemoAccess({readUser:async id=>users.find(x=>x._id===id),readDemoTutor:async target=>lessons.find(x=>x.content.tdfs.tutor.setspec.experimentTarget===target)?.content.tdfs.tutor,rateLimit:async(id,ip)=>{quota.push([id,ip]);},now:()=>now});
  const authorize=createSparcLessonAuthorizer({readAssignmentContext:async(id,tdf)=>id==='student'?contexts[tdf]??null:null,readAuthorizedLesson:(id,tdf,courseAssignment)=>lookup.getTdfById.call({userId:id},tdf,{courseAssignment}),assertDemoExpiry:demos.assertExpiry});
@@ -83,7 +83,7 @@ test('fresh direct-demo participants use their server-owned target and expired p
  await assert.rejects(requireSparcLessonAccess(f.auth,'expired','demo'),/expired/);
 });
 test('forged course context does not bypass enrollment or release validation',async()=>{
- const f=fixture();await assert.rejects(f.lookup.getTdfById.call({userId:'intruder'},'agent',{courseAssignment:f.contexts.agent}),/not available/);
+ const f=fixture();await assert.rejects(f.lookup.getTdfById.call({userId:'intruder'},'agent',{courseAssignment:f.contexts.agent}),/not enrolled/);
  await assert.rejects(f.lookup.getTdfById.call({userId:'student'},'private',{courseAssignment:f.contexts.agent}),/does not match/);
 });
 test('direct and automatic demos share quota/expiry checks; ordinary learners are not demo-limited',async()=>{

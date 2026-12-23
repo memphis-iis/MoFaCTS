@@ -10,6 +10,7 @@ for (const name of ['describe', 'it', 'beforeEach', 'afterEach']) global[name] =
 require('../client/lib/interfaceI18n.test.ts');
 require('../client/views/experiment/svelte/services/contentRuntimeMachineRuntime.test.ts');
 require('../client/views/home/learningAnalytics/learnerAnalyticsAggregation.test.ts');
+require('../client/views/experimentReporting/instructorReportingState.test.ts');
 require('../server/lib/sparcHistoryFields.test.ts');
 require('../client/views/experiment/svelte/services/sparcActiveLearningClock.test.ts');
 require('../client/views/experiment/svelte/services/sparcAutoTutorProgress.test.ts');
@@ -27,6 +28,7 @@ Module._load = function(request, parent, isMain) {
 };
 try {
   require('../server/methods/dashboardCacheMethods.test.ts');
+  require('../server/lib/classPerformance.test.ts');
   require('../server/lib/dashboardHistoryRefresh.test.ts');
   require('../server/lib/sparcReporting.test.ts');
 } finally { Module._load = originalLoad; }

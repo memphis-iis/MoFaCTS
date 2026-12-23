@@ -447,7 +447,8 @@ function namedPublicationVerification<N extends string>(
 export const NAMED_PUBLICATION_VERIFICATIONS = Object.freeze({
   'files.assets.all': namedPublicationVerification('files.assets.all', 'limits asset metadata to the eligible files and stimulus sets', 'named application publications', 'delivers course-only asset metadata from a current assignment and ignores old account IDs'),
   assets: namedPublicationVerification('assets', 'limits asset metadata to the eligible files and stimulus sets'),
-  currentTdf: namedPublicationVerification('currentTdf', 'publishes only a single accessible runtime lesson'),
+  currentTdf: namedPublicationVerification('currentTdf', 'publishes only a single accessible runtime lesson',
+    'named application publications', 'publishes an assigned lesson only with independent access and a usable identity'),
   tdfForEdit: namedPublicationVerification('tdfForEdit', 'distinguishes owner editing from shared upload details'),
   tdfForContentUploadDetails: namedPublicationVerification('tdfForContentUploadDetails', 'distinguishes owner editing from shared upload details'),
   tdfByExperimentTarget: namedPublicationVerification('tdfByExperimentTarget', 'limits experiment lessons to a permitted target and omits runtime secrets'),
@@ -725,10 +726,10 @@ export const LESSON_SHARING_VERIFICATION = Object.freeze({
     'rejects missing new recipients atomically and allows retaining or revoking stale entries']),
 } as const);
 
-function courseReadVerification<N extends string>(method: N, observedCase: string) {
+function courseReadVerification<N extends string>(method: N, observedCase: string, ...additionalCases: string[]) {
   return Object.freeze({ ...middlewareTest, suite: 'course method authorization',
     method, surfaceId: `method:${method}` as const, verificationId: `method.course-read.${method}` as const,
-    cases: Object.freeze([observedCase]) });
+    cases: Object.freeze([observedCase, ...additionalCases]) });
 }
 function courseExceptionVerification<N extends string>(method: N) {
   return Object.freeze({ ...middlewareTest, suite: 'course method authorization', method,
@@ -742,7 +743,10 @@ export const COURSE_EXCEPTION_VERIFICATIONS = Object.freeze({
 export const CLASS_PERFORMANCE_VERIFICATION = Object.freeze({
   ...middlewareTest, suite: 'course method authorization', method: 'getClassPerformanceByTDF',
   surfaceId: 'method:getClassPerformanceByTDF', verificationId: 'method.course.class-performance',
-  cases: Object.freeze(['counts assigned practice for enrolled learners at the exact report cutoff']),
+  cases: Object.freeze([
+    'counts assigned practice for enrolled learners at the exact report cutoff',
+    'limits assigned root reporting to enrolled practice on the root and its declared conditions',
+  ]),
 } as const);
 
 export const COURSE_DELETE_VERIFICATION = Object.freeze({
@@ -775,7 +779,8 @@ export const COURSE_READ_VERIFICATIONS = Object.freeze({
   getCourseAssignmentEditorSnapshot: courseReadVerification('getCourseAssignmentEditorSnapshot', 'preserves assigned lessons after sharing ends and checks every new use'),
   getAllCourseSections: courseReadVerification('getAllCourseSections', 'limits learner teacher discovery to public or enrolled sections'),
   getAllTeachers: courseReadVerification('getAllTeachers', 'limits learner teacher discovery to public or enrolled sections'),
-  getLearnerCoursesSnapshot: courseReadVerification('getLearnerCoursesSnapshot', 'binds the learner course snapshot to the current account session'),
+  getLearnerCoursesSnapshot: courseReadVerification('getLearnerCoursesSnapshot', 'binds the learner course snapshot to the current account session',
+    'matches course visibility and launch permissions for learners and staff across historical terms'),
   getTdfAssignmentsByCourseIdMap: courseReadVerification('getTdfAssignmentsByCourseIdMap', 'binds instructor course reads to the instructor or an administrator'),
   getAllCoursesForInstructor: courseReadVerification('getAllCoursesForInstructor', 'binds instructor course reads to the instructor or an administrator'),
 });
@@ -849,13 +854,17 @@ export const PROGRESS_READ_VERIFICATIONS = Object.freeze(([
 })));
 
 export const RUNTIME_LESSON_VERIFICATIONS = Object.freeze(([
-  ['getTdfById', 'allows owner public TDF lookup by id'],
+  ['getTdfById', 'allows owner public TDF lookup by id',
+    'keeps course-only lessons out of Practice and honors independent sharing',
+    'requires section enrollment to launch a public course assignment'],
   ['getTdfByExperimentTarget', 'returns the full experiment TDF for an authenticated authorized caller'],
-  ['getStimuliSetById', 'allows owner public stimulus lookup by stimuliSetId'],
+  ['getStimuliSetById', 'allows owner public stimulus lookup by stimuliSetId',
+    'binds course stimulus reads to the delivered lesson and current section'],
   ['getResponseKCMapForTdf', 'checks the installed lesson reads and rejects anonymous response mappings'],
-] as const).map(([method, test]) => Object.freeze({
+] as const).map(([method, ...tests]) => Object.freeze({
   ...middlewareTest, suite: 'public TDF and stimulus method authorization', method, surfaceId: `method:${method}` as const,
-  verificationId: `method.runtime-lesson.${method}` as const, cases: Object.freeze([test]),
+  verificationId: `method.runtime-lesson.${method}` as const,
+  cases: Object.freeze(tests),
 })));
 
 export const SPARC_LESSON_VERIFICATIONS = Object.freeze(([
@@ -899,6 +908,7 @@ export const AUDIO_PROVIDER_VERIFICATIONS = Object.freeze((['makeGoogleSpeechAPI
   cases: Object.freeze([
     'resolves shared audio keys for a new experiment participant before any history or profile audio setup',
     'requires lesson access for teacher audio while retaining administrator testing',
+    'checks enrollment before resolving course audio for the first trial',
   ]),
 })));
 

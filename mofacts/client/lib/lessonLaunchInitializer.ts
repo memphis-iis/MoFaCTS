@@ -6,6 +6,8 @@ import { ensureCurrentStimuliSetId } from '../views/experiment/svelte/services/m
 import { setIgnoreOutOfGrammarResponses } from '../views/experiment/svelte/services/audioRuntimeState';
 import { clearConditionResolutionContext, setActiveTdfContext } from './idContext';
 import { loadLaunchReadyTdf } from './launchReadyTdf';
+import { sameCourseAssignmentLaunch } from './lessonRoute';
+import { readCourseAssignmentLaunchContext } from './courseAssignmentLaunchContext';
 import { clientConsole } from './clientLogger';
 import { resolveCardLaunchProgress, type CardLaunchProgress } from './cardEntryIntent';
 import { resolveSpeechIgnoreOutOfGrammarResponses } from './speechRecognitionConfig';
@@ -102,6 +104,12 @@ export async function prepareLessonLaunchContext(params: PrepareLessonLaunchPara
   const unitCount = Array.isArray(content?.tdfs?.tutor?.unit) ? content.tdfs.tutor.unit.length : 0;
   markLaunchLoadingTiming?.('getExperimentState:complete', { source });
   const launchProgress = resolveCardLaunchProgress(persistedExperimentState, unitCount);
+  // The learner's progress is shared by root. Server-side lesson services also need the new launch scope.
+  if (!launchProgress.moduleCompleted && persistedExperimentState.id && !sameCourseAssignmentLaunch(
+    readCourseAssignmentLaunchContext(persistedExperimentState.courseAssignmentLaunchContext), params.courseAssignment,
+  )) {
+    await createExperimentState({ courseAssignmentLaunchContext: params.courseAssignment ?? null });
+  }
   const resumedUnitNumber = launchProgress.persistedUnitNumber;
   const resumedUnit = resumedUnitNumber === null ? undefined : content?.tdfs?.tutor?.unit?.[resumedUnitNumber];
   if (!launchProgress.moduleCompleted && resumedUnitNumber !== null && (resumedUnit?.gazecalibrationsession || resumedUnit?.skeletondemosession)) {

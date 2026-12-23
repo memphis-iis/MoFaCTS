@@ -41,6 +41,7 @@ import {
   getCourseAssignmentLaunchContext,
   setCourseAssignmentLaunchContext,
 } from './courseAssignmentLaunchContext';
+import { COURSE_ASSIGNMENT_DIRECT_LAUNCH_DENIED_REASON } from '../../common/courseAssignments.contracts';
 import { getPracticeLaunchMode, setPracticeLaunchMode } from './practiceLaunchMode';
 import { resolveLessonRouteRequest, type LessonRouteRequest } from './lessonRoute';
 import { publicExperienceText } from '../views/publicExperience/publicExperienceI18n';
@@ -48,7 +49,6 @@ import { isPublicDemoKind } from '../../common/publicDemoContract';
 import { isPublicDemoAccount, publicDemoOverviewPath } from './publicDemoSession';
 const { FlowRouter } = require('meteor/ostrio:flow-router-extra');
 const Tdfs: any = (globalThis as any).Tdfs;
-const COURSE_ASSIGNMENT_DIRECT_LAUNCH_DENIED_REASON = 'Launch this TDF through its active course assignment';
 
 export {routeToSignin};
 

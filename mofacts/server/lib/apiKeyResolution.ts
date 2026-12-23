@@ -1,4 +1,5 @@
 import { Meteor } from 'meteor/meteor';
+import type { CourseAssignmentHistoryContext } from '../../common/courseAssignments.contracts';
 import {
   normalizeOpenRouterReasoningLevel,
   type OpenRouterReasoningLevel,
@@ -51,6 +52,40 @@ export type ApiKeyResolutionDeps = {
   userIsInRoleAsync: (userId: string, roles: string[]) => Promise<boolean>;
   decryptData: (value: string) => string;
 };
+
+/** Authorize the selected assignment before choosing any lesson, personal or installation audio key. */
+export function createAudioKeyResolver(
+  deps: ApiKeyResolutionDeps,
+  readLesson: (userId: string, tdfId: string, courseAssignment: CourseAssignmentHistoryContext | null) => Promise<TdfApiKeyDoc>,
+) {
+  return async (
+    userId: string | null | undefined, tdfId: string | null, courseAssignment?: CourseAssignmentHistoryContext | null,
+  ): Promise<ApiKeyResolutionDeps> => {
+    if (courseAssignment != null) {
+      if (!userId) throw new Meteor.Error(401, 'Must be logged in');
+      if (!tdfId) throw new Meteor.Error(400, 'Course audio requires the delivered lesson ID');
+      const lesson = await readLesson(userId, tdfId, courseAssignment);
+      if (!lesson) throw new Meteor.Error(404, 'This lesson is unavailable.');
+      return {
+        ...deps,
+        getTdfById: async id => {
+          if (id !== tdfId) throw new Meteor.Error(403, 'Unexpected course audio lesson');
+          return lesson;
+        },
+        authorizeTdfExecution: async (actor, id) => {
+          if (actor !== userId || id !== tdfId) throw new Meteor.Error(403, 'Unexpected course audio request');
+        },
+      };
+    }
+    return {
+      ...deps,
+      authorizeTdfExecution: async (actor, id, hasDirectKeyAccess) => {
+        if (hasDirectKeyAccess) return;
+        if (!await readLesson(actor, id, null)) throw new Meteor.Error(404, 'This lesson is unavailable.');
+      },
+    };
+  };
+}
 
 export type ApiKeyResolutionResult = {
   apiKey: string | null;

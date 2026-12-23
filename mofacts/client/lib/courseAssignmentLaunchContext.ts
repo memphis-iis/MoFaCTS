@@ -63,6 +63,9 @@ export function getCourseAssignmentLaunchContext(): CourseAssignmentHistoryConte
 export function restoreCourseAssignmentLaunchContextFromState(
   experimentState: Record<string, unknown> | null | undefined,
 ): CourseAssignmentHistoryContext | null {
+  // The route has already selected a course, or explicitly selected Practice (null).
+  // Restore a saved assignment only before a launch has established that choice.
+  if (Session.get(COURSE_ASSIGNMENT_LAUNCH_CONTEXT_KEY) !== undefined) return getCourseAssignmentLaunchContext();
   if (
     !experimentState
     || !Object.prototype.hasOwnProperty.call(experimentState, COURSE_ASSIGNMENT_LAUNCH_CONTEXT_KEY)

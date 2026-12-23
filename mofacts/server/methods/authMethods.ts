@@ -4,7 +4,8 @@ import { ensurePublishedDeploymentBrandProfile } from '../lib/deploymentBrandPro
 import { Accounts } from 'meteor/accounts-base';
 import { check, Match } from 'meteor/check';
 import { createHash, randomBytes } from 'crypto';
-import { resolvePreferredApiKey, type ApiKeyResolutionDeps } from '../lib/apiKeyResolution';
+import type { CourseAssignmentHistoryContext } from '../../common/courseAssignments.contracts';
+import { resolvePreferredApiKey, type createAudioKeyResolver } from '../lib/apiKeyResolution';
 import {
   requireUserMatchesOrHasRole,
   type MethodAuthorizationDeps,
@@ -94,7 +95,7 @@ type AuthMethodsDeps = {
   buildSessionAuthState: (loginMode: string, primaryFactor: string) => unknown;
   syncUsernameCaches: (userId: string, nextUsername: string, previousUsername?: string) => void;
   encryptData: (value: string) => string;
-  getApiKeyResolutionDeps: () => ApiKeyResolutionDeps;
+  getApiKeyResolutionDeps: ReturnType<typeof createAudioKeyResolver>;
 };
 
 export const accountSelfPolicy = Object.freeze({
@@ -411,7 +412,7 @@ export function createAuthMethods(deps: AuthMethodsDeps) {
       return !!speechAPIKey;
     },
 
-    hasUserPersonalKeys: async function(this: MethodContext, tdfId?: string | null) {
+    hasUserPersonalKeys: async function(this: MethodContext, tdfId?: string | null, courseAssignment?: CourseAssignmentHistoryContext | null) {
       const userId = accountSelfPolicy.authorize(this.userId);
       if (!userId) {
         return { hasSR: false, hasTTS: false };
@@ -421,12 +422,13 @@ export function createAuthMethods(deps: AuthMethodsDeps) {
         return { hasSR: false, hasTTS: false };
       }
       const currentTdfId = typeof tdfId === 'string' && tdfId.trim() ? tdfId.trim() : null;
-      const speechResolution = await resolvePreferredApiKey(deps.getApiKeyResolutionDeps(), {
+      const audioKeys = await deps.getApiKeyResolutionDeps(userId, currentTdfId, courseAssignment);
+      const speechResolution = await resolvePreferredApiKey(audioKeys, {
         userId,
         tdfId: currentTdfId,
         kind: 'speech',
       });
-      const ttsResolution = await resolvePreferredApiKey(deps.getApiKeyResolutionDeps(), {
+      const ttsResolution = await resolvePreferredApiKey(audioKeys, {
         userId,
         tdfId: currentTdfId,
         kind: 'tts',

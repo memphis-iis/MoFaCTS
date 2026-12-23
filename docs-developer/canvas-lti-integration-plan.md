@@ -177,11 +177,11 @@ Settle co-instructor and teaching-assistant capabilities. Enumerate all authoriz
 
 Define membership provenance, updates, removal, and reconciliation. External roster synchronization must not silently delete manually established membership. NRPS is an enrollment source, not a second authoritative roster alongside native membership. Choose how a Canvas course context maps to local sections; do not assume a context is always a section.
 
-### Conflict 4: hard-coded semester and competing availability/date owners
+### Conflict 4: availability and date ownership
 
-**Evidence:** [Definitions.ts](../mofacts/common/Definitions.ts) defines `curSemester = 'SU_2022'`. Enrollment/history authorization in [analyticsMethods.ts](../mofacts/server/methods/analyticsMethods.ts) and assigned-lesson lookup in [enrolledCourseLessons.ts](../mofacts/server/lib/enrolledCourseLessons.ts) filter against it. Native course dates, assignment release/due dates, and exceptions already exist.
+Native course access now checks enrollment, course dates, and assignment release in [enrolledCourseLessons.ts](../mofacts/server/lib/enrolledCourseLessons.ts). Historical semester labels are ignored. Due dates and exceptions affect reporting and status while practice remains open within the course window.
 
-**Proposed resolution:** define one shared course-availability policy supporting intended native behavior and externally managed courses. Do not label all Canvas courses with the artificial semester or bypass checks only for LTI. Existing native records may consistently use the constant; this finding does not demonstrate current course failure.
+For Canvas-managed courses, define which system supplies the dates and enrollment and apply the same native access checks.
 
 Select an explicit owner for terms, availability, release dates, deadlines, exceptions, and grade-related late rules. Do not create two independently editable copies with implicit synchronization. Verify what the chosen LTI services actually supply before promising date synchronization.
 

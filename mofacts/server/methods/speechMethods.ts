@@ -1,5 +1,6 @@
 import { Meteor } from 'meteor/meteor';
-import { resolvePreferredApiKey, type ApiKeyResolutionDeps } from '../lib/apiKeyResolution';
+import type { CourseAssignmentHistoryContext } from '../../common/courseAssignments.contracts';
+import { resolvePreferredApiKey, type createAudioKeyResolver } from '../lib/apiKeyResolution';
 
 export const audioProviderPolicy = Object.freeze({
   kind: 'audio-provider', operation: 'lesson-or-personal-audio', authorize: resolvePreferredApiKey,
@@ -13,7 +14,7 @@ type MethodContext = {
 
 type SpeechMethodsDeps = {
   serverConsole: (...args: unknown[]) => void;
-  getApiKeyResolutionDeps: () => ApiKeyResolutionDeps;
+  getApiKeyResolutionDeps: ReturnType<typeof createAudioKeyResolver>;
   getApiKeyResolutionErrorMessage: (error: unknown) => string;
 };
 
@@ -74,7 +75,8 @@ export function createSpeechMethods(deps: SpeechMethodsDeps) {
       audioPromptSpeakingRate: number,
       audioVolume: number,
       selectedVoice = '',
-      languageCode = ''
+      languageCode = '',
+      courseAssignment?: CourseAssignmentHistoryContext | null,
     ) {
       try {
         deps.serverConsole('[TTS] makeGoogleTTSApiCall called:', {
@@ -84,7 +86,7 @@ export function createSpeechMethods(deps: SpeechMethodsDeps) {
           selectedVoice,
           languageCode,
         });
-        const keyResolution = await audioProviderPolicy.authorize(deps.getApiKeyResolutionDeps(), {
+        const keyResolution = await audioProviderPolicy.authorize(await deps.getApiKeyResolutionDeps(this.userId, TDFId, courseAssignment), {
           userId: this.userId,
           tdfId: TDFId,
           kind: 'tts',
@@ -136,7 +138,10 @@ export function createSpeechMethods(deps: SpeechMethodsDeps) {
       }
     },
 
-    makeGoogleSpeechAPICall: async function(this: MethodContext, TDFId: string, speechAPIKey: string | null, request: unknown, answerGrammar: string){
+    makeGoogleSpeechAPICall: async function(
+      this: MethodContext, TDFId: string, speechAPIKey: string | null, request: unknown, answerGrammar: string,
+      courseAssignment?: CourseAssignmentHistoryContext | null,
+    ) {
       this.unblock?.();
 
       deps.serverConsole('makeGoogleSpeechAPICall for TDFId:', TDFId);
@@ -167,7 +172,7 @@ export function createSpeechMethods(deps: SpeechMethodsDeps) {
         answerGrammarCount: Array.isArray(answerGrammar) ? answerGrammar.length : undefined,
       });
 
-      const keyResolution = await audioProviderPolicy.authorize(deps.getApiKeyResolutionDeps(), {
+      const keyResolution = await audioProviderPolicy.authorize(await deps.getApiKeyResolutionDeps(this.userId, TDFId, courseAssignment), {
         userId: this.userId,
         tdfId: TDFId,
         kind: 'speech',

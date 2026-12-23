@@ -646,7 +646,7 @@ export async function resumeFromExperimentState(_initialTdfFile: unknown): Promi
             );
             const conditionIndex = getConditionIndexOrThrow(conditionTdfIds, conditionTdfId, 'resume.condition.count-beginning');
             if (!Session.get('ownerDashboardLaunch')) {
-              await meteorCallAsync('incrementTdfConditionCount', Session.get('currentRootTdfId'), conditionIndex);
+              await meteorCallAsync('incrementTdfConditionCount', Session.get('currentRootTdfId'), conditionIndex, getCourseAssignmentLaunchContext());
             }
           }
         }

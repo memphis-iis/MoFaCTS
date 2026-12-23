@@ -145,7 +145,7 @@ export interface PracticeDashboardSnapshotLesson {
 }
 
 export interface PracticeDashboardSnapshot {
-  version: 4;
+  version: typeof import('../../common/Definitions').PRACTICE_DASHBOARD_SNAPSHOT_VERSION;
   userId: string;
   generatedAt: number;
   creators: PracticeDashboardCreator[];

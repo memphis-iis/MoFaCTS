@@ -19,6 +19,18 @@ export type LessonRouteRequest = Omit<LessonRouteDescriptor, 'courseAssignment'>
   requiresBootstrap: boolean;
 };
 
+export function sameCourseAssignmentLaunch(
+  active: CourseAssignmentHistoryContext | null | undefined,
+  requested: CourseAssignmentHistoryContext | null | undefined,
+): boolean {
+  if (!active || !requested) return !active && !requested;
+  return active.assignmentId === requested.assignmentId && active.courseId === requested.courseId
+    && active.TDFId === requested.TDFId && active.launchMode === requested.launchMode
+    && active.progressiveEndpointTdfId === requested.progressiveEndpointTdfId
+    && active.progressiveRevisionId === requested.progressiveRevisionId
+    && Boolean(active.progressiveReverseOrder) === Boolean(requested.progressiveReverseOrder);
+}
+
 function requireNonEmptyRouteValue(value: unknown, fieldName: string): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
     throw new Error(`[Lesson Route] Missing ${fieldName}`);
@@ -132,21 +144,6 @@ export function resolveLessonRouteRequest(input: {
   const activeCurrentTdfId = typeof input.activeCurrentTdfId === 'string'
     ? input.activeCurrentTdfId.trim()
     : '';
-  const activeCourseAssignment = input.activeCourseAssignment ?? null;
-  let courseAssignmentMatches = activeCourseAssignment === null;
-  if (courseAssignment !== null) {
-    courseAssignmentMatches = activeCourseAssignment !== null
-      && activeCourseAssignment.assignmentId === courseAssignment.assignmentId
-      && activeCourseAssignment.courseId === courseAssignment.courseId
-      && activeCourseAssignment.TDFId === courseAssignment.TDFId;
-    if (courseAssignmentMatches) {
-      courseAssignmentMatches = activeCourseAssignment!.launchMode === courseAssignment.launchMode
-        && activeCourseAssignment!.progressiveEndpointTdfId === courseAssignment.progressiveEndpointTdfId
-        && activeCourseAssignment!.progressiveRevisionId === courseAssignment.progressiveRevisionId
-        && Boolean(activeCourseAssignment!.progressiveReverseOrder) === Boolean(courseAssignment.progressiveReverseOrder);
-    }
-  }
-
   return {
     rootTdfId,
     practiceLaunchMode,
@@ -155,7 +152,7 @@ export function resolveLessonRouteRequest(input: {
       !activeCurrentTdfId
       || activeRootTdfId !== rootTdfId
       || input.activePracticeLaunchMode !== practiceLaunchMode
-      || !courseAssignmentMatches,
+      || !sameCourseAssignmentLaunch(input.activeCourseAssignment, courseAssignment),
   };
 }
 

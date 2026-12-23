@@ -1,7 +1,6 @@
 import { Meteor } from 'meteor/meteor';
 import { Tracker } from 'meteor/tracker';
 import { meteorCallAsync } from './meteorAsync';
-import { clientConsole } from './clientLogger';
 import { getCourseAssignmentLaunchContext } from './courseAssignmentLaunchContext';
 import type { CourseAssignmentHistoryContext } from '../../common/courseAssignments.contracts';
 import type { ProgressiveAssignmentLaunchPayload } from '../../common/courseAssignments.contracts';
@@ -108,27 +107,17 @@ export async function loadLaunchReadyTdf(
     return { tdfDoc, content, isConditionRoot: false };
   }
 
-  const subscription = Meteor.subscribe('currentTdf', currentTdfId);
-  await waitForSubscriptionReady(subscription);
-
-  let tdfDoc = Tdfs.findOne({ _id: currentTdfId });
-  if (!tdfDoc?.content) {
-    clientConsole(1, `[${source}] currentTdf subscription did not provide content; fetching full TDF by id`, {
-      currentTdfId,
-    });
+  // A cached Practice document cannot authorize the selected course, including on resume.
+  let tdfDoc;
+  if (!courseAssignment) {
+    const subscription = Meteor.subscribe('currentTdf', currentTdfId);
+    await waitForSubscriptionReady(subscription);
+    tdfDoc = Tdfs.findOne({ _id: currentTdfId });
+  }
+  if (courseAssignment || !isLaunchReadyContent(tdfDoc?.content, allowConditionRoot)) {
     tdfDoc = await meteorCallAsync('getTdfById', currentTdfId, { courseAssignment });
   }
-
   let content = tdfDoc?.content;
-
-  if (!isLaunchReadyContent(content, allowConditionRoot)) {
-    clientConsole(1, `[${source}] TDF content is not launch-ready after subscription; fetching full TDF by id`, {
-      currentTdfId,
-    });
-    tdfDoc = await meteorCallAsync('getTdfById', currentTdfId, { courseAssignment });
-    content = tdfDoc?.content;
-  }
-
   const isConditionRoot = isConditionRootWithoutUnitArray(content);
   if (!isLaunchReadyContent(content, allowConditionRoot)) {
     throw new Error(`[${source}] ${describeLaunchReadyFailure(currentTdfId, content)}`);

@@ -38,7 +38,7 @@ function assignment(overrides: any): LearnerCourseSnapshotAssignment {
 
 function snapshot(): LearnerCoursesSnapshot {
   return {
-    version: 5,
+    version: 6,
     userId: 'student-1',
     generatedAt: 1,
     expiresAt: null,
@@ -184,6 +184,18 @@ describe('course tree rows', function() {
     expect(result.assignments.map((row) => [row.title, row.progress.attempts, row.progressiveMemberIndex])).to.deep.equal([
       ['First', 4, 0],
       ['Second', 7, 1],
+    ]);
+
+    const group = biology.assignments[0]!;
+    if (group.assignmentType !== 'progressive') throw new Error('Expected a progressive group');
+    group.members[1]!.tdfAvailability = 'repair-required';
+    group.memberTdfIds.push('tdf-third');
+    group.members.push({ ...group.members[0]!, TDFId: 'tdf-third', title: 'Third' });
+    const updated = buildCourseTreeRows(data, 'assignedCourses', {
+      query: '', sort: 'course', expandedCourseIds: new Set([biology.courseId]),
+    }).find((row) => row.courseId === biology.courseId)!;
+    expect(updated.assignments.map((row) => [row.availability, row.progressivePrefixUnavailable])).to.deep.equal([
+      ['available', false], ['unavailable', true], ['available', true],
     ]);
   });
 });

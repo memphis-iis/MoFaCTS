@@ -110,7 +110,7 @@ export async function selectTdf(
   } catch (error) {
     clientConsole(1, '[LessonLaunch] Failed to load launch-ready TDF:', currentTdfId, error);
     setCourseAssignmentLaunchContext(null);
-    if (error instanceof SavedAdaptiveUnitSequenceError) throw error;
+    if (error instanceof SavedAdaptiveUnitSequenceError || (options.courseAssignment && error instanceof Meteor.Error)) throw error;
     throw new Error(translatePlatformString(getActiveUiLocale(), 'dashboard.unableToLoadSelectedLesson'), { cause: error });
   }
 
@@ -193,7 +193,7 @@ export async function selectTdf(
   setAudioEnabled(audioEnabled);
 
   try {
-    const keyStatus = await (Meteor as any).callAsync('hasUserPersonalKeys', Session.get('currentTdfId'));
+    const keyStatus = await (Meteor as any).callAsync('hasUserPersonalKeys', Session.get('currentTdfId'), options.courseAssignment ?? null);
     Session.set('speechAPIKeyConfigured', keyStatus?.hasSR === true);
     Session.set('ttsAPIKeyConfigured', keyStatus?.hasTTS === true);
   } catch (error) {
@@ -204,7 +204,7 @@ export async function selectTdf(
   }
 
   if (!isRefresh) {
-    if (isMultiTdf) {
+    if (options.courseAssignment ? curTdfContent.isMultiTdf : isMultiTdf) {
       await navigateForMultiTdf(launchProgress.intent);
     } else {
       setCardEntryIntent(launchProgress.intent, {

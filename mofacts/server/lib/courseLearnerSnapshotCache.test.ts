@@ -58,6 +58,7 @@ function fixture(options: {
   userId?: string;
   roles?: string[];
   enrolled?: boolean;
+  repairRequired?: boolean;
   course?: Row;
   assignment?: Row;
   cache?: Row[];
@@ -91,7 +92,6 @@ function fixture(options: {
     getUserDisplayIdentifier: (user) => user.username,
     normalizeCourseVisibility: (value) => value === 'public' ? 'public' : 'private',
     normalizeTimezone: (value) => String(value),
-    parseNullablePersistedDate: parseDate,
     normalizeAssignmentRow: (row, _index, summaries, at = new Date(now)): CourseAssignmentSummary | null => {
       const summary = summaries.get(row.TDFId);
       if (!summary) return null;
@@ -103,6 +103,7 @@ function fixture(options: {
       };
     },
     getTdfSummariesByIds: async (ids) => new Map(ids.map((id) => [id, {
+      tdfAvailability: options.repairRequired ? 'repair-required' : 'available',
       TDFId: id, title: 'Lesson', displayName: 'Lesson', fileName: 'lesson.json', tags: [], currentStimuliSetId: 'stimuli',
     }])),
   });
@@ -111,6 +112,13 @@ function fixture(options: {
 }
 
 describe('course learner snapshot temporal validity', function() {
+  it('keeps lessons needing identity repair unavailable for enrolled learners and staff previews', async function() {
+    for (const options of [{}, { userId: 'teacher', enrolled: false, roles: ['teacher'] }, { enrolled: false, roles: ['admin'] }]) {
+      const snapshot = await fixture({ ...options, repairRequired: true }).read();
+      expect(snapshot.assignedCourses[0]?.assignments[0]?.availability).to.equal('unavailable');
+    }
+  });
+
   it('reuses a snapshot before release and rebuilds at the exact release without a dashboard update', async function() {
     const test = fixture({ assignment: { releaseAt: new Date(START + 1000) } });
     const scheduled = await test.read();
@@ -273,10 +281,10 @@ describe('course learner snapshot temporal validity', function() {
     });
   }
 
-  it('rebuilds v5 from source rather than interpreting a stored v4 snapshot', async function() {
+  it('rebuilds the course snapshot when the prior version lacks repair status', async function() {
     const test = fixture({ cache: [{
-      userId: 'student', version: 4, invalidatedAt: null, generatedAt: new Date(START),
-      snapshot: { version: 4, assignedCourses: [], publicCourses: [] },
+      userId: 'student', version: COURSE_SNAPSHOT_VERSION - 1, invalidatedAt: null, generatedAt: new Date(START),
+      snapshot: { version: COURSE_SNAPSHOT_VERSION - 1, assignedCourses: [], publicCourses: [] },
     }] });
     const rebuilt = await test.read();
     expect(rebuilt.version).to.equal(COURSE_SNAPSHOT_VERSION);

@@ -106,7 +106,7 @@ async function conditionStimSetIdsForRefs(
         return [];
     }
     return (await tdfs.find(
-        selector,
+        { ...selector, tdfAvailability: { $ne: 'repair-required' } },
         { fields: { stimuliSetId: 1 } }
     ).fetchAsync()).map((tdf: any) => tdf.stimuliSetId);
 }
@@ -143,7 +143,7 @@ export function createTdfPublicationAccessResolver(deps: TdfPublicationAccessRes
         }
 
         const accessibleTdfs = await deps.tdfs.find(
-            tdfQuery,
+            { ...tdfQuery, tdfAvailability: { $ne: 'repair-required' } },
             {
                 fields: {
                     stimuliSetId: 1,
@@ -155,15 +155,15 @@ export function createTdfPublicationAccessResolver(deps: TdfPublicationAccessRes
 
         const conditionTdfs = await lessonFamilies.findConditionChildrenForRoots(
             accessibleTdfs,
-            { stimuliSetId: 1 }
+            { stimuliSetId: 1, tdfAvailability: 1 }
         );
-        const conditionStimSetIds = conditionTdfs.map((tdf: any) => tdf.stimuliSetId);
+        const conditionStimSetIds = conditionTdfs.filter(tdf => tdf.tdfAvailability !== 'repair-required').map(tdf => tdf.stimuliSetId);
         const participantExperimentTarget = experimentTargetFromUser(user);
 
         let participantExperimentStimSetIds: any[] = [];
         if (participantExperimentTarget) {
             const participantRoot = await deps.tdfs.findOneAsync(
-                { 'content.tdfs.tutor.setspec.experimentTarget': participantExperimentTarget },
+                { 'content.tdfs.tutor.setspec.experimentTarget': participantExperimentTarget, tdfAvailability: { $ne: 'repair-required' } },
                 { fields: { stimuliSetId: 1, 'content.tdfs.tutor.setspec.condition': 1, 'content.tdfs.tutor.setspec.conditionTdfIds': 1 } }
             );
             const participantConditionRefs = Array.isArray(participantRoot?.content?.tdfs?.tutor?.setspec?.condition)

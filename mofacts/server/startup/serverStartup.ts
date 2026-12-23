@@ -8,7 +8,6 @@ import { WebApp } from 'meteor/webapp';
 import { HTTP_MIDDLEWARE_VERIFICATIONS } from '../../common/securityAudit/verificationCatalog.ts';
 import { bindAccountServiceOwner, bindNativeAccountMethods, registerAccountLifecycleHook } from '../securitySurfaces/registerFrameworkAuth';
 import { registerHttpMiddleware } from '../securitySurfaces/registerHttpRoutes.ts';
-import { curSemester } from '../../common/Definitions';
 import { displayify } from '../../common/globalHelpers';
 import type { NextFunction } from 'connect';
 import type { IncomingMessage, ServerResponse } from 'http';
@@ -725,7 +724,6 @@ export async function runServerStartup(deps: RunServerStartupDeps) {
     await bootstrapPrivateRepoContentIfNeeded({
       isProd: deps.isProd,
       adminUserId,
-      curSemester,
       serverConsole: deps.serverConsole,
       AssetsAny: deps.AssetsAny,
       upsertStimFile: deps.upsertStimFile,

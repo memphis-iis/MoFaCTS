@@ -11,6 +11,7 @@
 import { resolveLessonAudioPromptMode } from '../../../../lib/lessonAudioSettings';
 import { Meteor } from 'meteor/meteor';
 import { Session } from 'meteor/session';
+import { getCourseAssignmentLaunchContext } from '../../../../lib/courseAssignmentLaunchContext';
 import { audioManager } from '../../../../lib/audioContextManager';
 import {
   getUnlockedAppleMobileAudioElement,
@@ -598,7 +599,8 @@ async function speakText(
           speakingRate,
           volumeGain,
           selectedVoice,
-          ttsLanguage
+          ttsLanguage,
+          getCourseAssignmentLaunchContext(),
         );
 
         if (!res || typeof res !== 'string') {

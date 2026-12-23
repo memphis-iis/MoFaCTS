@@ -17,6 +17,7 @@
 
 import { Meteor } from 'meteor/meteor';
 import { Session } from 'meteor/session';
+import { getCourseAssignmentLaunchContext } from '../../../../lib/courseAssignmentLaunchContext';
 import { _ } from 'meteor/underscore';
 import { deliverySettingsStore } from '../../../../lib/state/deliverySettingsStore';
 import { ExperimentStateStore } from '../../../../lib/state/experimentStateStore';
@@ -1132,7 +1133,7 @@ async function processAudioData(audioData: ArrayBuffer | string): Promise<Speech
   try {
     const tdfId = Session.get('currentTdfId');
     const speechAPIKey = Session.get('speechAPIKey') || '';
-    let apiResult = await MeteorCompat.callAsync('makeGoogleSpeechAPICall', tdfId, speechAPIKey, request, answerGrammar);
+    let apiResult = await MeteorCompat.callAsync('makeGoogleSpeechAPICall', tdfId, speechAPIKey, request, answerGrammar, getCourseAssignmentLaunchContext());
     let apiElapsedMs = Math.round(performance.now() - apiCallStartedAt);
     
     // API returns [answerGrammar, response] array - extract the response object
@@ -1148,7 +1149,7 @@ async function processAudioData(audioData: ArrayBuffer | string): Promise<Speech
         retryModel: retryRequest.config.model,
         originalApiElapsedMs: apiElapsedMs,
       });
-      apiResult = await MeteorCompat.callAsync('makeGoogleSpeechAPICall', tdfId, speechAPIKey, retryRequest, answerGrammar);
+      apiResult = await MeteorCompat.callAsync('makeGoogleSpeechAPICall', tdfId, speechAPIKey, retryRequest, answerGrammar, getCourseAssignmentLaunchContext());
       apiElapsedMs += Math.round(performance.now() - retryStartedAt);
       [, response] = Array.isArray(apiResult) ? apiResult : [answerGrammar, apiResult];
       typedResponse = response as GoogleSpeechApiResponse | null | undefined;

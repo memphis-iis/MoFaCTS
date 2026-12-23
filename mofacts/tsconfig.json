@@ -5,7 +5,8 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "paths": {
-      "acorn": ["./node_modules/acorn/dist/acorn.d.mts"]
+      "acorn": ["./node_modules/acorn/dist/acorn.d.mts"],
+      "eventemitter3": ["./packages/ostrio-files/.npm/package/node_modules/eventemitter3/index.d.ts"]
     },
     "strict": true,
     "noImplicitAny": true,

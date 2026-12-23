@@ -48,13 +48,13 @@ import {
 } from '../../../common/profileAvatar';
 import { clearPracticeLaunchMode, setPracticeLaunchMode } from '../../lib/practiceLaunchMode';
 import { buildActiveLessonRouteLocation } from '../../lib/activeLessonRoute';
+import { PRACTICE_DASHBOARD_SNAPSHOT_VERSION } from '../../../common/Definitions';
 
 declare const Template: any;
 declare const Meteor: any;
 declare const Session: any;
 declare const $: any;
 
-const PRACTICE_DASHBOARD_SNAPSHOT_VERSION = 4;
 const PRACTICE_DASHBOARD_SEARCH_VERSION = 1;
 const LESSON_COMMAND_FEEDBACK_SESSION_KEY = 'learningDashboardLessonCommandFeedback';
 
@@ -542,6 +542,10 @@ const lessonRowHelpers = {
       : 'bg-success';
   },
 
+  requiresRepair(this: any): boolean {
+    return this.availability === 'repair-required';
+  },
+
   showSettingsButton(this: any): boolean {
     return shouldShowSettingsButton(this);
   },
@@ -606,7 +610,8 @@ Template.learningDashboard.helpers({
   },
 
   recentUsedTdf: () => {
-    return withLessonCommandFeedback(splitTdfsByUsage(getVisibleTdfs(Template.instance())).used)[0] || null;
+    return withLessonCommandFeedback(splitTdfsByUsage(getVisibleTdfs(Template.instance())).used)
+      .find((lesson: any) => lesson.availability !== 'repair-required') || null;
   },
 
   lessonSummaryText: () => {

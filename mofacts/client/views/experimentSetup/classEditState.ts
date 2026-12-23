@@ -1,5 +1,3 @@
-import { curSemester } from '../../../common/Definitions';
-
 export type CourseVisibility = 'private' | 'public';
 
 export type CourseSection = {
@@ -8,7 +6,6 @@ export type CourseSection = {
   courseName: string;
   teacherUserId?: string;
   teacheruserid?: string;
-  semester?: string;
   beginDate?: Date | string | null;
   endDate?: Date | string | null;
   timezone?: string;
@@ -24,7 +21,6 @@ export type EditableCourse = {
   courseId: string | undefined;
   courseName: string;
   teacherUserId: string | null;
-  semester: string;
   beginDate: Date | string | null;
   endDate: Date | string | null;
   timezone: string;
@@ -50,7 +46,6 @@ export function defaultCourseDraft(teacherUserId: string | null, timezone: strin
     courseId: undefined,
     courseName: '',
     teacherUserId,
-    semester: curSemester,
     beginDate: null,
     endDate: null,
     timezone,
@@ -111,7 +106,6 @@ export function buildCourseManagementData(
         courseId: courseSection.courseId,
         courseName: courseSection.courseName,
         teacherUserId: courseSection.teacherUserId || courseSection.teacheruserid || teacherUserId,
-        semester: courseSection.semester || curSemester,
         beginDate: courseSection.beginDate || null,
         endDate: courseSection.endDate || null,
         timezone: courseSection.timezone || fallbackTimezone,

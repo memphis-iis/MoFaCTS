@@ -25,7 +25,6 @@ type BootstrapTdfPayload = {
 type BootstrapPrivateRepoContentDeps = {
   isProd: boolean;
   adminUserId: string;
-  curSemester: string;
   serverConsole: Logger;
   AssetsAny: { getTextAsync: (path: string) => Promise<string> };
   upsertStimFile: (filename: string, json: unknown, adminUserId: string) => Promise<string | number | null | undefined>;
@@ -81,11 +80,10 @@ export async function bootstrapPrivateRepoContentIfNeeded(deps: BootstrapPrivate
         [key: string]: unknown;
       };
     };
-    const fileName = sourceFileName.replace('.json', deps.curSemester + '.json');
     tdfRecords.push({
       sourceKey: `tdf/${sourceFileName}`,
       sourceFileName,
-      fileName,
+      fileName: sourceFileName,
       tdfs: json,
     });
   }

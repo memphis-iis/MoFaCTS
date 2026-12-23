@@ -204,7 +204,7 @@ export async function unitIsFinished(_reason: string): Promise<void> {
         'unitProgression.count-midflow'
       );
       const curConditionNumber = getConditionIndexOrThrow(setspec.condition, curConditionFileName, 'unitProgression.count-midflow');
-      await meteorCallAsync('incrementTdfConditionCount', rootTdfId, curConditionNumber);
+      await meteorCallAsync('incrementTdfConditionCount', rootTdfId, curConditionNumber, getCourseAssignmentLaunchContext());
     }
 
     leaveTarget = (curTdfUnit?.gazecalibrationsession || curTdfUnit?.skeletondemosession) ? '/content' : resolveSessionSurfaceUnitEntryRoute(resolveSessionContentSurface(resolveSessionSurfaceState({
@@ -229,7 +229,7 @@ export async function unitIsFinished(_reason: string): Promise<void> {
           'unitProgression.count-end'
         );
         const curConditionNumber = getConditionIndexOrThrow(setspec.condition, curConditionFileName, 'unitProgression.count-end');
-        await meteorCallAsync('incrementTdfConditionCount', rootTdfId, curConditionNumber);
+        await meteorCallAsync('incrementTdfConditionCount', rootTdfId, curConditionNumber, getCourseAssignmentLaunchContext());
       }
     }
 

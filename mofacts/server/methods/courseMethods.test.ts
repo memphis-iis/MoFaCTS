@@ -1,4 +1,10 @@
 import { expect } from 'chai';
+import { strict as assert } from 'node:assert';
+import { createTdfLookupHelpers } from '../lib/tdfLookup';
+import * as contentAccess from '../lib/contentAccessPolicy';
+import { courseLessonIdsForUser } from '../lib/enrolledCourseLessons';
+import { createAudioKeyResolver } from '../lib/apiKeyResolution';
+import { createSpeechMethods } from './speechMethods';
 import { Meteor } from 'meteor/meteor';
 import { createCourseService } from './courseMethods';
 import { COURSE_SNAPSHOT_VERSION } from '../lib/courseLearnerSnapshotCache';
@@ -243,6 +249,133 @@ function createCachedProgressiveLaunch(userId = 'student-user') {
   return { methods, courses, sections, enrollments, snapshots, memberReads: () => memberReads };
 }
 
+describe('course lesson access', function() {
+  function fixture() {
+    const courses = createMemoryCollection([
+      { _id: 'a', teacherUserId: 'instructor', visibility: 'public', semester: 'historical' },
+      { _id: 'b', teacherUserId: 'other-instructor', visibility: 'private' },
+    ]);
+    const assignments = createMemoryCollection(['a', 'b'].map(courseId => ({
+      _id: 'assignment-' + courseId, courseId, assignmentType: 'lesson', TDFId: 'lesson', dueAt: new Date(1),
+    })));
+    const lessons = createMemoryCollection([
+      { _id: 'lesson', ownerId: 'author', content: { tdfs: { tutor: { setspec: {
+        condition: ['child.json'], conditionTdfIds: ['child'],
+      } } } } },
+      { _id: 'child', ownerId: 'author', content: { fileName: 'child.json' } },
+      { _id: 'unrelated', ownerId: 'author' },
+    ]);
+    const enrollments = createMemoryCollection([{ userId: 'learner', sectionId: 'section-a' }]);
+    const courseCollections = {
+      Courses: courses, Assignments: assignments, SectionUserMap: enrollments,
+      Sections: createMemoryCollection(['a', 'b'].map(courseId => ({ _id: 'section-' + courseId, courseId }))),
+    };
+    const { getTdfById } = createTdfLookupHelpers({
+      serverConsole: () => undefined, ...contentAccess, ...courseCollections, Tdfs: lessons,
+      GlobalExperimentStates: createMemoryCollection([{ userId: 'learner', TDFId: 'lesson' }]),
+      usersCollection: createMemoryCollection(),
+      normalizeCanonicalId: id => typeof id === 'string' ? id.trim() || null : null,
+      getMethodAuthorizationDeps: () => ({ userIsInRoleAsync: async (id, roles) => id === 'admin' && roles.includes('admin') }),
+    });
+    const open = (userId: string, courseId?: string, lessonId = 'lesson', assignmentId = 'assignment-' + courseId) =>
+      getTdfById.call({ userId }, lessonId, { courseAssignment: courseId ? {
+        assignmentId, courseId, TDFId: 'lesson', launchSource: 'courses', launchMode: 'individual',
+      } : null });
+    return { courses, assignments, enrollments, lessons, open, getTdfById, courseCollections };
+  }
+
+  it('checks the selected assignment when two courses use the same private lesson and condition', async function() {
+    const { enrollments, open, lessons } = fixture();
+    await assert.rejects(open('learner'), { error: 403 });
+    await assert.rejects(open('learner', undefined, 'child'), { error: 403 });
+    expect((await open('learner', 'a', 'child'))._id).to.equal('child');
+    await assert.rejects(open('learner', 'a', 'unrelated'), { error: 400 });
+    await assert.rejects(open('learner', 'b'), { error: 403 });
+    await enrollments.insertAsync({ userId: 'learner', sectionId: 'section-b' });
+    await assert.rejects(open('learner', 'b', 'lesson', 'assignment-a'), { error: 400 });
+    expect((await open('learner', 'b'))._id).to.equal('lesson');
+    enrollments.rows.length = 0;
+    await assert.rejects(open('learner', 'a'), { error: 403 });
+    lessons.rows[0].accessors = [{ userId: 'learner' }];
+    expect((await open('learner'))._id).to.equal('lesson');
+    await assert.rejects(open('learner', 'a'), { error: 403 });
+  });
+
+  it('limits course media to released enrollments and the instructor’s own assignment previews', async function() {
+    const { courses, assignments, enrollments, courseCollections } = fixture();
+    const media = (id: string) => courseLessonIdsForUser(courseCollections, id, 'runtime-assets');
+    assignments.rows[1].TDFId = 'other';
+    expect(await media('learner')).to.deep.equal(['lesson']);
+    expect(await media('visitor')).to.deep.equal([]);
+    assignments.rows[0].releaseAt = new Date(Date.now() + 60000);
+    expect(await media('learner')).to.deep.equal([]);
+    expect(await media('instructor')).to.deep.equal(['lesson']);
+    assignments.rows[0].releaseAt = null;
+    courses.rows[0].endDate = new Date(1);
+    expect(await media('learner')).to.deep.equal([]);
+    expect(await media('instructor')).to.deep.equal(['lesson']);
+    courses.rows[0].endDate = null;
+    enrollments.rows.length = 0;
+    expect(await media('learner')).to.deep.equal([]);
+  });
+
+  it('checks course audio before the first trial and denies both providers when enrollment ends', async function() {
+    const { getTdfById, enrollments } = fixture();
+    const actor = { userId: 'learner' };
+    const assignment = { courseId: 'a', assignmentId: 'assignment-a', TDFId: 'lesson',
+      launchSource: 'courses' as const, launchMode: 'individual' as const };
+    const resolve = createAudioKeyResolver({
+      getTdfById: async () => { throw new Error('Expected a scoped read'); },
+      getUserById: async () => ({ speechAPIKey: 'fixture', textToSpeechAPIKey: 'fixture' }),
+      hasHistoryWithTdf: async () => false, userIsInRoleAsync: async () => false, decryptData: value => value,
+    }, (userId, id, courseAssignment) => getTdfById.call({ userId }, id, { courseAssignment }));
+    const methods = createSpeechMethods({ getApiKeyResolutionDeps: resolve, serverConsole: () => undefined,
+      getApiKeyResolutionErrorMessage: () => 'Audio test error' });
+    const calls = [
+      () => methods.makeGoogleSpeechAPICall.call(actor, 'child', null, {}, 'answer', assignment),
+      () => methods.makeGoogleTTSApiCall.call(actor, 'child', 'answer', 1, 0, '', 'en-US', assignment),
+    ];
+    const original = globalThis.fetch;
+    let requests = 0;
+    try {
+      globalThis.fetch = async () => {
+        requests++;
+        return new Response(JSON.stringify({ audioContent: 'fixture', results: [] }));
+      };
+      for (const call of calls) await call();
+      expect(requests).to.equal(2);
+      enrollments.rows.length = 0;
+      for (const call of calls) await assert.rejects(call(), { error: 403 });
+      expect(requests).to.equal(2);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it('enforces dates and release for learners and honors only the owning instructor or admin preview', async function() {
+    const { open, courses, assignments, lessons } = fixture();
+    const future = new Date(Date.now() + 60000);
+    courses.rows[0].beginDate = future;
+    await assert.rejects(open('learner', 'a'), { error: 403 });
+    courses.rows[0].beginDate = null;
+    courses.rows[0].endDate = new Date(1);
+    await assert.rejects(open('learner', 'a'), { error: 403 });
+    courses.rows[0].endDate = null;
+    assignments.rows[0].releaseAt = future;
+    await assert.rejects(open('learner', 'a'), { error: 403 });
+    assignments.rows[1].releaseAt = future;
+    courses.rows[1].beginDate = future;
+    await assert.rejects(open('instructor', 'b'), { error: 403 });
+    for (const user of ['admin', 'other-instructor']) {
+      expect((await open(user, 'b'))._id).to.equal('lesson');
+      expect((await open(user, 'b', 'child'))._id).to.equal('child');
+    }
+    lessons.rows[0].tdfAvailability = 'repair-required';
+    await assert.rejects(open('admin', 'b'), { error: 'tdf-identity-repair-required' });
+    await assert.rejects(open('other-instructor', 'b', 'child'), { error: 'tdf-identity-repair-required' });
+  });
+});
+
 describe('course method operational errors', function() {
   it('discovers teachers from current role assignments while ignoring obsolete user role fields', async function() {
     const assignments = new Set<string>();
@@ -336,13 +469,13 @@ describe('course assignment metadata methods', function() {
 
     await methods.addCourse.call({ userId: 'teacher-user' }, {
       courseName: 'Intro Course',
-      semester: 'current',
       timezone: 'America/Chicago',
       beginDate: null,
       endDate: null,
       sections: ['A'],
     });
 
+    expect(courses.rows[0]).not.to.have.property('semester');
     expect(courses.rows[0]).to.include({
       courseName: 'Intro Course',
       teacherUserId: 'teacher-user',
@@ -363,7 +496,6 @@ describe('course assignment metadata methods', function() {
 
     const courseId = await methods.addCourse.call({ userId: 'teacher-user' }, {
       courseName: 'Intro Course',
-      semester: 'current',
       timezone: 'America/Chicago',
       beginDate: null,
       endDate: null,
@@ -377,9 +509,9 @@ describe('course assignment metadata methods', function() {
     });
   });
 
-  it('rejects duplicate course names for the same instructor and semester', async function() {
+  it('rejects duplicate course names for one instructor across historical terms', async function() {
     const { methods } = createCourseService(createDeps({
-      Courses: createMemoryCollection([{ _id: 'course-1', courseName: 'Intro Course', teacherUserId: 'teacher-user', semester: 'current' }]),
+      Courses: createMemoryCollection([{ _id: 'course-1', courseName: 'Intro Course', teacherUserId: 'teacher-user', semester: 'historical' }]),
       Sections: createMemoryCollection(),
       SectionUserMap: createMemoryCollection(),
       CourseLearnerSnapshotCache: createMemoryCollection(),
@@ -389,7 +521,6 @@ describe('course assignment metadata methods', function() {
     try {
       await methods.addCourse.call({ userId: 'teacher-user' }, {
         courseName: ' intro course ',
-        semester: 'current',
         timezone: 'America/Chicago',
         sections: ['A'],
       });
@@ -442,7 +573,6 @@ describe('course assignment metadata methods', function() {
     try {
       await methods.addCourse.call({ userId: 'teacher-user' }, {
         courseName: 'Intro Course',
-        semester: 'current',
         timezone: 'America/Chicago',
         visibility: 'secret',
         sections: ['A'],
@@ -613,7 +743,6 @@ describe('course assignment metadata methods', function() {
         _id: 'course-progressive',
         courseName: 'Progressive Course',
         teacherUserId: 'teacher-user',
-        semester: 'current',
         visibility: 'private',
         timezone: 'America/Chicago',
       }]),

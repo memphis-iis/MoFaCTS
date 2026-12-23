@@ -1,4 +1,12 @@
 import type { ClassReportingTiming } from '../../../common/lib/courseReportingTime';
+import {
+  formatReportingStats,
+  type ReportingPerformanceRow,
+  type ReportingStats,
+  type ReportingTotals,
+} from '../../../common/lib/courseReportingStats';
+
+export type { ReportingPerformanceRow, ReportingTotals };
 
 export type ReportingCourse = {
   _id: string;
@@ -13,27 +21,10 @@ export type ReportingAssignment = {
 
 export type ReportingAssignmentsByCourseId = Record<string, ReportingAssignment[]>;
 
-export type ReportingPerformanceRow = {
-  userId: string;
-  username: string;
-  count: number;
-  numCorrect: number;
-  totalTime: number;
-  percentCorrect: string;
-  totalTimeMins: string;
-  exception?: string | false | null;
-};
-
 export type ReportingPerformanceReport = Readonly<{
   met: ReportingPerformanceRow[];
   notMet: ReportingPerformanceRow[];
   timing: ClassReportingTiming;
-}>;
-
-export type ReportingTotals = Readonly<{
-  count: number;
-  percentCorrect: string;
-  totalTimeMins: string;
 }>;
 
 export function normalizePerformanceReport(raw: unknown): ReportingPerformanceReport {
@@ -70,11 +61,12 @@ export function findAssignmentForTdf(
     .find((assignment) => String(assignment?.TDFId || '') === String(tdfId || '')) || null;
 }
 
-function formatReportingStats(count: number, numCorrect: number, totalTime: number): ReportingTotals {
+function addReportingStats(left: ReportingStats, right: ReportingStats): ReportingStats {
   return {
-    count,
-    percentCorrect: `${(count > 0 ? 100 * numCorrect / count : 0).toFixed(2)}%`,
-    totalTimeMins: (totalTime / 60000).toFixed(3),
+    count: left.count + right.count,
+    numCorrect: left.numCorrect + right.numCorrect,
+    numIncorrect: left.numIncorrect + right.numIncorrect,
+    totalTime: left.totalTime === null || right.totalTime === null ? null : left.totalTime + right.totalTime,
   };
 }
 
@@ -86,16 +78,14 @@ export function mergeReportingRows(rows: ReportingPerformanceRow[]): ReportingPe
       byUser.set(row.userId, row);
       continue;
     }
-    const numCorrect = prior.numCorrect + row.numCorrect;
-    const totalTime = prior.totalTime + row.totalTime;
-    byUser.set(row.userId, { ...prior, ...formatReportingStats(prior.count + row.count, numCorrect, totalTime), numCorrect, totalTime });
+    const combined = addReportingStats(prior, row);
+    byUser.set(row.userId, { ...prior, ...combined, ...formatReportingStats(combined) });
   }
   return [...byUser.values()];
 }
 
 export function getReportingTotals(rows: ReportingPerformanceRow[]): ReportingTotals {
-  const count = rows.reduce((sum, row) => sum + row.count, 0);
-  const totalTime = rows.reduce((sum, row) => sum + row.totalTime, 0);
-  const numCorrect = rows.reduce((sum, row) => sum + row.numCorrect, 0);
-  return formatReportingStats(count, numCorrect, totalTime);
+  return formatReportingStats(rows.reduce<ReportingStats>(addReportingStats, {
+    count: 0, numCorrect: 0, numIncorrect: 0, totalTime: 0,
+  }));
 }

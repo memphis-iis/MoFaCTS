@@ -8,7 +8,6 @@ function getCourse(course: any) {
     courseId: course.courseId ?? course._id ?? course.courseid,
     courseName: course.courseName ?? course.coursename,
     teacherUserId: course.teacherUserId ?? course.teacheruserid,
-    semester: course.semester,
     beginDate: course.beginDate ?? course.begindate ?? null,
     endDate: course.endDate ?? course.enddate ?? null,
     timezone: course.timezone,

@@ -6,7 +6,9 @@ import type {
   LearnerCourseSnapshotCourse,
   LearnerCoursesSnapshot,
 } from '../../common/courseAssignments.contracts';
+import { assignmentAvailability, canPreviewCourse, courseIsDateVisible, enrolledCourseIdsForUser, parseNullablePersistedDate } from './enrolledCourseLessons';
 import { assignmentMemberTdfIds } from '../../common/progressiveAssignments';
+import { COURSE_SNAPSHOT_VERSION } from '../../common/courseAssignments.contracts';
 import { buildDashboardStatsProjection, normalizeOptionalString } from '../methods/dashboardCacheShared';
 import { getUserRoleFlags, type MethodAuthorizationDeps } from './methodAuthorization';
 
@@ -22,17 +24,8 @@ type CollectionLike = {
   updateAsync: (selector: UnknownRecord, modifier: UnknownRecord, options?: UnknownRecord) => Promise<unknown>;
 };
 
-type TdfSummary = {
-  hasConfigurableSettings?: boolean;
-  TDFId: string;
-  title: string;
+type TdfSummary = CourseAssignmentTdfSummary & {
   displayName: string;
-  fileName: string;
-  tags: string[];
-  contentLanguage?: string;
-  recommendedUiLocales?: string[];
-  translationStatus?: string;
-  currentStimuliSetId: string | number | null;
 };
 
 type CourseAssignmentSummaryNormalizer = (
@@ -58,20 +51,13 @@ export type CourseLearnerSnapshotCacheDeps = {
   getUserDisplayIdentifier: (user: any) => string;
   normalizeCourseVisibility: (value: unknown) => CourseVisibility;
   normalizeTimezone: (value: unknown, allowLegacyDefault?: boolean) => string;
-  parseNullablePersistedDate: (value: unknown) => Date | null;
   normalizeAssignmentRow: CourseAssignmentSummaryNormalizer;
   getTdfSummariesByIds: (tdfIds: string[]) => Promise<Map<string, TdfSummary>>;
   now?: () => number;
 };
 
-export const COURSE_SNAPSHOT_VERSION = 5 as const;
+export { COURSE_SNAPSHOT_VERSION };
 const MAX_SNAPSHOT_BUILD_ATTEMPTS = 2;
-
-export function courseIsDateVisible(parseNullablePersistedDate: (value: unknown) => Date | null, course: any, now = new Date()) {
-  const beginDate = parseNullablePersistedDate(course?.beginDate);
-  const endDate = parseNullablePersistedDate(course?.endDate);
-  return (!beginDate || now.getTime() >= beginDate.getTime()) && (!endDate || now.getTime() <= endDate.getTime());
-}
 
 function updateCount(result: unknown): unknown {
   if (typeof result === 'number') return result;
@@ -177,16 +163,11 @@ export function createCourseLearnerSnapshotCacheHelpers(deps: CourseLearnerSnaps
     };
     deps.serverConsole('[CourseSnapshot] rebuilding derived snapshot', { reason });
     const roleFlags = await getUserRoleFlags(deps.getMethodAuthorizationDeps(), userId, ['admin', 'teacher'] as const);
-    const enrollmentRows = await deps.SectionUserMap.find({ userId }, { fields: { sectionId: 1 } }).fetchAsync();
-    const sectionIds = enrollmentRows.map((row: any) => normalizeOptionalString(row?.sectionId)).filter((id: string | null): id is string => !!id);
-    const sections = sectionIds.length > 0
-      ? await deps.Sections.find({ _id: { $in: sectionIds } }, { fields: { _id: 1, courseId: 1 } }).fetchAsync()
-      : [];
-    const enrolledCourseIds = [...new Set(sections.map((section: any) => normalizeOptionalString(section?.courseId)).filter((id: string | null): id is string => !!id))];
+    const enrolledCourseIds = await enrolledCourseIdsForUser(deps, userId);
     const courseSelector: any = {
       $or: [
         { visibility: 'public' },
-        { _id: { $in: enrolledCourseIds } },
+        { _id: { $in: [...enrolledCourseIds] } },
       ],
     };
     if (roleFlags.teacher) {
@@ -200,9 +181,9 @@ export function createCourseLearnerSnapshotCacheHelpers(deps: CourseLearnerSnaps
       { fields: { _id: 1, courseName: 1, visibility: 1, teacherUserId: 1, beginDate: 1, endDate: 1, timezone: 1 } }
     ).fetchAsync();
     for (const course of rawCourses) {
-      if (roleFlags.admin || String(course.teacherUserId || '') === userId) continue;
-      const beginDate = deps.parseNullablePersistedDate(course.beginDate);
-      const endDate = deps.parseNullablePersistedDate(course.endDate);
+      if (canPreviewCourse(course, userId, roleFlags.admin)) continue;
+      const beginDate = parseNullablePersistedDate(course.beginDate);
+      const endDate = parseNullablePersistedDate(course.endDate);
       if (beginDate) includeBoundary(beginDate.getTime());
       // Courses remain visible through their end timestamp, so the first
       // changed millisecond is one later. Include hidden future courses too.
@@ -210,9 +191,9 @@ export function createCourseLearnerSnapshotCacheHelpers(deps: CourseLearnerSnaps
     }
     const visibleCourses = rawCourses.filter((course: any) => {
       const visibility = deps.normalizeCourseVisibility(course.visibility);
-      if (roleFlags.admin || String(course.teacherUserId || '') === userId) return true;
-      if (visibility === 'public' || enrolledCourseIds.includes(String(course._id))) {
-        return courseIsDateVisible(deps.parseNullablePersistedDate, course, now);
+      if (canPreviewCourse(course, userId, roleFlags.admin)) return true;
+      if (visibility === 'public' || enrolledCourseIds.has(String(course._id))) {
+        return courseIsDateVisible(course, now);
       }
       return false;
     });
@@ -248,18 +229,15 @@ export function createCourseLearnerSnapshotCacheHelpers(deps: CourseLearnerSnaps
     const dashboardCache = await deps.UserDashboardCache.findOneAsync({ userId });
     const assignmentsByCourseId = new Map<string, LearnerCourseSnapshotAssignment[]>();
     const visibleCourseById = new Map(visibleCourses.map((course: any) => [String(course._id), course]));
-    const enrolledCourseIdSet = new Set(enrolledCourseIds);
     for (const row of assignmentRows) {
       const summary = deps.normalizeAssignmentRow(row, 0, tdfSummaries, now);
       if (!summary) continue;
       const releaseAt = summary.releaseAt;
       const course = visibleCourseById.get(summary.courseId);
-      const ordinaryLearner = !roleFlags.admin && String(course?.teacherUserId || '') !== userId;
-      const canLaunchCourseAssignment = enrolledCourseIdSet.has(summary.courseId) || !ordinaryLearner;
-      const availability: LearnerCourseSnapshotAssignment['availability'] = !canLaunchCourseAssignment
-        ? 'unavailable'
-        : releaseAt && releaseAt.getTime() > now.getTime() && ordinaryLearner ? 'scheduled' : 'available';
-      if (ordinaryLearner && canLaunchCourseAssignment && releaseAt) includeBoundary(releaseAt.getTime());
+      if (!course) continue;
+      const preview = canPreviewCourse(course, userId, roleFlags.admin);
+      const availability = assignmentAvailability(course, preview, enrolledCourseIds.has(summary.courseId), releaseAt, now);
+      if (availability === 'scheduled' && releaseAt) includeBoundary(releaseAt.getTime());
       // Due dates change the overdue label after the timestamp; they do not
       // change assignment availability or impose a submission lock.
       if (summary.dueAt) includeBoundary(summary.dueAt.getTime() + 1);
@@ -278,7 +256,7 @@ export function createCourseLearnerSnapshotCacheHelpers(deps: CourseLearnerSnaps
         if (!tdf) continue;
         enriched = {
           ...summary,
-          availability,
+          availability: tdf.tdfAvailability === 'repair-required' ? 'unavailable' : availability,
           fileName: tdf.fileName,
           tags: tdf.tags,
           ...assignmentLanguageMetadata(tdf),
@@ -300,8 +278,8 @@ export function createCourseLearnerSnapshotCacheHelpers(deps: CourseLearnerSnaps
       courseId: String(course._id),
       courseName: String(course.courseName || ''),
       visibility: deps.normalizeCourseVisibility(course.visibility),
-      beginDate: deps.parseNullablePersistedDate(course.beginDate),
-      endDate: deps.parseNullablePersistedDate(course.endDate),
+      beginDate: parseNullablePersistedDate(course.beginDate),
+      endDate: parseNullablePersistedDate(course.endDate),
       timezone: deps.normalizeTimezone(course.timezone, true),
       teacherUserId: String(course.teacherUserId || ''),
       teacherDisplayName: teacherById.get(String(course.teacherUserId || '')) || String(course.teacherUserId || ''),
@@ -317,7 +295,7 @@ export function createCourseLearnerSnapshotCacheHelpers(deps: CourseLearnerSnaps
     for (const course of visibleCourses) {
       const courseId = String(course._id);
       const isTeacherCourse = String(course.teacherUserId || '') === userId;
-      if (enrolledCourseIds.includes(courseId) || isTeacherCourse || roleFlags.admin) {
+      if (enrolledCourseIds.has(courseId) || isTeacherCourse || roleFlags.admin) {
         assignedCourses.push(toSnapshotCourse(course, roleFlags.admin ? 'admin' : isTeacherCourse ? 'teacher' : 'assigned'));
       } else if (deps.normalizeCourseVisibility(course.visibility) === 'public') {
         publicCourses.push(toSnapshotCourse(course, 'public'));

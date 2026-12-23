@@ -2,22 +2,16 @@ import { Histories, Tdfs, UserDashboardCache } from '../../common/Collections';
 import { operationalHistorySelector } from '../../common/historyEnvelope';
 import { computePracticeTimeMs } from '../../lib/practiceTime';
 import { applyDashboardHistoryRecordToStats } from '../methods/dashboardCacheMethods';
-import { DASHBOARD_CACHE_VERSION, DASHBOARD_LEVEL_UNIT_TYPES } from '../methods/dashboardCacheShared';
+import { DASHBOARD_CACHE_VERSION, DASHBOARD_LEVEL_UNIT_TYPES, PRACTICE_HISTORY_FIELDS } from '../methods/dashboardCacheShared';
 import { createDashboardHistoryRefresh, type DashboardHistoryRefreshIo } from './dashboardHistoryRefresh';
 import { historyCommitStorage } from './historyCommitMongo';
 import { createLessonFamilyResolver } from './tdfLessonFamilyResolver';
 
 const HISTORY_PROJECTION = {
-  _id: 1, historySequence: 1, outcome: 1, CFEndLatency: 1, CFFeedbackLatency: 1,
+  ...PRACTICE_HISTORY_FIELDS,
+  _id: 1, historySequence: 1,
   stimuliSetId: 1, stimulusKC: 1, KCId: 1, KCDefault: 1, recordedServerTime: 1, time: 1, TDFId: 1, userId: 1,
-  levelUnitType: 1, levelUnit: 1, modelEvidenceSource: 1,
-  'sparc.reportingVersion': 1, 'sparc.assessment': 1, 'sparc.activeLearning': 1, 'sparc.pageKey': 1,
-  'sparc.stateTransition.writes.value.node.speaker': 1,
-  'sparc.stateTransition.event.payload.correct': 1, 'sparc.stateTransition.event.payload.choiceId': 1,
-  'sparc.worksheet.kind': 1,
-  'sparc.stateTransition.transitionId': 1,
-  'sparc.stateTransition.event.eventId': 1,
-  'sparc.stateTransition.event.type': 1,
+  levelUnit: 1, modelEvidenceSource: 1, 'sparc.pageKey': 1,
 };
 const TDF_PROJECTION = { _id: 1, 'content.fileName': 1, 'content.tdfs.tutor.setspec.lessonname': 1 };
 const ROOT_PROJECTION = { ...TDF_PROJECTION,

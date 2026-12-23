@@ -25,10 +25,13 @@ describe('tdfPublicationAccess', function() {
           findCalls += 1;
           findOptions.push(options || {});
           if (selector._id?.$in) {
-            return cursor(selector._id.$in.map((id: string) => ({
-              stimuliSetId: id === 'participant-cond-id' ? 404 : 202
-            })));
+            const children = selector._id.$in.map((id: string) => ({
+              stimuliSetId: id === 'participant-cond-id' ? 404 : 202,
+            }));
+            if (options?.fields?.tdfAvailability) children.push({ stimuliSetId: 505, tdfAvailability: 'repair-required' });
+            return cursor(children);
           }
+          expect(selector.tdfAvailability).to.deep.equal({ $ne: 'repair-required' });
           return cursor([
             {
               stimuliSetId: 101,

@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { canViewDashboardTdf } from '../lib/contentAccessPolicy';
 import {
   applyDashboardHistoryRecordToStats,
   computeCacheStats,
@@ -116,6 +117,35 @@ describe('dashboardCacheMethods', function() {
     expect(stats.itemsPracticedApplies).to.equal(true);
     expect(stats.overallAccuracy).to.equal(50);
     expect(stats.lastPracticeTimestamp).to.equal(new Date('2026-02-11T10:00:00.000Z').getTime());
+  });
+
+  it('limits Practice to independent grants and carries repair status without querying enrollments', async function() {
+    const userId = 'learner-1';
+    const lesson = (id: string, extra = {}, userselect = 'false') => ({
+      _id: id, ownerId: 'teacher-1', stimuliSetId: id,
+      content: { fileName: id, tdfs: { tutor: { setspec: { lessonname: id, userselect }, unit: [{ learningsession: {} }] } } },
+      ...extra,
+    });
+    const methods = createDashboardMethodsFixture({
+      canViewDashboardTdf,
+      usersCollection: { findOneAsync: async () => ({ _id: userId }), find: () => ({ fetchAsync: async () => [] }) },
+      Tdfs: {
+        find: (selector: any, options: any) => {
+          expect(selector.$or).to.deep.equal([
+            { ownerId: userId }, { 'accessors.userId': userId }, { 'content.tdfs.tutor.setspec.userselect': 'true' },
+          ]);
+          expect(options.fields.tdfAvailability).to.equal(1);
+          return { fetchAsync: async () => [
+            lesson('course-only'), lesson('public', {}, 'true'), lesson('owned', { ownerId: userId }),
+            lesson('shared', { accessors: [{ userId }] }), lesson('repair', { tdfAvailability: 'repair-required' }, 'true'),
+          ] };
+        },
+        findOneAsync: async () => null,
+      },
+    } as any);
+    const snapshot = await (methods as any).getPracticeDashboardSnapshot.call({ userId });
+    expect(snapshot.lessons.map((row: any) => row.TDFId).sort()).to.deep.equal(['owned', 'public', 'repair', 'shared']);
+    expect(snapshot.lessons.find((row: any) => row.TDFId === 'repair').availability).to.equal('repair-required');
   });
 
   it('getPracticeDashboardSnapshot returns compact display rows from cached stats', async function() {
@@ -238,7 +268,7 @@ describe('dashboardCacheMethods', function() {
 
     const snapshot = await (methods as any).getPracticeDashboardSnapshot.call({ userId });
 
-    expect(snapshot.version).to.equal(4);
+    expect(snapshot.version).to.equal(5);
     expect(snapshot.creators).to.deep.equal([{
       displayName: 'Professor Ada',
       avatarType: 'icon',
@@ -270,11 +300,11 @@ describe('dashboardCacheMethods', function() {
     expect(snapshot.lessons[0].content).to.equal(undefined);
     expect(JSON.stringify(tdfFindOptions)).to.include('content.tdfs.tutor.unit.learningsession');
     expect(queryCounts).to.deep.equal({
-      tdfsFind: 2,
+      tdfsFind: 1,
       usersFindOne: 1,
       usersFind: 1,
       cacheFindOne: 1,
-      sectionUserMapFind: 1,
+      sectionUserMapFind: 0,
       sectionsFind: 0,
       assignmentsFind: 0
     });
@@ -521,7 +551,7 @@ describe('dashboardCacheMethods', function() {
     });
     expect(conditionRootLesson.conditions).to.have.length(2);
     expect(queryCounts).to.deep.equal({
-      tdfsFind: 2,
+      tdfsFind: 1,
       usersFindOne: 1,
       cacheFindOne: 1,
       dynamicSettingsFindOne: 1
@@ -1120,7 +1150,7 @@ describe('dashboardCacheMethods', function() {
       },
       Courses: {
         find: () => ({
-          fetchAsync: async () => [{ _id: 'course-1', semester: 'SU_2022' }]
+          fetchAsync: async () => [{ _id: 'course-1' }]
         })
       },
       Sections: {
@@ -1195,7 +1225,7 @@ describe('dashboardCacheMethods', function() {
       },
       Courses: {
         find: () => ({
-          fetchAsync: async () => [{ _id: 'course-1', semester: 'SU_2022' }]
+          fetchAsync: async () => [{ _id: 'course-1' }]
         })
       },
       Sections: {
