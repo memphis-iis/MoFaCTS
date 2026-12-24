@@ -6,6 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { assessCiDependencies } from '../check-ci-dependencies.mjs';
+import { dependencyLockfiles } from '../dependency-lockfiles.mjs';
 
 const policy = { schema: 'DevelopmentDependencyExposurePolicyV1', confirmedBuildExposures: [] };
 
@@ -27,9 +28,9 @@ test('CI keeps development high and critical advisories informational', () => {
 });
 
 for (const severity of ['high', 'critical']) {
-  test(`CI blocks ${severity} production advisories in both lockfiles`, () => {
+  test(`CI blocks ${severity} production advisories in every audited lockfile`, () => {
     const runtime = audit([['shared-package', severity]]);
-    for (const lockfile of ['application', 'sidecar-mongo']) {
+    for (const { name: lockfile } of dependencyLockfiles) {
       const result = assessCiDependencies(runtime, runtime, policy, lockfile);
       assert.equal(result.status, 'FAIL');
       assert.equal(result.blockingRuntimeFindings.length, 1);
@@ -43,6 +44,20 @@ test('CI preserves the high threshold while reporting moderate runtime advisorie
   const result = assessCiDependencies(runtime, runtime, policy, 'application');
   assert.equal(result.status, 'PASS');
   assert.equal(result.runtimeFindings.length, 1);
+});
+
+test('development and runtime copies of the same package retain their distinct advisories', () => {
+  const runtime = audit([['shared', 'moderate']]);
+  const all = audit([['shared', 'high']]);
+  all.vulnerabilities.shared.via.push({ source: 202, severity: 'high' });
+  const reviewed = { ...policy, confirmedBuildExposures: [
+    { lockfile: 'docker-npm', package: 'shared', advisoryId: '202', rationaleId: 'exposed-in-build' },
+  ] };
+  const result = assessCiDependencies(all, runtime, reviewed, 'docker-npm');
+  assert.deepEqual(result.developmentFindings[0].advisoryIds, ['202']);
+  assert.deepEqual(result.runtimeFindings[0].advisoryIds, ['101']);
+  assert.equal(result.status, 'FAIL');
+  assert.equal(assessCiDependencies(all, runtime, reviewed, 'application').status, 'PASS');
 });
 
 test('CI blocks a specifically reviewed build exposure and respects its lockfile owner', () => {
@@ -82,6 +97,23 @@ test('CI command returns the gate outcome and does not print raw registry error 
   assert.equal(invoke().status, 0);
   fs.writeFileSync(runtimePath, JSON.stringify(audit([['runtime-high', 'high']])));
   assert.equal(invoke().status, 1);
+  const many = audit(Array.from({ length: 14 }, (_, index) => [`package-${index}`, 'low']));
+  many.vulnerabilities['package-0'].via = [
+    { source: 111, severity: 'low', url: 'https://github.com/advisories/GHSA-aaaa-bbbb-cccc' },
+    { source: 112, severity: 'info', url: 'https://github.com/advisories/GHSA-1111-2222-3333' },
+    { source: 113, severity: 'low', url: 'https://example.invalid/private-registry', title: 'private-title' },
+  ];
+  many.vulnerabilities['package-1'].via = ['package-0'];
+  fs.writeFileSync(runtimePath, JSON.stringify(many));
+  fs.writeFileSync(allPath, JSON.stringify(many));
+  const reported = invoke();
+  assert.equal(reported.status, 0);
+  assert.match(reported.stdout, /14 affected packages, 4 distinct advisories/);
+  assert.match(reported.stdout, /GHSA-aaaa-bbbb-cccc severity=low/);
+  assert.match(reported.stdout, /GHSA-1111-2222-3333 severity=info/);
+  assert.match(reported.stdout, /advisory=113 severity=low/);
+  assert.doesNotMatch(reported.stdout, /private-registry|private-title/);
+  assert.equal(reported.stdout.match(/severity=low, direct=no/g).length, 14);
   fs.writeFileSync(allPath, JSON.stringify({ error: { summary: 'synthetic-private-registry-token' } }));
   const failed = invoke();
   assert.equal(failed.status, 1);

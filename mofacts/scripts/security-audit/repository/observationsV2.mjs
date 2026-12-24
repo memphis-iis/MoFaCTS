@@ -6,6 +6,7 @@ import { parseCiEvidenceJson } from '../qualification/ciEvidence.mjs';
 import { npmAuditFindings, developmentOnlyNpmFindings, parseNpmAuditVulnerabilityCount,
   parseTrivyHighCritical } from '../scanner-parsers.mjs';
 import { classifyDevelopmentDependencyPosture } from '../dependency-posture.mjs';
+import { isDependencyLockfile } from '../dependency-lockfiles.mjs';
 import { evaluateFindingTiers, repositoryFindingArtifact, repositoryFindingGroups } from './findingTiers.mjs';
 
 const invalid = () => { throw new Error('Invalid repository acquisition observations'); };
@@ -44,7 +45,7 @@ function npmInventory(result) {
 }
 
 export function parseNpmRepositoryObservationsV2({ runtime, all, policy, lockfile }) {
-  if (!['application', 'sidecar-mongo'].includes(lockfile)) invalid();
+  if (!isDependencyLockfile(lockfile)) invalid();
   const results = {};
   let runtimeFindings;
   try {

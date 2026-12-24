@@ -671,7 +671,7 @@ test('production hardening assets preserve reviewed findings and remove unnecess
   assert.match(runtimeNpmHardening, /assert_package_version "\$ACCOUNTS_NPM_ROOT\/node-gyp-build\/package\.json" '4\.8\.4'/);
   assert.doesNotMatch(runtimeNpmHardening, /rm -rf "\$ACCOUNTS_NPM_ROOT"/);
   assert.deepEqual(Object.keys(replacementManifest.dependencies).sort(), [
-    '@babel/runtime', 'baseline-browser-mapping', 'browserslist', 'caniuse-lite', 'colord', 'cookie', 'css-what',
+    '@babel/runtime', 'baseline-browser-mapping', 'browserslist', 'caniuse-lite', 'colord', 'cookie', 'css-select', 'css-what', 'domutils',
     'electron-to-chromium', 'mongodb', 'nanoid', 'node-releases', 'openpgp', 'postcss', 'postcss-selector-parser',
     'source-map-js', 'svgo', 'tmp', 'update-browserslist-db', 'uuid', 'websocket-driver',
   ]);
@@ -680,6 +680,14 @@ test('production hardening assets preserve reviewed findings and remove unnecess
     assert.match(version, /^\d+\.\d+\.\d+$/);
     assert.equal(replacementLock.packages[`node_modules/${name}`]?.version, version);
   }
+  for (const name of ['css-select', 'css-what', 'domutils']) {
+    const installed = Object.keys(replacementLock.packages).filter(key => key.endsWith(`node_modules/${name}`));
+    assert.deepEqual(installed, [`node_modules/${name}`]);
+    assert.ok(runtimeNpmHardening.includes(`replace_package "$MINIFIER_CSS_NPM_ROOT" ${name}`));
+  }
+  assert.equal(replacementManifest.overrides.svgo['css-select'], '$css-select');
+  assert.equal(replacementManifest.overrides['css-select'].domutils, '$domutils');
+  assert.match(runtimeNpmHardening, /inlineStyles/);
   assert.match(runtimeNpmHardening, /npm ci .*--install-strategy=nested --omit=dev/);
   assert.doesNotMatch(runtimeNpmHardening, /ostrio_files|lodash/);
   assert.match(runtimeNpmHardening, /Patched browserslist failed its runtime load check/);

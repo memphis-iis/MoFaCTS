@@ -2,10 +2,27 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { assertSourceCommands, assertLive } from '../evidence.mjs';
 
+const locks = ['application', 'docker-npm', 'sidecar-mongo', 'recovery-aws'];
+const audits = locks.flatMap(name => [`${name}-all`, `${name}-runtime`]);
 const commands = ['gitleaks', 'source-install', 'source-lint', 'source-typecheck', 'release-lint',
-  'release-recovery-tests', 'source-surfaces', 'source-tests', 'application-policy', 'sidecar-mongo-policy'];
+  'release-recovery-tests', 'source-surfaces', 'source-tests', 'lockfile-inventory',
+  ...audits, ...locks.map(name => `${name}-policy`)];
 const security = () => ({ commands: commands.map(name => ({ name, exitCode: 0, executionError: false })),
-  artifacts: commands.map(name => ({ name: `${name}.log` })) });
+  artifacts: [...commands.map(name => ({ name: `${name}.log` })), ...audits.map(name => ({ name: `${name}.json` }))] });
+
+test('release evidence requires lockfile discovery, every audit pair and a passing policy for each lockfile', () => {
+  const value = security();
+  value.commands.find(row => row.name === 'docker-npm-runtime').exitCode = 1;
+  assert.doesNotThrow(() => assertSourceCommands(value));
+  for (const name of ['lockfile-inventory', ...locks.map(lock => `${lock}-policy`), ...audits]) {
+    const failed = structuredClone(value);
+    failed.commands.find(row => row.name === name).exitCode = audits.includes(name) ? 2 : 1;
+    assert.throws(() => assertSourceCommands(failed));
+  }
+  for (const audit of audits) {
+    assert.throws(() => assertSourceCommands({ ...value, artifacts: value.artifacts.filter(row => row.name !== `${audit}.json`) }));
+  }
+});
 
 test('release evidence rejects missing, failed, duplicated or unretained source checks', () => {
   assert.doesNotThrow(() => assertSourceCommands(security()));

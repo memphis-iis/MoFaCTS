@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { writeRepositoryProducerFileV2 } from '../repository/producerFilesV2.mjs';
 import { acquireRepositoryToolObservationsV2 } from '../repository/acquireV2.mjs';
+import { dependencyLockfiles } from '../dependency-lockfiles.mjs';
 import { acquireRepositorySourceObservationsV2, REPOSITORY_SOURCE_CONTROLS_V2 } from '../repository/sourceV2.mjs';
 import { runRepositoryCommandV2 } from '../repository/commandV2.mjs';
 import { parseAuditFileV2, readAuditFileV2 } from '../core/producerFilesV2.mjs';
@@ -22,7 +23,12 @@ async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'mofacts-repository-emitter-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const app = path.join(root, 'mofacts'), scripts = path.join(app, 'scripts', 'security-audit');
-  for (const directory of [scripts, path.join(app, 'server'), path.join(root, 'mofacts-mcp-sidecar', 'services', 'mongo-mcp'), path.join(root, 'artifacts')]) await fs.mkdir(directory, { recursive: true });
+  for (const directory of [scripts, path.join(app, 'server'), path.join(root, 'artifacts')]) await fs.mkdir(directory, { recursive: true });
+  for (const { directory } of dependencyLockfiles) {
+    const cwd = path.join(root, directory);
+    await fs.mkdir(cwd, { recursive: true });
+    for (const file of ['package.json', 'package-lock.json']) await fs.writeFile(path.join(cwd, file), '{}');
+  }
   await fs.writeFile(path.join(app, 'server', 'module.ts'), 'console.log("a safe literal");');
   await fs.writeFile(path.join(scripts, 'development-dependency-exposure.json'), JSON.stringify({ schema: 'DevelopmentDependencyExposurePolicyV1', confirmedBuildExposures: [] }));
   await fs.writeFile(path.join(scripts, 'source-security-v2.test.mjs'), "import test from 'node:test'; test('fixture one',()=>{});test('fixture two',()=>{});");

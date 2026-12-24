@@ -82,6 +82,15 @@ The full TypeScript check is the required TypeScript verification path for app c
 
 ## Tests
 
+### Dependency audit coverage
+
+The npm result during Meteor setup covers only `mofacts/package-lock.json`.
+The [repository dependency checks](../deploy/security-audit/operator-security-checks.md#dependency-coverage)
+also cover the Docker runtime replacements, Mongo MCP service and optional
+AWS recovery tool. Run `node mofacts/scripts/security-audit/dependency-lockfiles.mjs`
+from the repository root to spot uncovered lockfiles before staging. The
+pre-commit hook checks the staged paths without a network request.
+
 ### Pinned Meteor toolchain and package installation
 
 Meteor `3.6.2` owns the official DDP and Rspack Meteor packages. Application

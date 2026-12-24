@@ -92,7 +92,7 @@ export function boundedGitleaksObservations(value, limit = 12) {
 }
 
 export function npmAuditFindings(value) {
-  if (!value?.vulnerabilities || typeof value.vulnerabilities !== 'object') {
+  if (!value?.vulnerabilities || typeof value.vulnerabilities !== 'object' || Array.isArray(value.vulnerabilities)) {
     throw new Error('npm audit JSON is missing vulnerability details');
   }
   return Object.entries(value.vulnerabilities)
@@ -100,14 +100,22 @@ export function npmAuditFindings(value) {
       if (!vulnerability || typeof vulnerability.severity !== 'string') {
         throw new Error('npm audit vulnerability is malformed');
       }
+      // npm also lists dependent packages via string references. Only the
+      // object entries are advisories. Never print arbitrary registry URLs.
+      const advisories = new Map();
+      for (const via of Array.isArray(vulnerability.via) ? vulnerability.via : []) {
+        if (!via || typeof via !== 'object' || !['number', 'string'].includes(typeof via.source)) continue;
+        const source = safeIdentifier(String(via.source), 80);
+        const ghsa = /^https:\/\/github\.com\/advisories\/(GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})$/i.exec(via.url)?.[1];
+        const severity = ['info', 'low', 'moderate', 'high', 'critical'].includes(via.severity) ? via.severity : undefined;
+        advisories.set(source, { source, ghsa, severity });
+      }
       return {
         name: safeIdentifier(name, 80),
         severity: safeIdentifier(vulnerability.severity.toLowerCase(), 16),
         direct: vulnerability.isDirect === true,
-        advisoryIds: [...new Set((Array.isArray(vulnerability.via) ? vulnerability.via : [])
-          .filter((entry) => entry && typeof entry === 'object'
-            && (typeof entry.source === 'number' || typeof entry.source === 'string'))
-          .map((entry) => safeIdentifier(String(entry.source), 80)))],
+        advisoryIds: [...advisories.keys()],
+        advisories: [...advisories.values()],
       };
     });
 }
@@ -126,8 +134,17 @@ export function developmentOnlyNpmFindings(allFindings, runtimeFindings) {
   if (!Array.isArray(allFindings) || !Array.isArray(runtimeFindings)) {
     throw new Error('npm audit finding lists are malformed');
   }
-  const runtimePackages = new Set(runtimeFindings.map((finding) => finding?.name));
-  return allFindings.filter((finding) => !runtimePackages.has(finding?.name));
+  const runtimePackages = new Map(runtimeFindings.map(finding => [finding.name, new Set(finding.advisoryIds)]));
+  return allFindings.flatMap(finding => {
+    const runtime = runtimePackages.get(finding.name);
+    if (!runtime) return [finding];
+    // A second version of the same package can have development-only advisories.
+    const advisoryIds = finding.advisoryIds.filter(id => !runtime.has(id));
+    if (!advisoryIds.length) return [];
+    const advisories = finding.advisories.filter(row => !runtime.has(row.source));
+    const severity = ['critical', 'high', 'moderate', 'low', 'info'].find(level => advisories.some(row => row.severity === level));
+    return [{ ...finding, advisories, advisoryIds, severity: severity ?? finding.severity }];
+  });
 }
 
 export function boundedNpmAuditObservations(value, limit = 12) {

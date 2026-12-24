@@ -31,6 +31,16 @@ repository-pinned npm and
 The build uses `npm ci` and removes the build manifest before copying scripts
 into the application image.
 
+Meteor installs `css-select`, `css-what` and `domutils` beside `svgo`.
+The runtime manifest pins those existing packages directly so the hardener
+replaces the physical copies in the bundle. The SVGO override selects the
+reviewed selector major outside SVGO 2's declared range. Keep one copy of
+each selector package, verify resolution from the actual consumers, and
+exercise both inline styles and a CSS-embedded SVG through cssnano on every
+build. Recheck the override against upstream requirements when changing SVGO.
+The [operator dependency checks](../security-audit/operator-security-checks.md#dependency-coverage)
+audit this lock independently from the application lock and the server bundle.
+
 Meteor 3.6.2 supplies WebSocket driver 0.8.3 to Faye and ships another
 copy under SockJS. The hardener verifies both upstream versions, replaces
 the 0.7.5 nested copy and checks module resolution from each consumer.

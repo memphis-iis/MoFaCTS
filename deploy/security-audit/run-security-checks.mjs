@@ -4,11 +4,40 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { dependencyAuditArgs, dependencyLockfiles } from '../../mofacts/scripts/security-audit/dependency-lockfiles.mjs';
 
 const relativeSelf = 'deploy/security-audit/run-security-checks.mjs';
 const self = fileURLToPath(import.meta.url);
 const repository = path.resolve(path.dirname(self), '../..');
 const image = 'ghcr.io/gitleaks/gitleaks:v8.30.1';
+const inventory = 'mofacts/scripts/security-audit/dependency-lockfiles.mjs';
+
+// Operator and manual hosted runs use the same commands. Never install or
+// execute the optional recovery tool just to audit its locked graph.
+function runDependencyChecks(job, source, evidence, execute) {
+  const locks = dependencyLockfiles.filter(row => row.job === job);
+  if (!locks.length) throw new Error('Unknown dependency audit job');
+  const check = (spec, allowed = [0]) => {
+    try { return allowed.includes(execute(spec)); } catch { return false; }
+  };
+  const checks = [];
+  if (job === 'source-contracts') {
+    checks.push(check({ name: 'lockfile-inventory', executable: process.execPath, args: [inventory], cwd: source }));
+  }
+  for (const lock of locks) {
+    const cwd = path.join(source, lock.directory);
+    const reports = ['all', 'runtime'].map(scope => {
+      const name = `${lock.name}-${scope}`;
+      const output = path.join(evidence, `${name}.json`);
+      const ok = check({ name, executable: 'npm', args: dependencyAuditArgs(lock, scope === 'runtime'), cwd, output }, [0, 1]);
+      return { output, ok };
+    });
+    checks.push(reports.every(report => report.ok) && check({ name: `${lock.name}-policy`, executable: process.execPath,
+      args: [path.join(source, 'mofacts/scripts/security-audit/check-ci-dependencies.mjs'), lock.name,
+        ...reports.map(report => report.output)], cwd }));
+  }
+  return checks.every(Boolean);
+}
 
 // Each job owns its failure. Audit exit 1 is advisory data; other exits are
 // execution errors. The existing policy checker decides whether advisories block.
@@ -16,8 +45,9 @@ export function runSecurityLanes(source, evidence, execute) {
   const app = path.join(source, 'mofacts');
   const results = [];
   function lane(name, body) {
-    let status = 'FAIL';
-    try { body(); status = 'PASS'; } catch { /* Keep other jobs observable. */ }
+    let status = 'PASS';
+    try { body?.(); } catch { status = 'FAIL'; }
+    if (name !== 'gitleaks' && !runDependencyChecks(name, source, evidence, execute)) status = 'FAIL';
     results.push({ name, status });
   }
   function command(name, executable, args, cwd, allowed = [0], output) {
@@ -41,19 +71,8 @@ export function runSecurityLanes(source, evidence, execute) {
     command('source-tests', process.execPath, ['--test', '--test-reporter=tap',
       'scripts/security-audit/source-security-v2.test.mjs'], app, [0], path.join(evidence, 'source-tests.tap'));
   });
-  for (const [name, directory] of [
-    ['application', app], ['sidecar-mongo', path.join(source, 'mofacts-mcp-sidecar/services/mongo-mcp')],
-  ]) {
-    lane(name, () => {
-      const all = path.join(evidence, `${name}-all.json`);
-      const runtime = path.join(evidence, `${name}-runtime.json`);
-      command(`${name}-all`, 'npm', ['audit', '--json', '--package-lock-only'], directory, [0, 1], all);
-      command(`${name}-runtime`, 'npm', ['audit', '--json', '--package-lock-only', '--omit=dev'], directory, [0, 1], runtime);
-      command(`${name}-policy`, process.execPath, [
-        path.join(app, 'scripts/security-audit/check-ci-dependencies.mjs'), name, all, runtime,
-      ], directory);
-    });
-  }
+  lane('application');
+  lane('sidecar-mongo');
   return results;
 }
 
@@ -75,9 +94,11 @@ export function runCommittedSecurityChecks(commit, output) {
   if (process.versions.node !== pins.node || small('npm', ['--version'], repository) !== pins.npm) {
     throw new Error('Use the repository-pinned Node and npm runtime');
   }
-  const committedSelf = spawnSync('git', ['show', `${commit}:${relativeSelf}`], { cwd: repository, maxBuffer: 1024 * 1024 });
-  if (committedSelf.status !== 0 || !fs.readFileSync(self).equals(committedSelf.stdout)) {
-    throw new Error('Runner must match the selected committed source');
+  for (const file of [relativeSelf, inventory]) {
+    const committed = spawnSync('git', ['show', `${commit}:${file}`], { cwd: repository, maxBuffer: 1024 * 1024 });
+    if (committed.status !== 0 || !fs.readFileSync(path.join(repository, file)).equals(committed.stdout)) {
+      throw new Error('Runner and lockfile inventory must match the selected committed source');
+    }
   }
   const previousMask = process.umask(0o077);
   let scratch;
@@ -97,11 +118,19 @@ export function runCommittedSecurityChecks(commit, output) {
       const log = path.join(evidence, `${spec.name}.log`);
       const stdout = fs.openSync(spec.output ?? log, 'wx', 0o600);
       const stderr = spec.output ? fs.openSync(log, 'wx', 0o600) : stdout;
+      const policy = spec.name.endsWith('-policy');
       let result;
       try {
         result = spawnSync(spec.executable, spec.args, {
-          cwd: spec.cwd, stdio: ['ignore', stdout, stderr], timeout: 20 * 60 * 1000,
+          cwd: spec.cwd, stdio: ['ignore', policy ? 'pipe' : stdout, stderr],
+          timeout: 20 * 60 * 1000, maxBuffer: 8 * 1024 * 1024,
         });
+        // Only the checker's sanitized report is public. Raw npm JSON and
+        // stderr stay in the private evidence directory.
+        if (policy && result.stdout) {
+          fs.writeFileSync(stdout, result.stdout);
+          process.stdout.write(result.stdout);
+        }
       } finally {
         fs.closeSync(stdout);
         if (stderr !== stdout) fs.closeSync(stderr);
@@ -128,12 +157,34 @@ export function runCommittedSecurityChecks(commit, output) {
   }
 }
 
+// Hosted jobs print only the reviewed policy output. They cannot produce an
+// operator summary or qualify a release.
+function auditHostedJob(job) {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'mofacts-lock-audit-'));
+  try {
+    return runDependencyChecks(job, repository, scratch, spec => {
+      const result = spawnSync(spec.executable, spec.args, { cwd: spec.cwd, maxBuffer: 8 * 1024 * 1024,
+        timeout: 15 * 60 * 1000, stdio: ['ignore', spec.output ? 'pipe' : 'inherit', spec.output ? 'ignore' : 'inherit'] });
+      if (result.error || result.signal || (spec.output && ![0, 1].includes(result.status))) {
+        console.error(`Unable to complete ${spec.name}`);
+        return null;
+      }
+      if (spec.output) fs.writeFileSync(spec.output, result.stdout, { flag: 'wx', mode: 0o600 });
+      return result.status;
+    });
+  } finally { fs.rmSync(scratch, { recursive: true }); }
+}
+
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   try {
     if (process.argv.length !== 4) throw new Error('Expected exact commit and new absolute evidence directory');
-    const result = runCommittedSecurityChecks(process.argv[2], process.argv[3]);
-    for (const row of result.results) console.log(`${row.name}: ${row.status}`);
-    process.exitCode = result.status === 'PASS' ? 0 : 1;
+    if (process.argv[2] === '--audit-job') {
+      process.exitCode = auditHostedJob(process.argv[3]) ? 0 : 1;
+    } else {
+      const result = runCommittedSecurityChecks(process.argv[2], process.argv[3]);
+      for (const row of result.results) console.log(`${row.name}: ${row.status}`);
+      process.exitCode = result.status === 'PASS' ? 0 : 1;
+    }
   } catch (error) {
     console.error(`Security execution stopped: ${error.message}`);
     process.exitCode = 1;

@@ -30,6 +30,10 @@ jobs:
           cache: npm
           cache-dependency-path: mofacts/package-lock.json
 
+      - name: Verify dependency lockfile coverage before source capture
+        working-directory: .
+        run: node mofacts/scripts/security-audit/dependency-lockfiles.mjs
+
       - name: Verify CI MongoDB host compatibility
         working-directory: .
         run: node mofacts/scripts/ciMongoReadiness.cjs host

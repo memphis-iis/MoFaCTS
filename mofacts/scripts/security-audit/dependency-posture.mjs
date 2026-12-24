@@ -1,3 +1,5 @@
+import { isDependencyLockfile } from './dependency-lockfiles.mjs';
+
 const SEVERITY_ORDER = ['critical', 'high', 'moderate', 'low', 'info'];
 const REPORT_SEVERITY = { critical: 'CRITICAL', high: 'HIGH', moderate: 'MEDIUM', low: 'LOW', info: 'INFO' };
 
@@ -8,7 +10,7 @@ function validatePolicy(policy) {
   }
   const identities = new Set();
   for (const entry of policy.confirmedBuildExposures) {
-    if (!entry || !['application', 'sidecar-mongo'].includes(entry.lockfile)
+    if (!entry || !isDependencyLockfile(entry.lockfile)
       || typeof entry.package !== 'string' || !/^[A-Za-z0-9@._/+:-]{1,80}$/.test(entry.package)
       || typeof entry.advisoryId !== 'string' || !/^[A-Za-z0-9._:-]{1,80}$/.test(entry.advisoryId)
       || typeof entry.rationaleId !== 'string' || !/^[a-z0-9][a-z0-9.-]{2,79}$/.test(entry.rationaleId)) {
@@ -23,7 +25,7 @@ function validatePolicy(policy) {
 }
 
 export function classifyDevelopmentDependencyPosture(findings, policy, lockfile) {
-  if (!Array.isArray(findings) || !['application', 'sidecar-mongo'].includes(lockfile)) {
+  if (!Array.isArray(findings) || !isDependencyLockfile(lockfile)) {
     throw new Error('development dependency posture input is malformed');
   }
   validatePolicy(policy);

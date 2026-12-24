@@ -1,4 +1,5 @@
 *.sh text eol=lf
+.husky/pre-commit text eol=lf
 *.awk text eol=lf
 *.jq text eol=lf
 Dockerfile text eol=lf

@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { acquireRepositoryToolObservationsV2 } from '../repository/acquireV2.mjs';
+import { dependencyLockfiles } from '../dependency-lockfiles.mjs';
 import { evaluateRepositoryObservationsV2 } from '../repository/observationsV2.mjs';
 import { ACTIVE_AUDIT_CATALOG, readAuditCatalog } from '../../../common/securityAudit/catalogRegistry.ts';
 import { platformImage, revision } from './fixtures/v2Fixtures.mjs';
@@ -14,7 +15,11 @@ const npm = { vulnerabilities: {}, metadata: { vulnerabilities: { info: 0, low: 
 async function fixture(t) {
   const repositoryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'mofacts-repository-acquire-'));
   t.after(() => fs.rm(repositoryDirectory, { recursive: true, force: true }));
-  for (const name of ['mofacts', 'mofacts-mcp-sidecar/services/mongo-mcp']) await fs.mkdir(path.join(repositoryDirectory, name), { recursive: true });
+  for (const { directory } of dependencyLockfiles) {
+    const cwd = path.join(repositoryDirectory, directory);
+    await fs.mkdir(cwd, { recursive: true });
+    for (const file of ['package.json', 'package-lock.json']) await fs.writeFile(path.join(cwd, file), '{}');
+  }
   const calls = [], reports = [];
   const run = async spec => {
     calls.push(spec);
@@ -33,12 +38,14 @@ async function fixture(t) {
   return { calls, reports, options, run, acquire: alternate => acquireRepositoryToolObservationsV2(options, { run: alternate || run }) };
 }
 
-test('V2 repository acquisition wires actual tool protocols, both lockfiles and exact immutable Trivy target sequentially', async t => {
+test('V2 repository acquisition covers all deployed lockfiles and the exact immutable Trivy target sequentially', async t => {
   const { calls, reports, acquire } = await fixture(t), observations = await acquire();
-  assert.equal(calls.length, 6); assert.deepEqual(calls.map(row => row.command), ['gitleaks', 'npm', 'npm', 'npm', 'npm', 'trivy']);
+  assert.deepEqual(calls.map(row => row.command), ['gitleaks', 'npm', 'npm', 'npm', 'npm', 'npm', 'npm', 'trivy']);
   assert.ok(calls.every(row => Object.isFrozen(row.environment)));
   for (const row of calls) assert.deepEqual(row.environment, environment);
-  assert.equal(calls.filter(row => row.command === 'npm' && row.args.includes('--omit=dev')).length, 2);
+  assert.equal(calls.filter(row => row.command === 'npm' && row.args.includes('--omit=dev')).length, 3);
+  assert.equal(calls.filter(row => row.args.includes('--install-strategy=nested')).length, 2);
+  assert.ok(!calls.some(row => row.cwd.endsWith('aws')));
   assert.ok(calls.find(row => row.command === 'gitleaks').args.includes('--redact'));
   const trivy = calls.at(-1); assert.equal(trivy.args.at(-1), platformImage.value);
   assert.deepEqual(trivy.args.slice(2, 4), ['--scanners', 'vuln']);
@@ -90,7 +97,32 @@ test('V2 repository acquisition never substitutes another lockfile directory whe
   const observations = await acquireRepositoryToolObservationsV2(options, { run });
   assert.equal(observations['sidecar-mongo-runtime'].reason, 'configuration');
   assert.equal(observations['sidecar-mongo-development'].reason, 'configuration');
-  assert.equal(calls.filter(row => row.command === 'npm').length, 2);
+  assert.equal(calls.filter(row => row.command === 'npm').length, 4);
+});
+
+test('Docker advisories reach application controls and missing Docker input cannot report a clean application', async t => {
+  const { options, acquire, run } = await fixture(t);
+  const runtime = { example: { severity: 'low', via: [{ source: 10 }] } };
+  const all = { ...runtime, tool: { severity: 'high', via: [{ source: 20 }] } };
+  options.developmentExposurePolicy = { ...policy, confirmedBuildExposures: [
+    { lockfile: 'docker-npm', package: 'tool', advisoryId: '20', rationaleId: 'test-exposure' },
+  ] };
+  const result = await acquire(async spec => {
+    if (!spec.cwd.endsWith('runtime-npm')) return run(spec);
+    const dev = spec.args.includes('--include=dev');
+    const counts = { ...npm.metadata.vulnerabilities, low: 1, high: Number(dev), total: dev ? 2 : 1 };
+    return { exitCode: 1, stdout: Buffer.from(JSON.stringify({
+      vulnerabilities: dev ? all : runtime, metadata: { vulnerabilities: counts },
+    })) };
+  });
+  assert.deepEqual(result['application-runtime'].value.findings, [{ severity: 'low' }]);
+  assert.deepEqual(result['application-development'].value.findings, [{ severity: 'high' }]);
+  assert.deepEqual(result['sidecar-mongo-runtime'].value.findings, []);
+  await fs.unlink(path.join(options.repositoryDirectory, 'deploy/docker/runtime-npm/package-lock.json'));
+  const incomplete = await acquire();
+  assert.equal(incomplete['application-runtime'].reason, 'configuration');
+  assert.equal(incomplete['application-development'].reason, 'configuration');
+  assert.equal(incomplete['sidecar-mongo-runtime'].state, 'observed');
 });
 
 test('V2 repository acquisition rejects secret-bearing or filtering environments before reaching a tool boundary', async t => {

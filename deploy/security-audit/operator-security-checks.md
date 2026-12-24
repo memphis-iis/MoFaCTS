@@ -32,13 +32,58 @@ The clone's private parent is 0700; checkout/test files use the normal Linux
 The four jobs run sequentially and keep independent outcomes:
 
 - Full-history gitleaks, with redaction and a read-only source mount.
-- One source dependency installation with scripts disabled, an explicit
-  deterministic SPARC Tools asset preparation, full lint and
-  typecheck, release-controller lint and Python recovery tests, classified
-  surface check, and the existing complete source-security entry point.
-- Application full/runtime locked dependency audits and the existing reviewed
-  runtime/build-exposure policy.
-- Mongo sidecar full/runtime locked dependency audits and the same policy owner.
+- Source contracts run a single application install with scripts disabled,
+  SPARC Tools asset preparation, full lint and typecheck, release-controller
+  lint and Python recovery tests, the classified surface check and the complete
+  source-security suite. This job also checks lockfile coverage and audits the
+  optional AWS recovery tool without installing it or contacting AWS.
+- Application checks audit both the Meteor application and the separate
+  replacement packages installed into its Docker bundle.
+- Mongo sidecar checks audit the lock shared by the analytics and audit
+  connection services.
+
+## Dependency coverage
+
+The Linux runner and the optional manual workflow share the
+[lockfile inventory](../../mofacts/scripts/security-audit/dependency-lockfiles.mjs).
+From the repository root, check coverage without contacting the registry with
+`node mofacts/scripts/security-audit/dependency-lockfiles.mjs`. The pre-commit
+hook checks staged paths. CI checks the checkout before source capture.
+A missing or unowned lockfile fails coverage. Register a new lockfile with
+its owning job, install layout and audit tests before committing it. A new
+package manager requires a corresponding scanner.
+
+| Audit name | Lockfile directory | Job |
+| --- | --- | --- |
+| `application` | `mofacts/` | Application |
+| `docker-npm` | `deploy/docker/runtime-npm/` | Application, nested install strategy |
+| `sidecar-mongo` | `mofacts-mcp-sidecar/services/mongo-mcp/` | Mongo sidecar |
+| `recovery-aws` | `deploy/security-audit/recovery-transfer/aws/` | Source contracts |
+
+For a diagnostic on a Linux working tree, run the following commands from
+the repository root with the pinned application Node and npm. These read
+lockfiles only. They do not issue an operator summary or release evidence.
+
+```sh
+node deploy/security-audit/run-security-checks.mjs --audit-job source-contracts
+node deploy/security-audit/run-security-checks.mjs --audit-job application
+node deploy/security-audit/run-security-checks.mjs --audit-job sidecar-mongo
+```
+
+Each lockfile receives both a full and a runtime-only npm audit. The operator
+prints the sanitized findings and retains them in `<name>-policy.log`.
+The report gives affected package counts, individual advisory IDs
+and severities, including informational and low findings. A package can have
+several advisories. npm also lists dependent packages that have no separate
+advisory. The release verifier requires the inventory check, all eight JSON
+reports and a passing policy check for every lockfile.
+
+High or critical runtime findings and explicitly reviewed development build
+exposures block these jobs. The recovery tool retains its separate
+[execution checks](recovery-transfer/README.md) and stricter low threshold.
+The deployed-system audit measures the application and Docker replacement
+graphs together and the sidecar separately. Recovery tooling remains outside
+the deployed application.
 
 Audit exit 1 supplies advisory data to the policy checker. Other execution
 failures, malformed reports and policy failures remain failures. Every job must

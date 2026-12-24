@@ -63,7 +63,9 @@ assert_package_version "$MINIFIER_CSS_NPM_ROOT/postcss/package.json" '8.5.1'
 assert_package_version "$MINIFIER_CSS_NPM_ROOT/nanoid/package.json" '3.3.15'
 assert_package_version "$MINIFIER_CSS_NPM_ROOT/source-map-js/package.json" '1.2.1'
 assert_package_version "$MINIFIER_CSS_NPM_ROOT/svgo/package.json" '2.8.2'
+assert_package_version "$MINIFIER_CSS_NPM_ROOT/css-select/package.json" '4.3.0'
 assert_package_version "$MINIFIER_CSS_NPM_ROOT/css-what/package.json" '6.2.2'
+assert_package_version "$MINIFIER_CSS_NPM_ROOT/domutils/package.json" '2.8.0'
 assert_package_version "$MONGO_NPM_ROOT/mongodb/package.json" '6.16.0'
 assert_package_version "$MINIFIER_CSS_NPM_ROOT/browserslist/package.json" '4.28.4'
 DDP_NPM_ROOT="$SERVER_NPM_ROOT/ddp-server/node_modules"
@@ -92,7 +94,11 @@ replace_package "$WEBAPP_NPM_ROOT" tmp
 replace_package "$SOCKJS_NPM_ROOT" websocket-driver
 replace_package "$WEBAPP_NPM_ROOT" cookie
 replace_package "$MONGO_NPM_ROOT" mongodb
+# Meteor installs the selector stack as siblings of SVGO. Replace those
+# actual files as well as the consumer, leaving one shared patched version.
+replace_package "$MINIFIER_CSS_NPM_ROOT" css-select
 replace_package "$MINIFIER_CSS_NPM_ROOT" css-what
+replace_package "$MINIFIER_CSS_NPM_ROOT" domutils
 for owner in logging ecmascript ecmascript-runtime; do
   replace_package "$SERVER_NPM_ROOT/$owner/node_modules" @babel/runtime
 done
@@ -136,6 +142,11 @@ const nodemailer = require(emailRoot + '/nodemailer');
 const emailRequire = createRequire(emailRoot + '/package.json');
 const resolveFromSvgo = createRequire(minifierRoot + '/svgo/package.json');
 const resolveFromCssSelect = createRequire(resolveFromSvgo.resolve('css-select'));
+const resolveFromMinifier = createRequire(minifierRoot + '/postcss-svgo/package.json');
+assert.equal(resolveFromMinifier.resolve('svgo'), require.resolve(minifierRoot + '/svgo'));
+assert.equal(resolveFromSvgo.resolve('css-select'), resolveFromMinifier.resolve('css-select'));
+assert.equal(resolveFromCssSelect.resolve('domutils'), resolveFromMinifier.resolve('domutils'));
+assert.equal(resolveFromCssSelect.resolve('css-what'), resolveFromMinifier.resolve('css-what'));
 assert.equal(resolveFromCssSelect('css-what/package.json').version, '8.1.0');
 const { parse, stringify } = resolveFromCssSelect('css-what');
 assert.equal(stringify(parse('svg > path[data-kind="line"]')), 'svg > path[data-kind="line"]');
@@ -148,7 +159,22 @@ temporaryFile.removeCallback();
 const css = postcss.parse('a{color:red}', { from: 'input.css' }).toResult({ map: { inline: false } });
 if (css.root.nodes.length !== 1 || css.map.toJSON().sources.length !== 1) throw new Error('Patched PostCSS source map check failed');
 if (nanoid(8).length !== 8) throw new Error('Patched nanoid failed its runtime load check');
-if (!optimize('<svg xmlns="http://www.w3.org/2000/svg"/>').data) throw new Error('Patched SVGO failed its runtime load check');
+const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20">' +
+  '<style>g > path[data-kind="line"] {fill:red} .note {fill:blue}</style>' +
+  '<g><path data-kind="line" d="M0 0L20 20"/><path class="note" d="M10 10L25 15"/></g></svg>';
+const inlined = optimize(svg, { plugins: ['inlineStyles'] }).data;
+assert.match(inlined, /<path [^>]*data-kind="line"[^>]*style="fill:red"/);
+assert.match(inlined, /<path [^>]*style="fill:blue"/);
+assert.doesNotMatch(inlined, /<style/);
+const cssnano = require(minifierRoot + '/cssnano');
+const input = '.lesson { background-image:url("data:image/svg+xml,' + encodeURIComponent(svg) + '") }';
+postcss([cssnano()]).process(input, { from: undefined }).then(result => {
+  assert.equal(result.warnings().length, 0);
+  const output = decodeURIComponent(result.css);
+  assert.match(output, /fill:red/);
+  assert.match(output, /fill:#00f/);
+  assert.doesNotMatch(output, /<style/);
+}).catch(error => { console.error(error); process.exitCode = 1; });
 if (!Array.isArray(browserslist('defaults')) || browserslist('defaults').length === 0) throw new Error('Patched browserslist failed its runtime load check');
 if (emailRequire('nodemailer/lib/well-known')('gmail')?.host !== 'smtp.gmail.com') throw new Error('Nodemailer service lookup check failed');
 const transport = nodemailer.createTransport({ jsonTransport: true });

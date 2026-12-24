@@ -5,6 +5,7 @@ import { parseAuditIdentity } from '../../../common/securityAudit/reportIdentity
 import { readCiFile, realDirectory } from '../qualification/collectCiEvidence.mjs';
 import { runRepositoryCommandV2 } from './commandV2.mjs';
 import { auditToolEnvironmentV2 } from '../core/childEnvironmentV2.mjs';
+import { dependencyAuditArgs, dependencyLockfiles } from '../dependency-lockfiles.mjs';
 import { parseGitleaksRepositoryObservationV2, parseNpmRepositoryObservationsV2,
   parseTrivyRepositoryObservationV2 } from './observationsV2.mjs';
 
@@ -12,6 +13,19 @@ const unavailable = reason => ({ state: 'unavailable', reason });
 const failed = result => result?.failure ? unavailable(result.failure === 'timeout' ? 'timeout'
   : result.failure === 'command-unavailable' ? 'tool-unavailable' : 'evidence-incomplete') : undefined;
 const invalid = () => { throw new Error('Repository acquisition did not complete'); };
+
+// Combine only after evaluating each lockfile's own development exposure
+// policy. One missing input leaves that scope unavailable for the whole group.
+function addScope(previous, current, development) {
+  if (!previous || current.state === 'unavailable') return current;
+  if (previous.state === 'unavailable') return previous;
+  const value = { findings: [...previous.value.findings, ...current.value.findings] };
+  if (development) {
+    value.maintenanceAdvisoryPackageCount = previous.value.maintenanceAdvisoryPackageCount
+      + current.value.maintenanceAdvisoryPackageCount;
+  }
+  return { state: 'observed', value };
+}
 
 // Explicit, unscheduled acquisition. Imports perform no tool or network work.
 // Source/fixture/image qualification belongs to the coordinator, not this raw
@@ -42,22 +56,31 @@ export async function acquireRepositoryToolObservationsV2({ repositoryDirectory,
       || parseGitleaksRepositoryObservationV2(await reportResult(git, gitReport));
     // Sequential commands preserve bounded workstation/CI memory use; the raw
     // parser retains a valid runtime result when the independent all-graph fails.
-    for (const [lockfile, directory] of [['application', path.join(root, 'mofacts')],
-      ['sidecar-mongo', path.join(root, 'mofacts-mcp-sidecar', 'services', 'mongo-mcp')]]) {
+    // The recovery utility belongs to repository source checks. It is absent
+    // from the deployed application and sidecar measured by these controls.
+    for (const lock of dependencyLockfiles.filter(row => row.job !== 'source-contracts')) {
+      const { job, name: lockfile } = lock;
       let cwd;
-      try { cwd = await realDirectory(directory); }
-      catch {
-        observations[`${lockfile}-runtime`] = unavailable('configuration');
-        observations[`${lockfile}-development`] = unavailable('configuration'); continue;
+      try {
+        cwd = await realDirectory(path.join(root, lock.directory));
+        for (const file of ['package.json', 'package-lock.json']) {
+          if (!(await fs.lstat(path.join(cwd, file))).isFile()) invalid();
+        }
+      } catch {
+        observations[`${job}-runtime`] = unavailable('configuration');
+        observations[`${job}-development`] = unavailable('configuration'); continue;
       }
-      const runtime = await run('npm', ['audit', '--json', '--package-lock-only', '--omit=dev'], cwd, 15 * 60 * 1000);
-      const all = await run('npm', ['audit', '--json', '--package-lock-only'], cwd, 15 * 60 * 1000);
+      const runtime = await run('npm', dependencyAuditArgs(lock, true), cwd, 15 * 60 * 1000);
+      const all = await run('npm', dependencyAuditArgs(lock, false), cwd, 15 * 60 * 1000);
       const parsed = parseNpmRepositoryObservationsV2({ runtime, all, policy: developmentExposurePolicy, lockfile });
       if (failed(runtime)) {
         parsed[`${lockfile}-runtime`] = failed(runtime);
         parsed[`${lockfile}-development`] = unavailable('evidence-incomplete');
       } else if (failed(all)) parsed[`${lockfile}-development`] = failed(all);
-      Object.assign(observations, parsed);
+      for (const scope of ['runtime', 'development']) {
+        const group = `${job}-${scope}`;
+        observations[group] = addScope(observations[group], parsed[`${lockfile}-${scope}`], scope === 'development');
+      }
     }
     try { parseAuditIdentity({ state: 'observed', value: runtimeImage }, 'platform-image'); }
     catch { observations['runtime-image'] = unavailable('identity-unavailable'); return observations; }

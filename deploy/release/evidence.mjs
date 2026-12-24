@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { readCiFile } from '../../mofacts/scripts/security-audit/qualification/collectCiEvidence.mjs';
+import { dependencyLockfiles } from '../../mofacts/scripts/security-audit/dependency-lockfiles.mjs';
 import { validateBuildVerificationBundle } from '../../mofacts/scripts/security-audit/qualification/imageVerificationBundle.mjs';
 import { observeEmbeddedBuildIdentity } from '../../mofacts/common/securityAudit/buildIdentity.ts';
 import { verifyProductionCandidate } from '../../mofacts/scripts/security-audit/qualification/verifyProductionCandidate.mjs';
@@ -62,11 +63,16 @@ export async function verifySourceEvidence(operation, pins) {
 
 export function assertSourceCommands(security) {
   const required = ['gitleaks', 'source-install', 'source-lint', 'source-typecheck', 'release-lint',
-    'release-recovery-tests', 'source-surfaces', 'source-tests', 'application-policy', 'sidecar-mongo-policy'];
-  if (!Array.isArray(security.commands) || required.some(name => {
+    'release-recovery-tests', 'source-surfaces', 'source-tests', 'lockfile-inventory',
+    ...dependencyLockfiles.map(lock => `${lock.name}-policy`)];
+  const audits = dependencyLockfiles.flatMap(lock => [`${lock.name}-all`, `${lock.name}-runtime`]);
+  const retained = name => security.artifacts.filter(row => row.name === name).length === 1;
+  if (!Array.isArray(security.commands) || !Array.isArray(security.artifacts) || [...required, ...audits].some(name => {
     const matches = security.commands.filter(row => row.name === name);
-    return matches.length !== 1 || matches[0].exitCode !== 0 || matches[0].executionError !== false
-      || !security.artifacts.some(row => row.name === `${name}.log`);
+    const audit = audits.includes(name);
+    // An advisory exit is valid only alongside a successful policy check.
+    return matches.length !== 1 || !(audit ? [0, 1] : [0]).includes(matches[0].exitCode)
+      || matches[0].executionError !== false || !retained(`${name}.log`) || (audit && !retained(`${name}.json`));
   })) throw Error('Exact-source lint, typecheck, recovery and Security command evidence required');
 }
 
