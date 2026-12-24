@@ -1,5 +1,6 @@
 import { EVENTS, STATES } from './constants';
 import { assign } from 'xstate';
+import { beginTrialCommit, finishTrialCommit } from './trialRecovery';
 import type { UpdateEngineDoneArgs } from './contentRuntimeMachineTypes';
 import {
   markIncomingPreparationFailed,
@@ -46,7 +47,7 @@ export const contentRuntimeMachineTransitionState = {
       ],
     },
     logging: {
-      entry: ['markFeedbackEnd', 'markTrialEnd', 'logStateTransition'],
+      entry: [beginTrialCommit, 'markFeedbackEnd', 'markTrialEnd', 'logStateTransition'],
       invoke: {
         id: 'historyLoggingService',
         src: 'historyLoggingService',
@@ -55,10 +56,7 @@ export const contentRuntimeMachineTransitionState = {
           target: 'updatingState',
           actions: ['logStateTransition'],
         },
-        onError: {
-          target: `#contentRuntimeMachine.${STATES.ERROR}`,
-          actions: ['logError', 'logStateTransition'],
-        },
+        onError: { target: '#contentRuntimeMachine.trialSaveFailed.history' },
       },
     },
     updatingState: {
@@ -71,10 +69,7 @@ export const contentRuntimeMachineTransitionState = {
           target: 'trackingPerformance',
           actions: ['logStateTransition'],
         },
-        onError: {
-          target: `#contentRuntimeMachine.${STATES.ERROR}`,
-          actions: ['logError', 'logStateTransition'],
-        },
+        onError: { target: '#contentRuntimeMachine.trialSaveFailed.state' },
       },
     },
     trackingPerformance: {
@@ -86,18 +81,18 @@ export const contentRuntimeMachineTransitionState = {
         onDone: [
           {
             guard: ({ event }: { event: { output?: { status?: string } } }) => event.output?.status === 'error',
-            target: '#contentRuntimeMachine.error',
-            actions: [assign({ errorMessage: () => 'The trial engine update failed' }), 'logError'],
+            target: '#contentRuntimeMachine.trialSaveFailed.engine',
           },
           {
             guard: ({ context }: { context: { navigationRequested?: boolean } }) => context.navigationRequested === true,
             target: '#contentRuntimeMachine.navigationReady',
-            actions: [assign({ unitFinished: ({ event }: UpdateEngineDoneArgs) => event.output?.unitFinished === true }), 'logStateTransition'],
+            actions: [finishTrialCommit, assign({ unitFinished: ({ event }: UpdateEngineDoneArgs) => event.output?.unitFinished === true }), 'logStateTransition'],
           },
           {
             guard: engineUpdateFinishedUnit,
             target: '#contentRuntimeMachine.transition.fadingOut',
             actions: [
+              finishTrialCommit,
               'logStateTransition',
               markUnitFinishedAfterEngineUpdate,
             ],
@@ -106,6 +101,7 @@ export const contentRuntimeMachineTransitionState = {
             guard: 'isVideoSession',
             target: '#contentRuntimeMachine.videoWaiting',
             actions: [
+              finishTrialCommit,
               'incrementQuestionIndex',
               resumeVideoSessionAfterQuestion,
               'clearFeedback',
@@ -117,17 +113,14 @@ export const contentRuntimeMachineTransitionState = {
           {
             guard: 'hasPreparedTrial',
             target: '#contentRuntimeMachine.transition.fadingOut',
-            actions: ['logStateTransition'],
+            actions: [finishTrialCommit, 'logStateTransition'],
           },
           {
             target: 'fadingOut',
-            actions: ['incrementQuestionIndex', 'logStateTransition'],
+            actions: [finishTrialCommit, 'incrementQuestionIndex', 'logStateTransition'],
           },
         ],
-        onError: {
-          target: '#contentRuntimeMachine.error',
-          actions: ['setErrorMessage', 'logError'],
-        },
+        onError: { target: '#contentRuntimeMachine.trialSaveFailed.engine' },
       },
     },
     prepareIncoming: {

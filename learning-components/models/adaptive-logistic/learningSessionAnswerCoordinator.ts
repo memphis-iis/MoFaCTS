@@ -26,8 +26,6 @@ export async function applyLearningSessionAnswer(params: {
   const answerText = stripSpacesAndLowerCase(params.getDisplayAnswerText(
     cluster.stims[params.currentStimIndex].correctResponse));
 
-  params.updateCurStudentPerformance(params.wasCorrect, params.practiceTime, params.testType);
-
   const currentStimProbability = stim.probabilityEstimate;
 
   params.log(2, 'cardAnswered, curTrialInfo:', currentStimProbability, card, stim);
@@ -43,6 +41,7 @@ export async function applyLearningSessionAnswer(params: {
     wasCorrect: params.wasCorrect,
     testType: params.testType,
     answerText,
+    updatePerformance: () => params.updateCurStudentPerformance(params.wasCorrect, params.practiceTime, params.testType),
     onMissingResponseMetrics: () => params.log(1, 'COULD NOT STORE RESPONSE METRICS',
         answerText,
         params.currentStimIndex,

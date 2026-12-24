@@ -225,7 +225,7 @@ export function createSystemMethods(deps: SystemMethodsDeps) {
         { $set: { key: SERVER_VERBOSITY_SETTING.key, value: parsedLevel } },
       );
       deps.setVerbosityLevel(parsedLevel);
-      deps.serverConsole('Server verbosity level changed to ' + parsedLevel + ' by ' + this.userId);
+      deps.serverConsole('Server verbosity level changed to ' + parsedLevel);
       return parsedLevel;
     },
 
@@ -244,7 +244,7 @@ export function createSystemMethods(deps: SystemMethodsDeps) {
         { $set: { key: CLIENT_VERBOSITY_SETTING.key, value: parsedLevel } }
       );
 
-      deps.serverConsole(`Client verbosity level changed to ${parsedLevel} by ${this.userId}`);
+      deps.serverConsole(`Client verbosity level changed to ${parsedLevel}`);
       return parsedLevel;
     },
 

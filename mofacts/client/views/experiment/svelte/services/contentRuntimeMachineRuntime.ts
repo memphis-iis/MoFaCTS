@@ -19,6 +19,16 @@ export type ContentRuntimeMachineRuntimeController = {
   prepareToLeave: () => Promise<void>;
 };
 
+export class TrialSavePendingError extends Error {
+  constructor() { super('The accepted trial could not be saved'); }
+}
+
+function navigationDecision(snapshot: ContentRuntimeMachineSnapshot): 'blocked' | 'ready' | 'waiting' {
+  if (snapshot.matches('trialSaveFailed')) return 'blocked';
+  if (snapshot.matches('error')) return snapshot.context.pendingTrial ? 'blocked' : 'ready';
+  return snapshot.matches('navigationReady') ? 'ready' : 'waiting';
+}
+
 const activeLearningFlushes = new Set<() => Promise<void>>();
 
 export function registerActiveLearningFlush(flush: () => Promise<void>): () => void {
@@ -93,17 +103,16 @@ export function createContentRuntimeMachineRuntimeController({
   let startDispatched = false;
   let leaving: Promise<void> | null = null;
   let cancelLeave: (() => void) | null = null;
-  let leaveFailure: Error | null = null;
 
   function prepareToLeave(): Promise<void> {
     if (leaving) return leaving;
-    if (leaveFailure) return Promise.reject(leaveFailure);
     if (!actor) return Promise.resolve();
     if (!actor.getSnapshot || !actor.subscribe || !actor.send) {
       return Promise.reject(new Error('Active learner runtime cannot acknowledge its pending trial'));
     }
-    const initial = actor.getSnapshot();
-    if (initial.matches('navigationReady') || initial.matches('error')) return Promise.resolve();
+    const initial = navigationDecision(actor.getSnapshot());
+    if (initial === 'blocked') return Promise.reject(new TrialSavePendingError());
+    if (initial === 'ready') return Promise.resolve();
     const currentActor = actor;
     leaving = new Promise<void>((resolve, reject) => {
       let leaveSubscription: { unsubscribe: () => void } | undefined;
@@ -113,19 +122,14 @@ export function createContentRuntimeMachineRuntimeController({
         finished = true;
         leaveSubscription?.unsubscribe();
         cancelLeave = null;
-        if (error) {
-          leaveFailure = error;
-          reject(error);
-        } else resolve();
+        if (error) reject(error);
+        else resolve();
       };
       cancelLeave = () => finish(new Error('Learner runtime stopped before its trial was saved'));
       const check = (snapshot: ContentRuntimeMachineSnapshot) => {
-        if (snapshot.matches('error')) {
-          finish(new Error('The accepted trial could not be saved'));
-        } else if (snapshot.matches('navigationReady')) {
-          // History, resume state and engine update have all completed; no next trial starts.
-          finish();
-        }
+        const decision = navigationDecision(snapshot);
+        if (decision === 'blocked') finish(new TrialSavePendingError());
+        else if (decision === 'ready') finish();
       };
       leaveSubscription = currentActor.subscribe!(check);
       if (finished) leaveSubscription.unsubscribe();
@@ -148,7 +152,7 @@ export function createContentRuntimeMachineRuntimeController({
     if (!subscription && typeof actor.subscribe === 'function') {
       subscription = actor.subscribe((snapshot) => {
         setState(snapshot);
-        if (snapshot.matches('error')) onRuntimeError?.();
+        if (snapshot.matches('error') || snapshot.matches('trialSaveFailed')) onRuntimeError?.();
         if (!startDispatched && snapshot?.matches?.('idle.ready')) {
           startDispatched = true;
           sendStartEvent(getStartEvent());
@@ -163,7 +167,6 @@ export function createContentRuntimeMachineRuntimeController({
 
   function stop(): void {
     cancelLeave?.();
-    leaveFailure = null;
     if (subscription && typeof subscription.unsubscribe === 'function') {
       subscription.unsubscribe();
     }

@@ -10,9 +10,49 @@ export interface ApplyAnswerUpdateParams {
   readonly testType: string;
   readonly answerText: string;
   readonly onMissingResponseMetrics: () => void;
+  readonly updatePerformance?: () => void;
+}
+
+// Keep the existing card/stimulus objects and arrays shared by the live engine.
+// A retry must start from the state before this observation, even when a later
+// response metric or the application performance update fails. Retain only
+// changed scalar values and array lengths for this synchronous update.
+class AnswerChanges {
+  private readonly undo: Array<() => void> = [];
+
+  set(target: Record<string, any>, key: string, next: unknown): void {
+    const previous = target[key];
+    const existed = Object.hasOwn(target, key);
+    target[key] = next;
+    this.undo.push(() => {
+      if (existed) target[key] = previous;
+      else delete target[key];
+    });
+  }
+
+  append(values: number[], value: number): void {
+    const length = values.length;
+    values.push(value);
+    this.undo.push(() => { values.length = length; });
+  }
+
+  rollback(): void {
+    for (const revert of this.undo.reverse()) revert();
+  }
 }
 
 export function applyAnswerUpdate(params: ApplyAnswerUpdateParams): void {
+  const changes = new AnswerChanges();
+  try {
+    applyObservation(params, changes);
+    params.updatePerformance?.();
+  } catch (error) {
+    changes.rollback();
+    throw error;
+  }
+}
+
+function applyObservation(params: ApplyAnswerUpdateParams, changes: AnswerChanges): void {
   if (!Number.isFinite(params.timestamp) || params.timestamp < 1) {
     throw new Error('Adaptive logistic answer update requires a valid event timestamp');
   }
@@ -26,79 +66,79 @@ export function applyAnswerUpdate(params: ApplyAnswerUpdateParams): void {
     if (!target) {
       continue;
     }
-    target.lastSeen = params.timestamp;
+    changes.set(target, 'lastSeen', params.timestamp);
     if (!Number.isFinite(Number(target.firstSeen)) || Number(target.firstSeen) < 1) {
-      target.firstSeen = params.timestamp;
+      changes.set(target, 'firstSeen', params.timestamp);
     }
     if (!Array.isArray(target.timeHistory)) {
       throw new Error('Adaptive logistic answer update requires initialized timeHistory');
     }
-    target.timeHistory.push(params.timestamp);
+    changes.append(target.timeHistory, params.timestamp);
   }
-  card.hasBeenIntroduced = true;
-  stim.hasBeenIntroduced = true;
-  card.trialsSinceLastSeen = 0;
+  changes.set(card, 'hasBeenIntroduced', true);
+  changes.set(stim, 'hasBeenIntroduced', true);
+  changes.set(card, 'trialsSinceLastSeen', 0);
 
   for (let i = 0; i < params.cards.length; i++) {
     const otherCard = params.cards[i];
     if (i !== params.selectedClusterIndex && otherCard.hasBeenIntroduced) {
-      otherCard.trialsSinceLastSeen += 1;
+      changes.set(otherCard, 'trialsSinceLastSeen', otherCard.trialsSinceLastSeen + 1);
     }
     if (otherCard.firstSeen > 0) {
       if (i != params.selectedClusterIndex) {
-        otherCard.otherPracticeTime += params.practiceTime;
+        changes.set(otherCard, 'otherPracticeTime', otherCard.otherPracticeTime + params.practiceTime);
         for (const otherStim of otherCard.stims) {
-          otherStim.otherPracticeTime += params.practiceTime;
+          changes.set(otherStim, 'otherPracticeTime', otherStim.otherPracticeTime + params.practiceTime);
         }
       } else {
         for (let j = 0; j < otherCard.stims.length; j++) {
           const otherStim = otherCard.stims[j];
           if (j != params.currentStimIndex) {
-            otherStim.otherPracticeTime += params.practiceTime;
+            changes.set(otherStim, 'otherPracticeTime', otherStim.otherPracticeTime + params.practiceTime);
           }
         }
       }
     }
   }
 
-  stim.totalPracticeDuration += params.practiceTime;
-  stim.allTimeTotalPracticeDuration += params.practiceTime;
-  stim.timesSeen += 1;
+  changes.set(stim, 'totalPracticeDuration', stim.totalPracticeDuration + params.practiceTime);
+  changes.set(stim, 'allTimeTotalPracticeDuration', stim.allTimeTotalPracticeDuration + params.practiceTime);
+  changes.set(stim, 'timesSeen', stim.timesSeen + 1);
 
   if (params.testType === "s") {
-    card.priorStudy += 1;
-    stim.priorStudy += 1;
+    changes.set(card, 'priorStudy', card.priorStudy + 1);
+    changes.set(stim, 'priorStudy', stim.priorStudy + 1);
     if (response) {
-      response.priorStudy += 1;
+      changes.set(response, 'priorStudy', response.priorStudy + 1);
     }
     return;
   }
 
-  params.cardProbabilities.numQuestionsAnswered += 1;
-  params.cardProbabilities.numQuestionsAnsweredCurrentSession += 1;
+  changes.set(params.cardProbabilities, 'numQuestionsAnswered', params.cardProbabilities.numQuestionsAnswered + 1);
+  changes.set(params.cardProbabilities, 'numQuestionsAnsweredCurrentSession', params.cardProbabilities.numQuestionsAnsweredCurrentSession + 1);
   if (params.wasCorrect) {
-    params.cardProbabilities.numCorrectAnswers += 1;
+    changes.set(params.cardProbabilities, 'numCorrectAnswers', params.cardProbabilities.numCorrectAnswers + 1);
   }
 
   if (params.wasCorrect) {
-    card.priorCorrect += 1;
-    card.allTimeCorrect += 1;
-    stim.priorCorrect += 1;
-    stim.curSessionPriorCorrect += 1;
-    stim.allTimeCorrect += 1;
-    stim.crowdStimSuccessCount = Number(stim.crowdStimSuccessCount || 0) + 1;
+    changes.set(card, 'priorCorrect', card.priorCorrect + 1);
+    changes.set(card, 'allTimeCorrect', card.allTimeCorrect + 1);
+    changes.set(stim, 'priorCorrect', stim.priorCorrect + 1);
+    changes.set(stim, 'curSessionPriorCorrect', stim.curSessionPriorCorrect + 1);
+    changes.set(stim, 'allTimeCorrect', stim.allTimeCorrect + 1);
+    changes.set(stim, 'crowdStimSuccessCount', Number(stim.crowdStimSuccessCount || 0) + 1);
   } else {
-    card.priorIncorrect += 1;
-    card.allTimeIncorrect += 1;
-    stim.priorIncorrect += 1;
-    stim.curSessionPriorIncorrect += 1;
-    stim.allTimeIncorrect += 1;
-    stim.crowdStimFailureCount = Number(stim.crowdStimFailureCount || 0) + 1;
+    changes.set(card, 'priorIncorrect', card.priorIncorrect + 1);
+    changes.set(card, 'allTimeIncorrect', card.allTimeIncorrect + 1);
+    changes.set(stim, 'priorIncorrect', stim.priorIncorrect + 1);
+    changes.set(stim, 'curSessionPriorIncorrect', stim.curSessionPriorIncorrect + 1);
+    changes.set(stim, 'allTimeIncorrect', stim.allTimeIncorrect + 1);
+    changes.set(stim, 'crowdStimFailureCount', Number(stim.crowdStimFailureCount || 0) + 1);
   }
-  stim.crowdStimTotalTests = Number(stim.crowdStimTotalTests || 0) + 1;
+  changes.set(stim, 'crowdStimTotalTests', Number(stim.crowdStimTotalTests || 0) + 1);
 
-  card.outcomeStack.push(params.wasCorrect ? 1 : 0);
-  stim.outcomeStack.push(params.wasCorrect ? 1 : 0);
+  changes.append(card.outcomeStack, params.wasCorrect ? 1 : 0);
+  changes.append(stim.outcomeStack, params.wasCorrect ? 1 : 0);
 
   if (!params.answerText) {
     return;
@@ -106,14 +146,14 @@ export function applyAnswerUpdate(params: ApplyAnswerUpdateParams): void {
 
   if (response) {
     if (params.wasCorrect) {
-      response.priorCorrect += 1;
-      response.allTimeCorrect += 1;
+      changes.set(response, 'priorCorrect', response.priorCorrect + 1);
+      changes.set(response, 'allTimeCorrect', response.allTimeCorrect + 1);
     } else {
-      response.priorIncorrect += 1;
-      response.allTimeIncorrect += 1;
+      changes.set(response, 'priorIncorrect', response.priorIncorrect + 1);
+      changes.set(response, 'allTimeIncorrect', response.allTimeIncorrect + 1);
     }
 
-    response.outcomeStack.push(params.wasCorrect ? 1 : 0);
+    changes.append(response.outcomeStack, params.wasCorrect ? 1 : 0);
   } else {
     params.onMissingResponseMetrics();
   }

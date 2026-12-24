@@ -319,12 +319,7 @@ export function createContentMethods(deps: ContentMethodsDeps) {
         return { link: result.link };
       } catch (error: unknown) {
         const errorMessage = error instanceof Error ? error.message : String(error);
-        deps.serverConsole('[Package Download] Failed to build current package export', {
-          tdfId,
-          userId: this.userId,
-          error: errorMessage,
-          stack: error instanceof Error ? error.stack : undefined,
-        });
+        deps.serverConsole('[Package Download] Failed to build current package export');
         if (error instanceof Meteor.Error) {
           throw error;
         }

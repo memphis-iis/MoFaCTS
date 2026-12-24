@@ -660,7 +660,6 @@ export function createAdminMethods(deps: AdminMethodsDeps) {
 
     insertNewUsers: async function(this: MethodContext, filename: string, filecontents: string) {
       await deps.requireAdminUser(this.userId, 'Only admins can bulk import users');
-      deps.serverConsole('insertNewUsers: ' + filename);
 
       check(filename, String);
       check(filecontents, String);

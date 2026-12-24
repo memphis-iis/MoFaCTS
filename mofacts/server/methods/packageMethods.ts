@@ -215,11 +215,11 @@ export function createPackageService(deps: PackageMethodsDeps) {
   }
 
   async function getResponseKCMapForTdf(tdfId: string) {
-    deps.serverConsole('getResponseKCMapForTdf', tdfId);
+    deps.serverConsole('getResponseKCMapForTdf');
 
     const tdf = await deps.Tdfs.findOneAsync({_id: tdfId});
     if (!tdf || !tdf.stimuli) {
-      deps.serverConsole('getResponseKCMapForTdf: TDF not found or has no stimuli', tdfId);
+      deps.serverConsole('getResponseKCMapForTdf: TDF not found or has no stimuli');
       return {};
     }
 
@@ -588,7 +588,7 @@ export function createPackageService(deps: PackageMethodsDeps) {
     if (!stimuliSetId) {
       stimuliSetId = deps.allocateNextStimuliSetId();
     }
-    deps.serverConsole('getAssociatedStimSetIdForStimFile', stimulusFileName, stimuliSetId);
+    deps.serverConsole('getAssociatedStimSetIdForStimFile');
 
     const oldStimFormat = {
       'fileName': stimulusFileName,
@@ -702,7 +702,7 @@ export function createPackageService(deps: PackageMethodsDeps) {
       ...(prev?.content?.createdAt ? { createdAt: prev.content.createdAt } : {}),
     };
     const formattedStims: unknown[] = [];
-    deps.serverConsole('getAssociatedStimSetIdForStimFile', stimulusFileName, stimuliSetId);
+    deps.serverConsole('getAssociatedStimSetIdForStimFile');
     const oldStimFormat = {
       'fileName': stimulusFileName,
       'stimuli': stimJSON,
@@ -948,7 +948,7 @@ export function createPackageService(deps: PackageMethodsDeps) {
     });
     if (updated !== 1) throw new Meteor.Error('tdf-revision-conflict', 'This lesson changed during saving. Reload it and review your update again.');
 
-    deps.serverConsole('saveTdfStimuli: Updated TDF', tdfId, 'with', stimuliToSave.length, 'stimuli');
+    deps.serverConsole('saveTdfStimuli: Updated TDF', 'with', stimuliToSave.length, 'stimuli');
 
     return { success: true, stimuliCount: stimuliToSave.length };
   }
@@ -1074,7 +1074,7 @@ export function createPackageService(deps: PackageMethodsDeps) {
     });
     if (updated !== 1) throw new Meteor.Error('tdf-revision-conflict', 'This lesson changed during saving. Reload it and review your update again.');
 
-    deps.serverConsole('saveTdfContent: Updated TDF', tdfId, 'lesson:', tdfContentToSave.tdfs?.tutor?.setspec?.lessonname || '');
+    deps.serverConsole('saveTdfContent: Updated TDF');
 
     return { success: true };
   }

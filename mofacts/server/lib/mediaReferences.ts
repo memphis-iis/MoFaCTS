@@ -302,13 +302,7 @@ export function createMediaReferenceHelpers(deps: MediaReferenceDeps) {
       requireUploadedMediaMatch: options.requireUploadedMediaMatch
     });
     if (!result.found) {
-      deps.serverConsole('[Instruction Media Resolve] Scoped asset not found', {
-        src,
-        normalized: result.parsed.normalized,
-        filename: result.parsed.fileName,
-        assetId: result.parsed.assetId,
-        stimuliSetId: stimuliSetId ?? null
-      });
+      deps.serverConsole('[Instruction Media Resolve] Scoped asset not found');
       return null;
     }
     return result.resolved;
@@ -348,11 +342,7 @@ export function createMediaReferenceHelpers(deps: MediaReferenceDeps) {
             if (options.rejectUnresolved) {
               throw new Meteor.Error('invalid-media-reference', `Unresolved instruction media reference: ${src}`);
             }
-            deps.serverConsole('[Instruction Media Rewrite] No scoped replacement found', {
-              fieldName,
-              src,
-              stimuliSetId: stimuliSetId ?? null
-            });
+            deps.serverConsole('[Instruction Media Rewrite] No scoped replacement found', { fieldName });
           }
         }
         unit[fieldName] = updatedFieldValue;

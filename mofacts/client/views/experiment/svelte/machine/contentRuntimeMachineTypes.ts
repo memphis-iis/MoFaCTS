@@ -1,5 +1,6 @@
 import { DEFAULT_DELIVERY_SETTINGS, SR_CONFIG } from './constants';
 import type { SparcControllerResult } from '../services/sparcController';
+import type { PendingTrial } from '../services/pendingTrial';
 
 export type DeliverySettings = typeof DEFAULT_DELIVERY_SETTINGS & Record<string, unknown>;
 export type PreparedAdvanceMode = 'none' | 'seamless' | 'direct';
@@ -59,6 +60,7 @@ export interface PreparedAdvanceResult extends CardSelectionResult {
 
 export interface ContentRuntimeMachineContext {
   navigationRequested: boolean;
+  pendingTrial?: PendingTrial | undefined;
   currentDisplay: CurrentDisplay;
   questionDisplay: CurrentDisplay | undefined;
   currentAnswer: string;

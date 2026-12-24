@@ -130,7 +130,6 @@ function sessionCleanUp() {
     clientConsole(1, '[Session] Skipping unit state cleanup on /content to avoid init race', {
       reason: fromInstructions ? 'instructions-transition' : 'content-bootstrap',
       currentUnitNumber: Session.get('currentUnitNumber'),
-      currentTdfUnit: Session.get('currentTdfUnit')?.unitname,
     });
 
     resetSharedCardRuntimeState({ preserveCardEntryContext: true });
@@ -145,10 +144,7 @@ function sessionCleanUp() {
   clearSparcReplayCachesForCleanup();
   clearCurrentLearningAttemptId();
 
-  clientConsole(1, '[Session] Clearing currentTdfUnit during session cleanup', {
-    path: document?.location?.pathname,
-    stack: new Error().stack,
-  });
+  clientConsole(1, '[Session] Clearing currentTdfUnit during session cleanup');
   applySessionCleanupEntries(Session, FULL_LAUNCH_SESSION_DEFAULTS);
   deliverySettingsStore.set({});
   ExperimentStateStore.clear();

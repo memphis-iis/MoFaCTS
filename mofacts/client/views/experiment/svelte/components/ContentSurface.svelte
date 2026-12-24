@@ -1204,8 +1204,17 @@
     <button type="button" class="btn btn-secondary" on:click={() => window.location.reload()}>{translatePlatformString(getActiveUiLocale(), 'common.tryAgain')}</button>
   </section>
 {:else if testMode || initializedForRender}
+{#if state.matches('trialSaveFailed')}
+  <section role="alert" class="alert alert-danger">
+    <p>{translatePlatformString(getActiveUiLocale(), 'practice.trialInterrupted')}</p>
+    <button type="button" class="btn btn-primary" on:click={() => send({ type: EVENTS.RETRY_TRIAL })}>
+      {translatePlatformString(getActiveUiLocale(), 'common.tryAgain')}
+    </button>
+  </section>
+{/if}
 <div
   class="content-surface"
+  hidden={state.matches('trialSaveFailed')}
   class:video-mode={sessionSurfaceShell.contentSurfaceClasses.videoMode}
   bind:this={contentSurfaceElement}
   style={cardFontSizeStyle}
@@ -1405,6 +1414,10 @@
     background-color: var(--app-background-color);
     font-family: var(--app-font-family);
     font-size: var(--app-font-size-base);
+  }
+
+  .content-surface[hidden] {
+    display: none;
   }
 
   .content-surface.video-mode {

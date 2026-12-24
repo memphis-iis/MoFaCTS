@@ -553,9 +553,6 @@ FlowRouter.route('/experiment/:target?/:xcond?', {
       Session.set('experimentPasswordRequired', experimentPasswordRequired);
       Session.set('loginPrompt',tdf.content.tdfs.tutor.deliverySettings?.experimentLoginText || translatePlatformString(getActiveUiLocale(), 'auth.participationId'));
       clientConsole(2, 'experimentPasswordRequired:', experimentPasswordRequired);
-
-      clientConsole(2, 'EXPERIMENT target:', target, 'xcond', xcond);
-
       clearMappingRecordFromSession();
       Session.set('suppressAuthenticatedChrome', false);
       clearAppLoadingUnlessLaunch();
@@ -1232,7 +1229,7 @@ async function bootstrapLessonRoute(
   } catch (error: unknown) {
     const message = (error as { reason?: string })?.reason || getErrorMessage(error);
     if (message === COURSE_ASSIGNMENT_DIRECT_LAUNCH_DENIED_REASON) {
-      clientConsole(2, '[Router] Lesson route requires its course launch descriptor; redirecting to Courses', { tdfId });
+      clientConsole(2, '[Router] Lesson route requires its course launch descriptor; redirecting to Courses');
       FlowRouter.go('/courses');
       return false;
     }

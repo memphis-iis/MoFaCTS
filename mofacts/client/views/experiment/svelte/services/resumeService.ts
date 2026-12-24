@@ -458,19 +458,19 @@ export async function resumeFromExperimentState(_initialTdfFile: unknown): Promi
         source: 'resume.root',
       });
       rootTDFBoxed = launchReadyRoot.tdfDoc as TdfDocumentLike;
-    } catch (error) {
-      clientConsole(1, 'PANIC: Unable to load the launch-ready root TDF for learning', rootTdfId, error);
+    } catch {
+      clientConsole(1, 'PANIC: Unable to load the launch-ready root TDF for learning');
       return handleResumeFailure('Unfortunately, the root TDF could not be loaded. Please contact your administrator.');
     }
     if (!rootTDFBoxed || !isValidRootTdf(rootTDFBoxed)) {
-      clientConsole(1, 'PANIC: Root TDF failed root invariant after launch-ready load', rootTdfId);
+      clientConsole(1, 'PANIC: Root TDF failed root invariant after launch-ready load');
       return handleResumeFailure('Unfortunately, the root TDF could not be loaded. Please contact your administrator.');
     }
 
     let curTdf: TdfDocumentLike | null = rootTDFBoxed;
     let rootTDF: TdfFileLike = rootTDFBoxed.content;
     if (!rootTDF) {
-      clientConsole(2, 'PANIC: Root TDF has no content', Session.get('currentRootTdfId'));
+      clientConsole(2, 'PANIC: Root TDF has no content');
       return handleResumeFailure('Unfortunately, something is broken and this lesson cannot continue.');
     }
 
@@ -550,13 +550,12 @@ export async function resumeFromExperimentState(_initialTdfFile: unknown): Promi
           }
           let conditionTdf = await loadConditionTdf(randomConditionFileName);
           if (!conditionTdf || !isValidConditionTdf(conditionTdf)) {
-            clientConsole(1, 'Could not find condition TDF:', randomConditionFileName);
+            clientConsole(1, 'Could not find condition TDF');
             return handleResumeFailure('Unfortunately, the experiment condition TDF could not be found. Please contact your administrator.');
           }
           conditionTdfId = conditionTdf._id ?? null;
           newExperimentState.conditionTdfId = conditionTdfId;
           newExperimentState.conditionNote = `Selected from ${conditionOptions.length} conditions`;
-          clientConsole(2, 'Exp Condition', conditionTdfId, newExperimentState.conditionNote);
         } else {
           // Load balancing
           const conditionCounts = validateConditionCounts(
@@ -588,7 +587,7 @@ export async function resumeFromExperimentState(_initialTdfFile: unknown): Promi
             }
             let conditionTdf = await loadConditionTdf(randomConditionFileName);
             if (!conditionTdf || !isValidConditionTdf(conditionTdf)) {
-              clientConsole(1, 'Could not find condition TDF:', randomConditionFileName);
+              clientConsole(1, 'Could not find condition TDF');
               return handleResumeFailure('Unfortunately, the experiment condition TDF could not be found. Please contact your administrator.');
             }
             conditionTdfId = conditionTdf._id ?? null;
@@ -616,11 +615,10 @@ export async function resumeFromExperimentState(_initialTdfFile: unknown): Promi
             }
             let conditionTdf = await loadConditionTdf(randomConditionFileName);
             if (!conditionTdf || !isValidConditionTdf(conditionTdf)) {
-              clientConsole(1, 'Could not find condition TDF:', randomConditionFileName);
+              clientConsole(1, 'Could not find condition TDF');
               return handleResumeFailure('Unfortunately, the experiment condition TDF could not be found. Please contact your administrator.');
             }
             conditionTdfId = conditionTdf._id ?? null;
-            clientConsole(2, 'conditionTdf, conditionTdfId', conditionTdf, conditionTdf._id);
           } else {
             clientConsole(2, 'Invalid loadbalancing parameter');
             return handleResumeFailure('Unfortunately, something is broken and this lesson cannot continue.');
@@ -681,12 +679,12 @@ export async function resumeFromExperimentState(_initialTdfFile: unknown): Promi
           source: 'resume.condition.activate',
         });
         curTdf = launchReadyCondition.tdfDoc as TdfDocumentLike;
-      } catch (error) {
-        clientConsole(1, 'Could not load launch-ready condition TDF by ID:', conditionTdfId, error);
+      } catch {
+        clientConsole(1, 'Could not load launch-ready condition TDF by ID');
         return handleResumeFailure('Unfortunately, the experiment condition TDF could not be loaded. Please contact your administrator.');
       }
       if (!curTdf || !isValidConditionTdf(curTdf)) {
-        clientConsole(1, 'Condition TDF failed invariant after launch-ready load:', conditionTdfId);
+        clientConsole(1, 'Condition TDF failed invariant after launch-ready load');
         return handleResumeFailure('Unfortunately, the experiment condition TDF could not be loaded. Please contact your administrator.');
       }
       Session.set('currentTdfDoc', curTdf);
@@ -698,7 +696,6 @@ export async function resumeFromExperimentState(_initialTdfFile: unknown): Promi
         currentStimuliSetId: curTdf.stimuliSetId,
       }, 'resume.condition.activate.stimuli');
       ensureCurrentStimuliSetId(curTdf.stimuliSetId);
-      clientConsole(2, 'condition stimuliSetId', curTdf);
     } else {
       newExperimentState.conditionTdfId = null;
       Session.set('currentTdfDoc', rootTDFBoxed);
@@ -711,7 +708,6 @@ export async function resumeFromExperimentState(_initialTdfFile: unknown): Promi
       }, 'resume.no-condition.revert-root');
       clearConditionResolutionContext('resume.no-condition.revert-root');
       ensureCurrentStimuliSetId(rootTDFBoxed.stimuliSetId);
-      clientConsole(2, 'No Experimental condition is required: continuing', rootTDFBoxed);
     }
 
     if (!curTdf) {
@@ -752,7 +748,6 @@ export async function resumeFromExperimentState(_initialTdfFile: unknown): Promi
         newExperimentState.experimentXCond = experimentXCond;
       }
 
-      clientConsole(2, 'Setting XCond from sys-selection', experimentXCond);
       Session.set('experimentXCond', experimentXCond);
     }
 
@@ -779,8 +774,6 @@ export async function resumeFromExperimentState(_initialTdfFile: unknown): Promi
           mappingInvalid,
           stimCount,
           mappingLength: mappingRecord?.mappingTable?.length ?? null,
-          currentRootTdfId: Session.get('currentRootTdfId'),
-          currentTdfId: Session.get('currentTdfId'),
         });
         return handleResumeFailure(
           mappingMissing
@@ -829,20 +822,8 @@ export async function resumeFromExperimentState(_initialTdfFile: unknown): Promi
       rootTDF = resolvedTdfFile;
     }
     resolvedUnitList = getUnitListFromTdf(resolvedTdfFile);
-    if (!resolvedUnitList) {
-      clientConsole(1, '[Resume Service] Launch-ready TDF did not contain a runnable unit list', {
-        currentRootTdfId: Session.get('currentRootTdfId'),
-        currentTdfId: Session.get('currentTdfId'),
-      });
-    }
     if (!resolvedTdfFile || !resolvedUnitList) {
-      logIdInvariantBreachOnce('resume:missing-unit-list', {
-        currentUnitNumber: Session.get('currentUnitNumber') ?? null,
-      });
-      clientConsole(1, '[Resume Service] No unit list found for current TDF after fetch', {
-        currentRootTdfId: Session.get('currentRootTdfId'),
-        currentTdfId: Session.get('currentTdfId'),
-      });
+      logIdInvariantBreachOnce('resume:missing-unit-list');
       return handleResumeFailure('Unable to load lesson units. Please contact your administrator.');
     }
     curTdf.content = resolvedTdfFile;
@@ -867,7 +848,6 @@ export async function resumeFromExperimentState(_initialTdfFile: unknown): Promi
       clientConsole(1, '[Resume Service] Current unit missing from unit list', {
         currentUnitNumber,
         totalUnits: unitList.length,
-        currentTdfId: Session.get('currentTdfId'),
       });
       return handleResumeFailure('The saved unit does not exist in this lesson. Please contact the content owner.');
     }
@@ -879,7 +859,6 @@ export async function resumeFromExperimentState(_initialTdfFile: unknown): Promi
       setVideoSessionActive(false);
     }
     Session.set('currentTdfUnit', curTdfUnit);
-    clientConsole(2, 'resume, currentTdfUnit:', curTdfUnit);
 
     const resumeStatePatch = buildResumeStatePatch(curExperimentState, newExperimentState);
     if (Object.keys(resumeStatePatch).length > 0) {
@@ -987,13 +966,11 @@ export async function resumeFromExperimentState(_initialTdfFile: unknown): Promi
     )) {
       try {
         assertAssessmentScheduleArtifactForUnit(curExperimentState, currentUnitNumber);
-      } catch (error) {
+      } catch {
         clientConsole(1, '[Resume Service] Assessment resume missing persisted schedule artifact', {
-          currentTdfId: Session.get('currentTdfId'),
           currentUnitNumber,
           scheduleUnitNumber: curExperimentState?.scheduleUnitNumber ?? null,
           hasSchedule: !!curExperimentState?.schedule,
-          error,
         });
         return handleResumeFailure(
           'This assessment cannot be resumed because its saved schedule is missing.',
@@ -1025,7 +1002,7 @@ export async function resumeFromExperimentState(_initialTdfFile: unknown): Promi
     const userId = Meteor.userId() as string | null;
     const currentTdfId = Session.get('currentTdfId');
     if (!userId) {
-      clientConsole(1, '[Resume Service] No authenticated user after loadResumeState', { currentTdfId });
+      clientConsole(1, '[Resume Service] No authenticated user after loadResumeState');
       return handleResumeFailure('Unable to restore user session state. Please sign in again.');
     }
     const curUser = getMeteorUser();
@@ -1142,7 +1119,7 @@ export async function resumeFromExperimentState(_initialTdfFile: unknown): Promi
     }
 
   } catch (error) {
-    clientConsole(1, '[Resume Service] ERROR during resume:', error);
+    clientConsole(1, '[Resume Service] ERROR during resume');
     return handleResumeFailure(buildResumeFailureMessage(error));
   }
 }

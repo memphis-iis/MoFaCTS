@@ -301,9 +301,8 @@ function throwLoggedCourseOperationError(
   deps: CourseMethodsDeps,
   operation: string,
   error: unknown,
-  ...context: unknown[]
 ): never {
-  deps.serverConsole(`${operation} ERROR,`, ...context, error);
+  deps.serverConsole(`${operation} failed`);
   if (error instanceof Meteor.Error) {
     throw error;
   }
@@ -558,7 +557,7 @@ export function createCourseService(deps: CourseMethodsDeps) {
 
   async function getAllCoursesForInstructor(this: MethodContext, instructorId: string) {
     instructorId = await instructorReadPolicy.authorize(this, instructorId);
-    deps.serverConsole('getAllCoursesForInstructor:', instructorId);
+    deps.serverConsole('getAllCoursesForInstructor');
     const courses = await deps.Courses.find(
       { teacherUserId: instructorId },
       { fields: { _id: 1, courseName: 1, teacherUserId: 1, visibility: 1, beginDate: 1, endDate: 1, timezone: 1 } }
@@ -888,7 +887,7 @@ export function createCourseService(deps: CourseMethodsDeps) {
 
   async function getTdfAssignmentsByCourseIdMap(this: MethodContext, instructorId: string) {
     instructorId = await instructorReadPolicy.authorize(this, instructorId);
-    deps.serverConsole('getTdfAssignmentsByCourseIdMap', instructorId);
+    deps.serverConsole('getTdfAssignmentsByCourseIdMap');
     const assignmentTdfs = await deps.Assignments.rawCollection().aggregate([
       {
         $lookup: {
@@ -1068,7 +1067,7 @@ export function createCourseService(deps: CourseMethodsDeps) {
   }
 
   async function getTdfIdsByOwnerId(ownerId: string) {
-    deps.serverConsole('getTdfIdsByOwnerId', ownerId);
+    deps.serverConsole('getTdfIdsByOwnerId');
     try {
       const tdfs = await deps.Tdfs.find({ ownerId }, { fields: { _id: 1 } }).fetchAsync();
       const ownedTdfIds = tdfs.map((tdf: { _id: string }) => String(tdf._id));
@@ -1123,7 +1122,6 @@ export function createCourseService(deps: CourseMethodsDeps) {
       timezone,
       visibility: normalizeCourseVisibility(mycourse.visibility),
     };
-    deps.serverConsole('addCourse:' + JSON.stringify(courseDoc));
     const courseId = await deps.Courses.insertAsync(courseDoc);
     for (const sectionName of sections) {
       await deps.Sections.insertAsync({ courseId, sectionName });
@@ -1170,7 +1168,6 @@ export function createCourseService(deps: CourseMethodsDeps) {
     const sectionsRemoved = await deps.Sections.removeAsync({ courseId: targetCourseId });
     const coursesRemoved = await deps.Courses.removeAsync({ _id: targetCourseId });
     deps.serverConsole('deleteCourse:', {
-      courseId: targetCourseId,
       enrollmentRemoved,
       assignmentsRemoved,
       sectionsRemoved,
@@ -1250,7 +1247,7 @@ export function createCourseService(deps: CourseMethodsDeps) {
 
   async function addUserDueDateException(this: MethodContext, userId: string, tdfId: string, classId: string, date: string | number | Date, assignmentId: string) {
     const assignment = await exceptionPolicy.authorize(this, userId, classId, tdfId, assignmentId);
-    deps.serverConsole('addUserDueDateException', userId, tdfId, date, assignment._id);
+    deps.serverConsole('addUserDueDateException');
     const now = new Date();
     const exception = {
       assignmentId: String(assignment._id),
@@ -1269,7 +1266,7 @@ export function createCourseService(deps: CourseMethodsDeps) {
 
   async function checkForTDFData(tdfId: string) {
     const userId = Meteor.userId();
-    deps.serverConsole('checkForTDFData', tdfId, userId);
+    deps.serverConsole('checkForTDFData');
     const tdf = await deps.Histories.findOneAsync({
       TDFId: tdfId,
       userId,
@@ -1285,7 +1282,7 @@ export function createCourseService(deps: CourseMethodsDeps) {
   async function removeUserDueDateException(this: MethodContext, userId: string, tdfId: string, classId: string, assignmentId: string) {
     if (!classId || !assignmentId) throw new Meteor.Error(400, 'Course and assignment ids are required');
     const assignment = await exceptionPolicy.authorize(this, userId, classId, tdfId, assignmentId);
-    deps.serverConsole('removeUserDueDateException', userId, tdfId);
+    deps.serverConsole('removeUserDueDateException');
     await editStudentExceptions(userId, current => current.filter(item =>
       item.assignmentId !== String(assignment._id) || item.courseId !== classId));
   }

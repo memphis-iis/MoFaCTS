@@ -113,7 +113,7 @@ Template.sparcEdit.helpers({
     }
     const tdf = findTdf({ _id: instance.tdfId });
     if (!tdf) {
-      clientConsole(1, '[SPARC Edit] TDF not found for editor route', instance.tdfId);
+      clientConsole(1, '[SPARC Edit] TDF not found for editor route');
       return true;
     }
     return !hasSparcPages(tdf);

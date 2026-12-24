@@ -105,7 +105,7 @@ export function createAccessMethods(deps: AccessMethodsDeps) {
         forbiddenCode: 403,
       });
 
-      deps.serverConsole('getAccessableTDFSForUser', userId);
+      deps.serverConsole('getAccessableTDFSForUser');
       return await deps.Tdfs.find({
         ownerId: userId,
       }, {

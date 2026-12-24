@@ -184,7 +184,7 @@ describe('learning-session crowd stats integration', function() {
       }],
     };
 
-    applyAnswerUpdate({
+    const observation = {
       cardProbabilities,
       cards: cardProbabilities.cards,
       selectedClusterIndex: 0,
@@ -196,8 +196,15 @@ describe('learning-session crowd stats integration', function() {
       testType: 'd',
       answerText: 'answer',
       onMissingResponseMetrics() {},
-    });
-
+    };
+    const before = structuredClone(cardProbabilities);
+    expect(() => applyAnswerUpdate({
+      ...observation, updatePerformance: () => { throw new Error('synthetic performance failure'); },
+    })).to.throw('synthetic performance failure');
+    expect(cardProbabilities).to.deep.equal(before);
+    applyAnswerUpdate(observation);
+    expect(cardProbabilities.cards[0]!.timeHistory).to.deep.equal([2000]);
+    expect(cardProbabilities.responses.answer.outcomeStack).to.deep.equal([1]);
     expect(cardProbabilities.cards[0]!.stims[0]).to.deep.include({
       crowdStimSuccessCount: 4,
       crowdStimFailureCount: 2,

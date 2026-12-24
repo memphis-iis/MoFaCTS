@@ -111,9 +111,9 @@ export async function reconcileInterruptedTdfMutationJobs(deps: RecoveryDeps) {
     for (const operation of operations) {
       try {
         await rollbackPackageTdfWrite(deps.Tdfs, job._id, operation);
-      } catch (error) {
+      } catch {
         failed = true;
-        deps.serverConsole('[TDF mutation recovery] rollback error', job._id, operation?.tdfId, error);
+        deps.serverConsole('[TDF mutation recovery] rollback error', job._id);
       }
     }
     await deps.TdfMutationJobs.updateAsync(

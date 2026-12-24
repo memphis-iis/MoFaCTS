@@ -410,9 +410,9 @@ export async function processPackageUploadWorkflow(
       for (const entry of [...state.identityPlan.entries].reverse()) {
         try {
           await rollbackPackageTdfWrite(deps.Tdfs, state.mutationJobId, entry);
-        } catch (rollbackError) {
+        } catch {
           rollbackFailed = true;
-          deps.serverConsole('Package rollback failed for TDF:', entry.tdfId, rollbackError);
+          deps.serverConsole('Package rollback failed for TDF');
         }
       }
       await deps.TdfMutationJobs.updateAsync(

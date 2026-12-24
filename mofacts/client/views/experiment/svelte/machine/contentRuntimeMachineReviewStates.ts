@@ -1,4 +1,5 @@
 import { EVENTS, STATES } from './constants';
+import { beginTrialCommit } from './trialRecovery';
 import {
   markIncomingPreparationFailed,
   markIncomingReady,
@@ -22,6 +23,7 @@ export const contentRuntimeMachineReviewStates = {
    * Display answer immediately for study trials.
    */
   [STATES.STUDY]: {
+    entry: [beginTrialCommit],
     initial: 'preparing',
     invoke: {
       id: 'prepareIncomingDuringStudyService',

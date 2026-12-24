@@ -2,7 +2,12 @@ import { expect } from 'chai';
 import { Meteor } from 'meteor/meteor';
 import { Random } from 'meteor/random';
 import { WebApp } from 'meteor/webapp';
-import { GlobalExperimentStates, Histories, Tdfs } from '../../common/Collections';
+import { GlobalExperimentStates, Histories, StimulusCrowdStats, Tdfs } from '../../common/Collections';
+import { randomUUID } from 'node:crypto';
+import { strict as assert } from 'node:assert';
+import { HistoryCommitState } from '../lib/historyCommitMongo';
+import { compressHistoryRecord } from '../../common/historyCompression';
+import { LESSON_PROVIDER_KEY_FIELDS } from '../../common/lessonProviderKeys';
 import { issueExperimentLoginToken } from '../methods/experimentMethods';
 
 import { LEARNER_PROGRESS_VERIFICATIONS, PROGRESS_READ_VERIFICATIONS } from '../../common/securityAudit/verificationCatalog';
@@ -30,6 +35,125 @@ describe('approved progress-privacy selection on the registered Meteor publicati
       expect(rows).to.have.length(1);
       expect(rows[0]?.verification).to.equal(verification);
       expect(rows[0]?.policy.kind).to.equal('learner-progress');
+    }
+  });
+
+  it('commits each accepted practice trial once with its authenticated owner, sequence and crowd outcome', async function() {
+    const handler = (Meteor as any).server.method_handlers.insertHistory;
+    const userId = Random.id(), TDFId = Random.id(), stimuliSetId = Random.id();
+    const stimulusKey = `${stimuliSetId}:kc-1`;
+    const trial = {
+      historySchemaVersion: 1, trialId: randomUUID(), userId, TDFId, stimuliSetId,
+      stimulusKC: 'kc-1', clusterKC: 'cluster-1', KCId: 'kc-1', KCDefault: 'kc-1', KCCluster: 'cluster-1',
+      sessionID: 'synthetic-attempt', levelUnit: 0, levelUnitType: 'model', time: 2000, problemStartTime: 1000,
+      selection: 'answer', action: 'respond', outcome: 'correct', typeOfResponse: 'text',
+      responseValue: 'synthetic', input: 'synthetic', displayedStimulus: { text: 'Prompt' }, eventType: '',
+    };
+    const submit = (changes: Record<string, unknown> = {}) =>
+      handler.call({ userId }, compressHistoryRecord({ ...trial, ...changes }));
+    try {
+      await Meteor.users.insertAsync({ _id: userId, username: 'practice-' + userId, createdAt: new Date(), profile: {} });
+      await Tdfs.insertAsync({ _id: TDFId, ownerId: userId, stimuliSetId, tdfAvailability: 'available',
+        content: { fileName: TDFId + '.json', tdfs: { tutor: { setspec: { userselect: 'true' } } } } });
+      await assert.rejects(submit({ userId: users.learnerB }), { error: 403 });
+      // A nonnumeric synthetic count forces Mongo's $inc to fail inside the transaction.
+      await StimulusCrowdStats.insertAsync({ stimulusKey, totalCount: 'invalid' });
+      await assert.rejects(submit(), (error: any) => error.code === 14);
+      expect(await Histories.find({ userId }).countAsync()).to.equal(0);
+      expect(await HistoryCommitState.findOneAsync(userId)).to.equal(undefined);
+      await StimulusCrowdStats.removeAsync({ stimulusKey });
+      // Two independently serialized requests and then a lost-acknowledgement retry.
+      await Promise.all([submit(), submit()]);
+      await submit();
+      await assert.rejects(submit({ input: 'changed' }), { error: 'trial-history-conflict' });
+      expect(await Histories.find({ userId }).countAsync()).to.equal(1);
+      expect(await HistoryCommitState.findOneAsync(userId)).to.include({ sequence: 1 });
+      expect(await StimulusCrowdStats.findOneAsync({ stimulusKey })).to.include({ correctCount: 1, totalCount: 1 });
+      await submit({ trialId: randomUUID() });
+      const rows = await Histories.find({ userId }, { sort: { historySequence: 1 } }).fetchAsync();
+      expect(rows.map(row => row.historySequence)).to.deep.equal([1, 2]);
+      expect(await StimulusCrowdStats.findOneAsync({ stimulusKey })).to.include({ correctCount: 2, totalCount: 2 });
+    } finally {
+      await Histories.removeAsync({ userId });
+      await HistoryCommitState.removeAsync(userId);
+      await StimulusCrowdStats.removeAsync({ stimulusKey });
+      await Tdfs.removeAsync(TDFId);
+      await Meteor.users.removeAsync(userId);
+    }
+  });
+
+  it('limits root and practiced condition analytics to model and practice metrics across pages', async function() {
+    const handlers = (Meteor as any).server.method_handlers;
+    const userId = Random.id(), root = Random.id(), family = Random.id(), child = Random.id();
+    const marker = 'synthetic-analytics-private';
+    const setspec = {
+      lessonname: 'Synthetic analytics', userselect: 'false',
+      ...Object.fromEntries(LESSON_PROVIDER_KEY_FIELDS.map(key => [key, marker])),
+    };
+    const shared = { ownerId: users.teacherA, tdfAvailability: 'available', accessors: [{ userId }] };
+    try {
+      await Meteor.users.insertAsync({ _id: userId, username: 'analytics-' + userId, createdAt: new Date(), profile: {} });
+      for (const id of [root, child]) {
+        const stimulus = { stimuliSetId: id, clusterKC: 'c', stimulusKC: 'item', responseKC: 'r', correctResponse: 'Alpha', params: '0.2' };
+        await Tdfs.insertAsync({
+          ...shared, _id: id, accessors: id === root ? [{ userId }] : [], stimuliSetId: id,
+          content: { fileName: id + '.tdf', tdfs: { tutor: {
+            setspec, unit: [{ unitinstructions: marker }, { learningsession: { clusterlist: '0' } }],
+            deliverySettings: [{ optimalThreshold: 0.8, branchingEnabled: false, fontsize: 22 }],
+          } } },
+          stimuli: [{ ...stimulus, textStimulus: marker }],
+          rawStimuliFile: { setspec: {
+            sparcPages: [{ display: { autoTutorTargets: { expectations: [{ content: [{ text: marker }] }] } } }],
+            clusters: [{ clusterKC: 'c', stims: [{
+              stimulusKC: 'item', response: { correctResponse: 'Alpha' }, parameter: '0.2', display: { text: marker },
+            }] }],
+          } },
+        });
+      }
+      await Tdfs.insertAsync({
+        ...shared, _id: family, content: { fileName: family + '.tdf', tdfs: { tutor: {
+          setspec: { ...setspec, condition: [child + '.tdf'], conditionTdfIds: [child] },
+        } } },
+      });
+      // Cross the server page boundary with records isolated to this synthetic user.
+      await Histories.rawCollection().insertMany(Array.from({ length: 1001 }, (_, index) => ({
+        _id: userId + '-' + String(index).padStart(4, '0'), userId, TDFId: child,
+        recordedServerTime: new Date(index * 1000).toISOString(), levelUnitType: 'sparc',
+        responseValue: marker, sparc: { activeLearning: { durationMs: 1000, text: marker } },
+      })));
+      for (const [rootTdfId, modelId] of [[root, root], [family, child]] as const) {
+        const source = await handlers.getLearnerLessonAnalyticsSource.call({ userId }, { rootTdfId });
+        const serialized = JSON.stringify(source);
+        for (const field of [...LESSON_PROVIDER_KEY_FIELDS, marker, 'conditionTdfIds', 'sparcPages']) {
+          expect(serialized).not.to.contain(field);
+        }
+        expect(source.modelInput.tdfDoc).to.deep.equal({
+          _id: modelId, stimuliSetId: modelId,
+          content: { tdfs: { tutor: {
+            unit: [{}, { learningsession: { clusterlist: '0' } }],
+            deliverySettings: [{ optimalThreshold: 0.8, branchingEnabled: false }],
+          } } },
+          rawStimuliFile: { setspec: { clusters: [{ clusterKC: 'c', stims: [{
+            stimulusKC: 'item', response: { correctResponse: 'Alpha' }, parameter: '0.2',
+          }] }] } },
+        });
+        expect(source.modelInput.flatStimuli).to.deep.equal([{
+          stimuliSetId: modelId, clusterKC: 'c', stimulusKC: 'item', responseKC: 'r', correctResponse: 'Alpha', params: '0.2',
+        }]);
+        if (rootTdfId === family) {
+          expect(source.historyPage.rows).to.have.length(1000);
+          const next = await handlers.getLearnerLessonAnalyticsHistoryPage.call(
+            { userId }, { rootTdfId, cursor: source.historyPage.nextCursor },
+          );
+          expect(next.rows).to.have.length(1);
+          expect(next.rows[0].sparc).to.deep.equal({ activeLearning: { durationMs: 1000 } });
+          expect(JSON.stringify(next)).not.to.contain(marker);
+        }
+      }
+    } finally {
+      await Histories.removeAsync({ userId, TDFId: child });
+      await Tdfs.removeAsync({ _id: { $in: [root, family, child] } });
+      await Meteor.users.removeAsync(userId);
     }
   });
 

@@ -106,7 +106,7 @@ export async function runContentLaunchOrchestration(
       errorMessage: errorMessage(error),
       errorStack: errorStack(error),
     });
-    deps.log(1, '[ContentSurface] initialization failed', diagnostic);
+    deps.log(1, '[ContentSurface] initialization failed');
     deps.routeInitializationFailure();
     return { status: 'failed', stage: 'initializeContentSurface' };
   }
@@ -122,7 +122,7 @@ export async function runContentLaunchOrchestration(
   if (!ready) {
     const diagnostic = deps.buildReadinessDiagnostic();
     deps.setFailureDiagnostic('contentReadinessTimeout', diagnostic);
-    deps.log(1, '[ContentSurface] Readiness timeout before machine start', diagnostic);
+    deps.log(1, '[ContentSurface] Readiness timeout before machine start');
     deps.routeInitializationFailure();
     return { status: 'failed', stage: 'contentReadinessTimeout' };
   }

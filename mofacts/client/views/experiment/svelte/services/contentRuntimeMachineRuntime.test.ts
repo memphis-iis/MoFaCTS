@@ -210,13 +210,42 @@ describe('card machine runtime controller', function() {
     const { actor, controller } = navigationHarness('transition.logging');
     try {
       const pending = controller.prepareToLeave();
-      actor.emit(snapshot('error'));
+      actor.emit(snapshot('trialSaveFailed.history'));
       for (const result of [pending, controller.prepareToLeave()]) {
         try { await result; throw new Error('Expected rejection'); }
         catch (error) { expect((error as Error).message).to.equal('The accepted trial could not be saved'); }
       }
       expect(actor.events).to.have.length(1);
     } finally { controller.stop(); }
+  });
+
+  it('blocks an already failed trial on every request and releases only after successful recovery', async () => {
+    const { actor, controller } = navigationHarness('trialSaveFailed.engine');
+    try {
+      for (let i = 0; i < 2; i++) {
+        let rejected = false;
+        try { await controller.prepareToLeave(); } catch { rejected = true; }
+        expect(rejected).to.equal(true);
+      }
+      expect(actor.events).to.deep.equal([]);
+      actor.emit(snapshot('transition.trackingPerformance'));
+      const pending = controller.prepareToLeave();
+      actor.emit(snapshot('navigationReady'));
+      await pending;
+      expect(actor.events).to.deep.equal([{ type: 'LEAVE_REQUESTED' }]);
+    } finally { controller.stop(); }
+  });
+
+  it('permits leaving a startup error without creating a trial before or during navigation', async () => {
+    for (const initial of ['error', 'idle.loading']) {
+      const { actor, controller } = navigationHarness(initial);
+      try {
+        const pending = controller.prepareToLeave();
+        if (initial !== 'error') actor.emit(snapshot('error'));
+        await pending;
+        expect(actor.events).to.have.length(initial === 'error' ? 0 : 1);
+      } finally { controller.stop(); }
+    }
   });
 
   it('unregisters the owner and rejects an interrupted pending save on cleanup', async function() {

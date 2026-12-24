@@ -43,7 +43,7 @@ async function buildFixture({ captureSubmissions = false, realStartup = false } 
       generateTutorUtterance: request => window.fixture.generate(request, options),
       scoreLearnerResponse: () => { throw Error('Unexpected assessment'); }
     });`);
-    stub('historyWire', 'export const insertCompressedHistory = () => { throw Error("Unexpected server call"); }; export const insertCompressedHistoryBatch = insertCompressedHistory; export const insertPreparedHistory = insertCompressedHistory;');
+    stub('historyWire', 'export const insertCompressedHistory = () => { throw Error("Unexpected server call"); }; export const insertCompressedHistoryBatch = insertCompressedHistory; export const insertPreparedHistory = insertCompressedHistory; export const prepareHistoryRecord = insertCompressedHistory;');
     stub('recoverableWarnings', 'export const reportRecoverableWarning = () => {};');
   }
   stub('sparcProductionRuleActionCommit', "export const commitSparcProductionRuleAction = () => { throw Error('Unexpected production action'); };");

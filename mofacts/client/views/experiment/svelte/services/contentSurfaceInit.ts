@@ -248,8 +248,6 @@ function assertStandardCardPreconditions(
   if (sessionUnit && sessionUnit !== unit) {
     clientConsole(1, '[Content Surface Init] currentTdfUnit disagrees with currentTdfFile/currentUnitNumber; replacing with canonical unit', {
       unitNumber,
-      sessionUnitName: sessionUnit?.unitname || null,
-      canonicalUnitName: unit.unitname || null,
     });
   }
   Session.set('currentTdfUnit', unit);
@@ -372,12 +370,7 @@ async function ensureCanonicalStimuliSetLoadedForStandardInit(tdfFile: TdfFileLi
       expectedScopeId
     );
     if (!scopedToExpectedId) {
-      clientConsole(1, '[Content Surface Init] Discarding stale session stimuli set before mapping validation', {
-        expectedStimuliSetId: expectedScopeId,
-        observedStimuliSetIds: collectObservedStimuliSetIds(repairedSessionStimuliSet as unknown[]),
-        currentTdfId: Session.get('currentTdfId') || null,
-        currentRootTdfId: Session.get('currentRootTdfId') || null,
-      });
+      clientConsole(1, '[Content Surface Init] Discarding stale session stimuli set before mapping validation');
       Session.set('currentStimuliSet', undefined);
     } else {
       const identityCheckedSessionStimuliSet = progressiveLaunch
@@ -569,8 +562,6 @@ async function initializeStandardCardEntry(
           mappingInvalid,
           stimCount,
           mappingLength: mappingRecord?.mappingTable?.length ?? null,
-          currentRootTdfId: Session.get('currentRootTdfId'),
-          currentTdfId: Session.get('currentTdfId'),
         });
         Session.set('uiMessage', {
           text: mappingMissing
@@ -665,35 +656,32 @@ async function initializeStandardCardEntry(
 
   if (currentUser?._id && userDisplayIdentifier && currentTdfId) {
     clientConsole(2, '[Content Surface Init] Subscribing to dashboardCache for performance totals');
-    markLaunchLoadingTiming('dashboardCacheSubscription:start', { currentTdfId });
+    markLaunchLoadingTiming('dashboardCacheSubscription:start');
     await new Promise<void>((resolve) => {
       Meteor.subscribe('dashboardCache', {
         onReady: () => {
           clientConsole(2, '[Content Surface Init] dashboardCache subscription ready');
-          markLaunchLoadingTiming('dashboardCacheSubscription:ready', { currentTdfId });
+          markLaunchLoadingTiming('dashboardCacheSubscription:ready');
           resolve();
         },
         onStop: (error: unknown) => {
           if (error) {
-            clientConsole(1, '[Content Surface Init] dashboardCache subscription error:', error);
+            clientConsole(1, '[Content Surface Init] dashboardCache subscription error');
           }
           markLaunchLoadingTiming('dashboardCacheSubscription:stopped', {
-            currentTdfId,
             hasError: !!error,
           });
           resolve();
         }
       });
     });
-    markLaunchLoadingTiming('setStudentPerformance:start', { currentTdfId });
+    markLaunchLoadingTiming('setStudentPerformance:start');
     await setStudentPerformance(currentUser._id, userDisplayIdentifier, currentTdfId);
-    markLaunchLoadingTiming('setStudentPerformance:complete', { currentTdfId });
+    markLaunchLoadingTiming('setStudentPerformance:complete');
   } else {
     clientConsole(1, '[Content Surface Init] Missing user or tdfId - cannot set student performance', {
       hasUserId: !!currentUser?._id,
       hasUserDisplayIdentifier: !!userDisplayIdentifier,
-      currentTdfId,
-      currentRootTdfId: Session.get('currentRootTdfId'),
     });
   }
 

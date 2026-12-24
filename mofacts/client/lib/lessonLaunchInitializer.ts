@@ -58,18 +58,18 @@ export async function prepareLessonLaunchContext(params: PrepareLessonLaunchPara
   clearConditionResolutionContext(`${source}.start`);
 
   setLaunchLoadingMessage?.(translatePlatformString(getActiveUiLocale(), 'common.loadingContent'));
-  markLaunchLoadingTiming?.('loadLaunchReadyTdf:start', { currentTdfId });
+  markLaunchLoadingTiming?.('loadLaunchReadyTdf:start');
   const launchTdf = await loadLaunchReadyTdf(currentTdfId, {
     allowConditionRoot: true,
     courseAssignment: params.courseAssignment ?? null,
     source,
   });
-  markLaunchLoadingTiming?.('loadLaunchReadyTdf:complete', { currentTdfId });
+  markLaunchLoadingTiming?.('loadLaunchReadyTdf:complete');
 
   const tdfDoc = launchTdf.tdfDoc;
   const content = launchTdf.content;
   if (launchTdf.isConditionRoot) {
-    clientConsole(2, `[${source}] Selected root condition TDF without unit array; continuing via condition-resolve flow:`, currentTdfId);
+    clientConsole(2, `[${source}] Selected root condition TDF without unit array; continuing via condition-resolve flow`);
   }
 
   const setspec = content?.tdfs?.tutor?.setspec || {};

@@ -45,7 +45,7 @@ describe('card machine transition state', function() {
       src: 'updateEngineService',
     });
     expect(transitions[0]!).to.deep.include({
-      target: '#contentRuntimeMachine.error',
+      target: '#contentRuntimeMachine.trialSaveFailed.engine',
     });
     expect(transitions[1]!).to.deep.include({
       target: '#contentRuntimeMachine.navigationReady',
@@ -64,7 +64,7 @@ describe('card machine transition state', function() {
     expect(transitions[5]!).to.deep.include({
       target: 'fadingOut',
     });
-    expect(transitions[5]!.actions).to.deep.equal(['incrementQuestionIndex', 'logStateTransition']);
+    expect(transitions[5]!.actions?.slice(1)).to.deep.equal(['incrementQuestionIndex', 'logStateTransition']);
   });
 
   it('routes prepared incoming results by authored advance mode', function() {

@@ -51,7 +51,7 @@ import {
 } from '../../runtime/modelPracticeUpdates';
 import { buildAdaptiveLogisticModelProgressItems } from './modelProgressProvider';
 import type { LearningHistoryReadOptions } from '../../units/UnitEngineServerMethods';
-import type { UnitEngineExtension } from '../../units/UnitEngine';
+import type { UnitAnswerOutcome, UnitEngineExtension } from '../../units/UnitEngine';
 
 export type AdaptiveLogisticUnitEngine = UnitEngineExtension & {
   buildPreparedCardQuestionAndAnswerGlobals: (...args: any[]) => Promise<any>;
@@ -558,7 +558,7 @@ export async function createAdaptiveLogisticUnitEngine(
       runClearPrefetchedNextCard(this);
     },
 
-    cardAnswered: async function(wasCorrect: any, practiceTime: any) {
+    cardAnswered: async function(wasCorrect: boolean, practiceTime: number, timestamp: number) {
       const selectedClusterIndex = deps.getSessionValue('clusterIndex');
       const testType = deps.getTestType();
       const {whichStim} = this.findCurrentCardInfo();
@@ -570,7 +570,7 @@ export async function createAdaptiveLogisticUnitEngine(
         currentStimIndex: currentCardTracker.currentCardInfo.whichStim,
         wasCorrect,
         practiceTime,
-        timestamp: Date.now(),
+        timestamp,
         testType,
         getDisplayAnswerText: deps.getDisplayAnswerText,
         updateCurStudentPerformance: deps.updateCurStudentPerformance,
@@ -604,9 +604,9 @@ export async function createAdaptiveLogisticUnitEngine(
       return this.commitLockedNextCard(experimentState);
     },
 
-    async advanceAfterAnswer(outcomes: readonly { correct: boolean }[], practiceTime: number) {
+    async advanceAfterAnswer(outcomes: readonly UnitAnswerOutcome[], practiceTime: number) {
       for (const outcome of outcomes) {
-        await this.cardAnswered(outcome.correct, practiceTime);
+        await this.cardAnswered(outcome.correct, practiceTime, outcome.timestamp);
       }
     },
 

@@ -16,10 +16,8 @@ import {
 } from '../lib/methodAuthorization';
 import { decompressHistoryRecord } from '../../common/historyCompression';
 import { assertCanonicalHistoryEnvelope, validateHistoryWirePayload, isAssessmentHistoryCopy, modelPracticeHistorySelector, operationalHistorySelector } from '../../common/historyEnvelope';
-import {
-  recordStimulusCrowdOutcome,
-  type StimulusCrowdStatsCollection,
-} from '../lib/stimulusCrowdStats';
+import type { StimulusCrowdStatsCollection } from '../lib/stimulusCrowdStats';
+import { historyWriteDigest } from '../lib/historyWriteIdentity';
 import { createAnalyticsConditionCountRegistration } from './analyticsConditionCountMethods';
 import { CLASS_PERFORMANCE_VERIFICATION, PROGRESS_READ_VERIFICATIONS } from '../../common/securityAudit/verificationCatalog';
 import { createAnalyticsDownloadRegistration } from './analyticsDownloadMethods';
@@ -49,7 +47,7 @@ type AnalyticsMethodsDeps = {
     findOneAsync: (selector: UnknownRecord, options?: UnknownRecord) => Promise<any>;
     rawCollection: () => ClassPerformanceHistoryReader & { aggregate: (pipeline: unknown[]) => { toArray: () => Promise<any[]> } };
   };
-  StimulusCrowdStats: StimulusCrowdStatsCollection;
+  StimulusCrowdStats: Pick<StimulusCrowdStatsCollection, 'find'>;
   GlobalExperimentStates: {
     find: (selector: UnknownRecord, options?: UnknownRecord) => { fetchAsync: () => Promise<any[]> };
     findOneAsync: (selector: UnknownRecord, options?: UnknownRecord) => Promise<any>;
@@ -304,27 +302,12 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
         : new Map<string, string>();
       const isAllowedCondition = conditionChildToRootMap.get(conditionTdfId) === normalizedRootTdfId;
       if (!isAllowedCondition) {
-        const conditionRefs = collectLessonFamilyRefs([rootTdf]);
-        deps.serverConsole('validateExperimentStateMutation DENY condition', {
-          where,
-          userId: normalizedActorUserId,
-          rootTdfId: normalizedRootTdfId,
-          conditionTdfId,
-          normalizedConditionRefs: conditionRefs.conditionFileNames,
-          normalizedResolvedConditionIds: conditionRefs.conditionTdfIds,
-          conditionFileName: deps.normalizeCanonicalId((conditionDoc as any)?.content?.fileName),
-        });
+        deps.serverConsole('validateExperimentStateMutation DENY condition', where);
         throw new Meteor.Error(403, 'conditionTdfId is not valid for current root TDF');
       }
     }
 
-    deps.serverConsole('validateExperimentStateMutation', where, {
-      userId: normalizedActorUserId,
-      currentTdfId: normalizedRootTdfId,
-      currentStimuliSetId: deps.normalizeCanonicalId((state as any)?.currentStimuliSetId),
-      conditionTdfId: conditionTdfId || null,
-      experimentTarget: deps.normalizeOptionalString((state as any)?.experimentTarget) || null,
-    });
+    deps.serverConsole('validateExperimentStateMutation', where);
   }
 
   async function getExperimentState(userId: string, TDFId: string) {
@@ -365,13 +348,7 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
     await validateExperimentStateMutation(userId, TDFId, newExperimentState, where || 'setExperimentState');
     const conditionState = await deps.writeConditionState({ userId, rootTdfId: TDFId, state: newExperimentState });
     if (conditionState) return conditionState;
-    deps.serverConsole('setExperimentState:', where, {
-      userId,
-      currentTdfId: TDFId,
-      currentStimuliSetId: (newExperimentState as any)?.currentStimuliSetId ?? null,
-      conditionTdfId: (newExperimentState as any)?.conditionTdfId ?? null,
-      experimentTarget: (newExperimentState as any)?.experimentTarget ?? null,
-    });
+    deps.serverConsole('setExperimentState:', where);
     const experimentStateRet = await deps.GlobalExperimentStates.findOneAsync({ _id: experimentStateId });
     if (experimentStateRet != null) {
       if (experimentStateRet.userId !== userId || experimentStateRet.TDFId !== TDFId || experimentStateRet.tdfDeletedAt !== undefined) {
@@ -407,13 +384,7 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
       userId: resolvedUserId as string, rootTdfId, state: curExperimentState, ...options,
     });
     if (conditionState) return conditionState;
-    deps.serverConsole('createExperimentState', {
-      userId: resolvedUserId,
-      currentTdfId: rootTdfId,
-      currentStimuliSetId: (curExperimentState as any)?.currentStimuliSetId ?? null,
-      conditionTdfId: (curExperimentState as any)?.conditionTdfId ?? null,
-      experimentTarget: (curExperimentState as any)?.experimentTarget ?? null,
-    });
+    deps.serverConsole('createExperimentState');
     const existingDoc = await deps.GlobalExperimentStates.findOneAsync({
       userId: resolvedUserId,
       TDFId: rootTdfId,
@@ -537,6 +508,20 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
     if (!authorizedScope && !mock) await validateHistoryWriteAccess(actingUserId, tdfId, decompressedRecord);
     const authorizationMs = elapsedMsSince(authorizationStartTime);
 
+    // The client identifies the accepted trial, never the Mongo row. Bind a retry
+    // to the authenticated learner. Lesson, attempt, condition and course are
+    // part of sameHistoryWrite's immutable payload, so rebinding is a conflict.
+    if ('_id' in decompressedRecord || 'historySequence' in decompressedRecord) {
+      throw new Meteor.Error(400, 'History row identity and sequence are assigned by the server');
+    }
+    if (decompressedRecord.eventType === '') {
+      if (typeof decompressedRecord.trialId !== 'string'
+        || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(decompressedRecord.trialId)) {
+        throw new Meteor.Error('invalid-trial-id', 'Practice history requires an accepted trial ID');
+      }
+    } else if ('trialId' in decompressedRecord) {
+      throw new Meteor.Error(400, 'Only a practice trial can supply a trial ID');
+    }
     const recordBuildStartTime = Date.now();
     const sanitizedHistoryRecord = Object.assign({}, decompressedRecord, {
       userId: subjectId,
@@ -578,10 +563,7 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
     }
     if (Buffer.byteLength(JSON.stringify(prepared), 'utf8') > 1024 * 1024) throw new Meteor.Error(400, 'SPARC assessment batch exceeds 1 MiB');
     if (!deps.insertSparcHistoryBatch) throw new Error('Atomic SPARC assessment history storage is not configured');
-    const inserted = await deps.insertSparcHistoryBatch(prepared, mock?.expectedSequence);
-    if (mock) return;
-    for (const row of inserted) await recordStimulusCrowdOutcome(deps.StimulusCrowdStats, row);
-
+    await deps.insertSparcHistoryBatch(prepared, mock?.expectedSequence);
   }
 
   async function insertHistory(this: MethodContext, historyRecord: UnknownRecord | UnknownRecord[]) {
@@ -603,7 +585,9 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
     const insertStartTime = Date.now();
     const worksheetId = worksheetHistoryWriteId(sanitizedHistoryRecord);
     const sparcId = sparcHistoryWriteId(sanitizedHistoryRecord);
-    const durableId = worksheetId ?? sparcId;
+    const trialId = sanitizedHistoryRecord.eventType === ''
+      ? `trial:${historyWriteDigest([subjectId, sanitizedHistoryRecord.trialId])}` : undefined;
+    const durableId = trialId ?? worksheetId ?? sparcId;
     if (durableId) Object.assign(sanitizedHistoryRecord, { _id: durableId });
     try {
       if (!(await deps.commitHistory(subjectId, sanitizedHistoryRecord, mock?.expectedSequence))) return;
@@ -611,15 +595,15 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
       if (error instanceof SparcPresentationConflictError) {
         throw new Meteor.Error('sparc-presentation-conflict', 'This turn conflicts with its saved instructional content.');
       }
+      if (error instanceof HistoryCommitConflictError && trialId) {
+        throw new Meteor.Error('trial-history-conflict', 'This trial was already saved with different data.');
+      }
       if (error instanceof HistoryCommitConflictError && durableId) {
         throw new Meteor.Error(worksheetId ? 'worksheet-history-conflict' : 'sparc-history-conflict', 'History changed in another session. Reload before continuing.');
       }
       throw error;
     }
     const insertMs = elapsedMsSince(insertStartTime);
-    const crowdStatsStartTime = Date.now();
-    if (!mock) await recordStimulusCrowdOutcome(deps.StimulusCrowdStats, sanitizedHistoryRecord);
-    const crowdStatsMs = elapsedMsSince(crowdStatsStartTime);
 
     if (INSERT_HISTORY_TIMING_ENABLED) {
       deps.serverConsole('[insertHistory timing]', {
@@ -631,7 +615,6 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
         authorizationMs,
         recordBuildMs,
         insertMs,
-        crowdStatsMs,
         totalMs: elapsedMsSince(methodStartTime),
       });
     }
@@ -1489,16 +1472,8 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
       if (!rootTdfId) {
         throw new Meteor.Error(400, 'updateExperimentState requires a canonical root TDF context');
       }
-      const conditionTdfId = deps.normalizeCanonicalId((curExperimentState as any)?.conditionTdfId);
       await requireParticipantProgressLesson(this, deps.Tdfs, rootTdfId);
-      deps.serverConsole('updateExperimentState', {
-        userId: this.userId || null,
-        rootTdfId,
-        currentTdfId: deps.normalizeCanonicalId((curExperimentState as any)?.currentTdfId),
-        currentStimuliSetId: deps.normalizeCanonicalId((curExperimentState as any)?.currentStimuliSetId),
-        conditionTdfId: conditionTdfId || null,
-        experimentTarget: deps.normalizeOptionalString((curExperimentState as any)?.experimentTarget),
-      });
+      deps.serverConsole('updateExperimentState');
       if (experimentId) {
         return await setExperimentState(
           this.userId as string,

@@ -178,12 +178,12 @@ export async function unitIsFinished(_reason: string): Promise<void> {
     }
     let rootTDFBoxed = Tdfs ? Tdfs.findOne({ _id: rootTdfId }) : null;
     if (!rootTDFBoxed) {
-      clientConsole(1, 'Root TDF not found in client collection, fetching from server:', rootTdfId);
+      clientConsole(1, 'Root TDF not found in client collection, fetching from server');
       rootTDFBoxed = (await meteorCallAsync('getTdfById', rootTdfId, {
         courseAssignment: getCourseAssignmentLaunchContext(),
       })) as RootTdfBoxed | null;
       if (!rootTDFBoxed) {
-        clientConsole(1, 'Could not find root TDF:', rootTdfId);
+        clientConsole(1, 'Could not find root TDF');
         alert(translatePlatformString(getActiveUiLocale(), 'lesson.rootTdfLoadFailed'));
         FlowRouter.go('/home');
         return;
@@ -254,10 +254,7 @@ export async function unitIsFinished(_reason: string): Promise<void> {
     if (userId && typeof currentTdfId === 'string') {
       await setStudentPerformance(userId, studentUsername, currentTdfId, newUnitNum, true);
     } else {
-      logIdInvariantBreachOnce('unitProgression:resetStudentPerformance-missing-context', {
-        hasUserId: !!userId,
-        currentTdfId: currentTdfId || null,
-      });
+      logIdInvariantBreachOnce('unitProgression:resetStudentPerformance-missing-context');
     }
   }
 

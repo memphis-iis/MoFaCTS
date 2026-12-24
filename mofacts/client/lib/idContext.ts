@@ -1,6 +1,6 @@
 import { Meteor } from 'meteor/meteor';
 import { Session } from 'meteor/session';
-import { clientConsole } from './userSessionHelpers';
+import { clientConsole } from './clientLogger';
 
 type OptionalId = string | number | null;
 
@@ -64,10 +64,7 @@ export function setActiveTdfContext(input: ActiveTdfContextInput = {}, source = 
     Session.set('currentStimuliSetId', currentStimuliSetId);
   }
 
-  clientConsole(2, '[ID Context] setActiveTdfContext', {
-    source,
-    ...canonicalContextSnapshot(),
-  });
+  clientConsole(2, '[ID Context] setActiveTdfContext', { source });
 }
 
 export function setExperimentParticipantContext(input: ParticipantContextInput = {}, source = 'unknown') {
@@ -78,22 +75,16 @@ export function setExperimentParticipantContext(input: ParticipantContextInput =
     Session.set('sessionUserId', userId);
   }
 
-  clientConsole(2, '[ID Context] setExperimentParticipantContext', {
-    source,
-    ...canonicalContextSnapshot(),
-  });
+  clientConsole(2, '[ID Context] setExperimentParticipantContext', { source });
 }
 
 export function setConditionResolutionContext(input: ConditionContextInput = {}, source = 'unknown') {
   const conditionTdfId = normalizeOptionalId(input.conditionTdfId);
   Session.set('conditionTdfId', conditionTdfId);
-  clientConsole(2, '[ID Context] setConditionResolutionContext', {
-    source,
-    ...canonicalContextSnapshot(),
-  });
+  clientConsole(2, '[ID Context] setConditionResolutionContext', { source });
 }
 
-export function logIdInvariantBreachOnce(reason: string, details: Record<string, unknown> = {}) {
+export function logIdInvariantBreachOnce(reason: string) {
   const context = canonicalContextSnapshot();
   const key = JSON.stringify({
     reason,
@@ -107,25 +98,21 @@ export function logIdInvariantBreachOnce(reason: string, details: Record<string,
     return;
   }
   loggedInvariantBreaches.add(key);
-  clientConsole(1, '[ID Context] invariant-breach', {
-    reason,
-    ...context,
-    ...details,
-  });
+  clientConsole(1, '[ID Context] invariant-breach', { reason });
 }
 
 export function assertIdInvariants(stage: string, options: { requireCurrentTdfId?: boolean; requireStimuliSetId?: boolean } = {}) {
   const ctx = canonicalContextSnapshot();
   if (options.requireCurrentTdfId && !ctx.currentTdfId) {
-    logIdInvariantBreachOnce(`${stage}:missing-currentTdfId`, {});
+    logIdInvariantBreachOnce(`${stage}:missing-currentTdfId`);
     return false;
   }
   if (options.requireStimuliSetId && !ctx.currentStimuliSetId) {
-    logIdInvariantBreachOnce(`${stage}:missing-currentStimuliSetId`, {});
+    logIdInvariantBreachOnce(`${stage}:missing-currentStimuliSetId`);
     return false;
   }
   if (ctx.conditionTdfId && ctx.currentTdfId && String(ctx.conditionTdfId) !== String(ctx.currentTdfId)) {
-    logIdInvariantBreachOnce(`${stage}:condition-current-mismatch`, {});
+    logIdInvariantBreachOnce(`${stage}:condition-current-mismatch`);
   }
   return true;
 }

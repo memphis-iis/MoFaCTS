@@ -94,7 +94,7 @@ export function createAnalyticsConditionCountRegistration(
   } as const);
   const methods = {
     updateTdfConditionCounts: async function(this: MethodContext, TDFId: string, conditionCounts: number[]) {
-      deps.serverConsole('updateTdfConditionCounts', TDFId, conditionCounts);
+      deps.serverConsole('updateTdfConditionCounts');
       const normalizedTdfId = deps.normalizeCanonicalId(TDFId);
       if (!normalizedTdfId) {
         throw new Meteor.Error(400, 'Invalid TDF');
@@ -118,7 +118,7 @@ export function createAnalyticsConditionCountRegistration(
     },
 
     incrementTdfConditionCount: async function(this: MethodContext, TDFId: string, conditionIndex: number, courseAssignment?: CourseAssignmentHistoryContext | null) {
-      deps.serverConsole('incrementTdfConditionCount', TDFId, conditionIndex);
+      deps.serverConsole('incrementTdfConditionCount');
       const normalizedTdfId = deps.normalizeCanonicalId(TDFId);
       if (!normalizedTdfId) {
         throw new Meteor.Error(400, 'Invalid TDF');
@@ -151,7 +151,7 @@ export function createAnalyticsConditionCountRegistration(
     },
 
     resetTdfConditionCounts: async function(this: MethodContext, TDFId: string) {
-      deps.serverConsole('resetTdfConditionCounts', TDFId);
+      deps.serverConsole('resetTdfConditionCounts');
       const normalizedTdfId = deps.normalizeCanonicalId(TDFId);
       if (!normalizedTdfId) {
         throw new Meteor.Error(400, 'Invalid TDF');

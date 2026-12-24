@@ -80,7 +80,6 @@ export function createSpeechMethods(deps: SpeechMethodsDeps) {
     ) {
       try {
         deps.serverConsole('[TTS] makeGoogleTTSApiCall called:', {
-          TDFId,
           audioPromptSpeakingRate,
           audioVolume,
           selectedVoice,
@@ -144,7 +143,7 @@ export function createSpeechMethods(deps: SpeechMethodsDeps) {
     ) {
       this.unblock?.();
 
-      deps.serverConsole('makeGoogleSpeechAPICall for TDFId:', TDFId);
+      deps.serverConsole('makeGoogleSpeechAPICall');
       const requestRecord = (request && typeof request === 'object') ? request as Record<string, any> : {};
       const requestConfig = (requestRecord.config && typeof requestRecord.config === 'object')
         ? requestRecord.config as Record<string, any>
@@ -154,7 +153,6 @@ export function createSpeechMethods(deps: SpeechMethodsDeps) {
         : '';
       const requestStartedAt = Date.now();
       deps.serverConsole('[SR DEBUG] makeGoogleSpeechAPICall request meta', {
-        tdfId: TDFId,
         sampleRateHertz: requestConfig.sampleRateHertz,
         languageCode: requestConfig.languageCode,
         model: requestConfig.model,
@@ -206,7 +204,6 @@ export function createSpeechMethods(deps: SpeechMethodsDeps) {
         );
         const elapsedMs = Date.now() - requestStartedAt;
         deps.serverConsole('[SR DEBUG] makeGoogleSpeechAPICall response meta', {
-          tdfId: TDFId,
           elapsedMs,
           resultCount: Array.isArray(parsed?.results) ? parsed.results.length : 0,
           adaptationTimeout: Boolean(parsed?.speechAdaptationInfo?.adaptationTimeout),

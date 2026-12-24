@@ -8,6 +8,7 @@ import { Roles } from 'meteor/alanning:roles';
 import { asyncMethods, methods } from './serverComposition';
 import sinon from 'sinon';
 import { Random } from 'meteor/random';
+import { randomUUID } from 'node:crypto';
 import { strict as assert } from 'node:assert';
 import { expect } from 'chai';
 import { compressHistoryRecord } from '../common/historyCompression';
@@ -111,6 +112,7 @@ describe('server composition test cleanup', function() {
 function createServerHistoryRecord(overrides: Record<string, unknown> = {}) {
   return compressHistoryRecord({
     historySchemaVersion: 1,
+    trialId: randomUUID(),
     userId: 'current-user',
     TDFId: 'history-root',
     stimuliSetId: 'set-1',

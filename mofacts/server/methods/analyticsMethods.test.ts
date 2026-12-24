@@ -6,6 +6,8 @@ import { createSparcMockRegistration } from './sparcMockMethods';
 import { getClassPerformanceByTdfWorkflow } from '../lib/classPerformance';
 import { progressiveRevisionId } from '../lib/progressiveAssignmentRevision';
 import { HistoryCommitConflictError } from '../lib/historyCommitStorage';
+import { sameHistoryWrite } from '../lib/historyWriteIdentity';
+import { recordStimulusCrowdOutcome } from '../lib/stimulusCrowdStats';
 import { SparcPresentationConflictError } from '../lib/sparcContentUse';
 import { createAnalyticsMethodRegistration } from './analyticsMethods';
 
@@ -18,6 +20,7 @@ function createHistoryRecord(overrides: Record<string, unknown> = {}) {
     userId: 'learner-1',
     TDFId: 'tdf-1',
     sessionID: 'session-1',
+    ...(!overrides.eventType ? { trialId: '01234567-89ab-4cde-8123-456789abcdef' } : {}),
     levelUnit: 0,
     levelUnitType: 'model',
     time: 1710000000000,
@@ -237,6 +240,7 @@ function createAnalyticsDeps(overrides: Record<string, unknown> = {}) {
     writeConditionState: async () => null,
     commitHistory: async (_userId: string, document: Record<string, unknown>): Promise<boolean> => {
       await deps.Histories.insertAsync(document);
+      await recordStimulusCrowdOutcome(deps.StimulusCrowdStats, document);
       return true;
     },
     serverConsole: (...args: unknown[]) => {
@@ -460,20 +464,40 @@ describe('analyticsMethods', function() {
     expect(calls).to.have.length(3);
   });
 
-  it('updates crowd statistics only when the history commit delegate reports a newly inserted row', async function() {
-    let newlyInserted = true;
-    let commits = 0;
+  it('uses one learner-scoped row per ordinary trial and never increments statistics outside the transaction', async () => {
+    const saved = new Map<string, Record<string, unknown>>();
     let crowdUpdates = 0;
     const { deps } = createAnalyticsDeps({
-      commitHistory: async () => { commits += 1; return newlyInserted; },
-      StimulusCrowdStats: { upsertAsync: async () => { crowdUpdates += 1; } },
+      commitHistory: async (_userId: string, row: Record<string, unknown>) => {
+        const key = String(row._id);
+        assert.match(key, /^trial:/);
+        const previous = saved.get(key);
+        if (previous && !sameHistoryWrite(previous, row)) throw new HistoryCommitConflictError();
+        if (previous) return false;
+        saved.set(key, row);
+        return true;
+      },
+      StimulusCrowdStats: { upsertAsync: async () => { crowdUpdates++; } },
     });
     const methods = createAnalyticsMethods(deps as any);
-    await methods.insertHistory.call({ userId: 'learner-1' }, createHistoryRecord());
-    newlyInserted = false;
-    await methods.insertHistory.call({ userId: 'learner-1' }, createHistoryRecord());
-    expect(commits).to.equal(2);
-    expect(crowdUpdates).to.equal(1);
+    const write = (record: ReturnType<typeof createHistoryRecord>) =>
+      methods.insertHistory.call({ userId: record.userId }, record);
+    const first = createHistoryRecord();
+    await write(first);
+    await write({ ...first });
+    assert.equal(saved.size, 1);
+    for (const change of [{ input: 'different' }, { sessionID: 'another attempt' }, { time: 27 }]) {
+      await assert.rejects(write({ ...first, ...change }), { error: 'trial-history-conflict' });
+    }
+    for (const trialId of [undefined, '', 'arbitrary', 42]) {
+      await assert.rejects(write(createHistoryRecord({ trialId })), { error: 'invalid-trial-id' });
+    }
+    await assert.rejects(write(createHistoryRecord({ _id: 'forged' })), { error: 400 });
+    await assert.rejects(write(createHistoryRecord({ historySequence: 1 })), { error: 400 });
+    await write(createHistoryRecord({ trialId: '11234567-89ab-4cde-8123-456789abcdef' }));
+    await write(createHistoryRecord({ userId: 'learner-2' }));
+    assert.equal(saved.size, 3);
+    assert.equal(crowdUpdates, 0);
   });
 
   it('bounds worksheet history and retains learner, lesson, unit and checkpoint scope', async function() {
@@ -632,6 +656,33 @@ describe('analyticsMethods', function() {
       ...overrides,
     });
   }
+
+  it('uses learner and condition identities for state writes without handing them to diagnostics', async function() {
+    const actor = { userId: 'learner-1' };
+    const state = {
+      currentRootTdfId: 'root-tdf', currentTdfId: 'child-tdf', conditionTdfId: 'child-tdf',
+      currentStimuliSetId: 'stim-set-1', experimentTarget: 'private-study-marker',
+    };
+    const { deps, logEntries } = createAssignedRootDeps({
+      canViewDashboardTdf: () => true,
+      GlobalExperimentStates: {
+        findOneAsync: async () => ({ _id: 'state-1', userId: actor.userId, TDFId: 'root-tdf', experimentState: {} }),
+        updateAsync: async () => true,
+      },
+    });
+    const methods = createAnalyticsMethods(deps as any);
+    expect(await methods.createExperimentState.call(actor, state)).to.deep.include(state);
+    expect(await methods.updateExperimentState.call(actor, state, 'state-1')).to.deep.include(state);
+    await assert.rejects(methods.createExperimentState.call(actor, { ...state, conditionTdfId: 'unrelated-tdf' }), { error: 403 });
+    // Inspect arguments before the server verbosity gate, including the denied path.
+    expect(logEntries.map(entry => entry[0])).to.include.members([
+      'createExperimentState', 'updateExperimentState', 'validateExperimentStateMutation DENY condition',
+    ]);
+    const serialized = JSON.stringify(logEntries);
+    for (const value of [actor.userId, ...Object.values(state), 'state-1', 'unrelated-tdf', 'child.json']) {
+      expect(serialized).not.to.contain(value);
+    }
+  });
 
   it('reports the assigned root and its canonical conditions even with a saved deadline', async function() {
     const dueAt = new Date('2026-12-01T17:00:00Z');

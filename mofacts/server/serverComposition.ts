@@ -122,6 +122,7 @@ import { createAuthSupport } from './lib/authSupport';
 import { createMediaReferenceHelpers } from './lib/mediaReferences';
 import { getMemphisSamlClientConfig } from './lib/memphisSaml';
 import { createTdfLookupHelpers } from './lib/tdfLookup';
+import { cloneJsonLike, removeRuntimeTdfSecrets } from './lib/runtimeTdf';
 import { registerSparcRetrievalPublication } from './lib/sparcRetrievalPublication';
 import { registerNamedPublication } from './securitySurfaces/registerNamedPublication.ts';
 import { DEFAULT_PUBLICATION_VERIFICATIONS, NAMED_PUBLICATION_VERIFICATIONS } from '../common/securityAudit/verificationCatalog.ts';
@@ -159,7 +160,6 @@ import {
 } from '../common/loggingSettings';
 import { createServerVerbosityObserverCallbacks } from './lib/serverVerbosityObserver';
 import { ensurePublicDemoCleanupIndex, purgeExpiredPublicDemoUsers } from './lib/publicDemoCleanup';
-import { omitSparcAuthoredContent } from '../../learning-components/runtime/sparcAuthoredContent';
 
 const MeteorAny = Meteor as any;
 
@@ -245,25 +245,6 @@ function getMethodAuthorizationDeps(): MethodAuthorizationDeps {
 
 function isPlainRecord(value: unknown): value is UnknownRecord {
   return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
-function cloneJsonLike<T>(value: T): T {
-  if (value === undefined) {
-    return value;
-  }
-  return JSON.parse(JSON.stringify(value)) as T;
-}
-
-function removeRuntimeTdfSecrets<T>(tdf: T): T {
-  const copy = cloneJsonLike(tdf) as any;
-  const setspec = copy?.content?.tdfs?.tutor?.setspec;
-  if (setspec && typeof setspec === 'object') {
-    delete setspec.speechAPIKey;
-    delete setspec.textToSpeechAPIKey;
-    delete setspec.openRouterApiKey;
-  }
-  omitSparcAuthoredContent(copy?.rawStimuliFile);
-  return copy;
 }
 
 const authSupport = createAuthSupport({
@@ -1230,7 +1211,7 @@ registerMeteorMethods(Meteor, installedMethods, [
       ensureDashboardCacheCurrent: { policy: accountProgressPolicy, dataEgress: 'dashboard-cache-status' },
       resetOwnLessonProgress: { policy: accountProgressPolicy, dataEgress: 'progress-reset-result' },
       getLearnerAnalyticsOverview: { policy: accountProgressPolicy, dataEgress: 'learner-analytics-overview' },
-      getLearnerLessonAnalyticsSource: { policy: accountProgressPolicy, dataEgress: 'learner-analytics-source' },
+      getLearnerLessonAnalyticsSource: { policy: accountProgressPolicy, dataEgress: 'learner-analytics-history-and-model' },
       getLearnerLessonAnalyticsHistoryPage: { policy: accountProgressPolicy, dataEgress: 'learner-history-page' },
       getLearnerTdfConfig: { policy: studyProgressPolicy, dataEgress: 'learner-lesson-config' },
       saveLearnerTdfConfig: { policy: studyProgressPolicy, dataEgress: 'learner-lesson-config' },
@@ -1238,6 +1219,8 @@ registerMeteorMethods(Meteor, installedMethods, [
       getStimulusCrowdStatsForDeck: { policy: studyProgressPolicy, dataEgress: 'stimulus-crowd-stats' },
       createExperimentState: { policy: studyProgressPolicy, dataEgress: 'experiment-state' },
       updateExperimentState: { policy: studyProgressPolicy, dataEgress: 'experiment-state' },
+      // Trial identity is scoped to the authenticated progress subject. Success
+      // acknowledges both new and identical writes without exposing the stored row.
       insertHistory: { policy: studyProgressPolicy, dataEgress: 'history-save-result' },
     } as const)[verification.method],
   })),

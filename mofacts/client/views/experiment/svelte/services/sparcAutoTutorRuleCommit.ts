@@ -269,8 +269,6 @@ async function commitSparcAutoTutorEvent(params: SparcAutoTutorCommitParams): Pr
 
   params.signal?.throwIfAborted();
   clientConsole(2, '[SPARC][Dialogue] committed controller turn', {
-    pageKey: sparcDisplay.pageKey,
-    tdfId,
     levelUnit,
     triggeredBy: nonBlankString(params.sparcResult?.triggeredBy) || undefined,
     submittedNodeCount: Object.keys(params.sparcResult?.submittedNodes ?? {}).length,

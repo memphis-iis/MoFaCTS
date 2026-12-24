@@ -25,9 +25,23 @@ The central application theme owns presentation, including generated instruction
 
 The active learner card experience uses Svelte components and state-machine-oriented runtime logic. Existing Meteor client code still provides routing, data subscriptions, account context, administrative workflows, and integration points.
 
-Leaving practice uses the mounted shared runtime's navigation acknowledgement before session cleanup or Prolific finalization. If an answer is being evaluated or reviewed, the existing history → resume-state → engine-update pipeline completes first. The machine then parks in `navigationReady`, without starting another card or completing an outgoing fade. Repeated leave requests share that acknowledgement. An unanswered prompt parks without manufacturing a trial. History, state, or engine failures reject navigation and retain the runtime; cleanup also rejects any interrupted acknowledgement. Force-correction entry is separate from the original submitted answer, which remains available to history logging. The app shell displays its existing saving indicator and an inline localized error if saving fails.
+Leaving practice waits for the mounted runtime before session cleanup or Prolific finalization. An unanswered prompt or a lesson that never initialized can exit without writing a trial. During evaluation, review or saving, repeated leave requests wait for the same acknowledgement. Success parks the machine in `navigationReady` before another card or fade begins. Force correction keeps the originally submitted answer.
+
+Each accepted ordinary card gets one `PendingTrial` in the live machine. Its `trialId` (UUID v4) identifies a single presentation within the broader `sessionID`. The first history attempt captures the answer, timing, conditions and course context. For new ordinary writes (`eventType: ''`), the server requires this ID, derives the row key from the authenticated learner and trial ID, and rejects client-supplied row IDs or sequences. Identical retries acknowledge the existing row. Changed data under the same identity is a conflict. A repeat presentation gets a new identity. Existing history and the specialized SPARC and worksheet identities need no migration.
+
+The learner sequence, history insert and eligible stimulus crowd counters commit in one Mongo transaction. Only newly accepted rows increment counters. The browser publishes its staged outcome histories after acknowledgement, then completes required state and engine work. An interrupted adaptive update rolls back its mutations. A retry reuses the first engine timestamp and skips completed work, including advancement when only the completion check failed.
+
+An evaluation, history, state or engine failure enters `trialSaveFailed` and rejects both an outstanding leave and later leave attempts. The localized inline retry resumes the failed step on the mounted page. After recovery, leaving requires a new request. The pending answer lives in memory only. Closing or reloading can lose unconfirmed work.
 
 During `transition.fadingOut`, the machine invokes a cancellable browser-side wait for the outgoing card's own opacity transition. `ContentSurface` supplies the DOM-bound implementation through the machine's actor interface; the machine's existing completion guards own card commitment and unit continuation. The central theme still owns the CSS fade. Browser rendering can be throttled, so elapsed wall-clock time is not an animation-failure criterion. Zero-duration fades complete only after the outgoing element is confirmed hidden. Unexpected animation cancellation, a missing/replaced element, or a visible final state fails explicitly. Leaving the state aborts the wait and prevents late handoffs. Transition events provide diagnostics and do not independently advance the machine.
+
+### Runtime diagnostics
+
+Routine client and server messages should identify the operation without printing learner, lesson, course or condition identifiers. Keep full lesson and unit documents out of console output. These rules concern diagnostic output only. Resume and practice history still use the complete records they require.
+
+The administrator's **Browser Console Logging** setting applies to signed-in browsers. **Off** is the default. **Detailed Trace** (level 2) can print the learner's answer during feedback. Use this level for controlled debugging. Switching back to **Off** stops future messages and leaves any existing console output in place.
+
+Run `node --test scripts/runtimeDiagnostics.test.cjs` from `mofacts/` to check logging levels and diagnostic data handling with synthetic inputs. This check leaves saved settings unchanged.
 
 ## Learning Component Modularity
 

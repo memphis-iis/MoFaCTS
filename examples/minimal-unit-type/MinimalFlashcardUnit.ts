@@ -50,7 +50,7 @@ export function createMinimalFlashcardUnit(deps: MinimalFlashcardUnitDeps): Unit
     commitPreparedTrial() { return false; },
     async advanceAfterAnswer(outcomes, practiceTime) {
       for (const outcome of outcomes) {
-        await this.cardAnswered(outcome.correct, practiceTime);
+        await this.cardAnswered(outcome.correct, practiceTime, outcome.timestamp);
       }
     },
     isFinished() { return this.unitFinished(); },

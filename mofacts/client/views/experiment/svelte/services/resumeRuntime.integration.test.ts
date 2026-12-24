@@ -7,8 +7,10 @@ import { ExperimentStateStore } from '../../../../lib/state/experimentStateStore
 import {
   resolveSelectedCardExportQuestionIndex,
   selectCardService,
+  updateEngineService,
 } from './unitEngineService';
 import { createHistoryRecord, historyLoggingService } from './historyLogging';
+import { PendingTrial } from './pendingTrial';
 import { isModelPracticeHistoryRecord } from '../../../../../common/historyEnvelope';
 import {
   getQuestionIndex,
@@ -104,6 +106,7 @@ describe('resume runtime integration seams', function() {
       const call = sandbox.stub(Meteor, 'callAsync').resolves();
       const engine = { unitType: 'schedule', findCurrentCardInfo: () => ({ clusterIndex: 0, whichStim: 0, probabilityEstimate: 0.7 }) };
       await historyLoggingService({
+        pendingTrial: new PendingTrial(),
         testType: 't', isCorrect: true, userAnswer: 'alpha', source: 'keyboard', deliverySettings: {},
         currentAnswer: 'alpha', originalAnswer: 'alpha', currentDisplay: { text: 'Prompt 1' }, engine,
         timestamps: { trialStart: 1000, trialEnd: 1500, firstKeypress: 1100, feedbackStart: 0, feedbackEnd: 1500 },
@@ -126,6 +129,74 @@ describe('resume runtime integration seams', function() {
     Session.set('currentLearningAttemptId', undefined);
     resetQuestionIndex();
     resetActiveTrialDisplayRuntimeState();
+  });
+
+  it('resends exactly the accepted trial after acknowledgement loss and updates local outcomes once', async function() {
+    const sandbox = sinon.createSandbox();
+    const keys = ['courseAssignmentLaunchContext', 'overallOutcomeHistory', 'overallStudyHistory', 'experimentXCond'];
+    const previous = keys.map(key => Session.get(key));
+    try {
+      const assignment = {
+        courseId: 'synthetic-course', assignmentId: 'synthetic-assignment', TDFId: 'tdf-integration',
+        launchMode: 'individual', launchSource: 'courses',
+      };
+      Session.set('courseAssignmentLaunchContext', assignment);
+      Session.set('experimentXCond', 2);
+      Session.set('overallStudyHistory', []);
+      Session.set('overallOutcomeHistory', [0]);
+      sandbox.stub(Meteor, 'userId').returns('synthetic-learner');
+      sandbox.stub(Meteor, 'user').returns({ _id: 'synthetic-learner', username: 'synthetic' });
+      const call = sandbox.stub(Meteor, 'callAsync').resolves();
+      call.onFirstCall().rejects(new Error('synthetic lost acknowledgement'));
+      const context = {
+        pendingTrial: new PendingTrial(), testType: 't', isCorrect: true, userAnswer: 'alpha', source: 'keyboard',
+        deliverySettings: {}, currentAnswer: 'alpha', originalAnswer: 'alpha', currentDisplay: { text: 'Prompt 1' },
+        engine: { unitType: 'schedule', findCurrentCardInfo: () => ({ clusterIndex: 0, whichStim: 0, probabilityEstimate: 0.7 }) },
+        timestamps: { trialStart: 1000, trialEnd: 1500, firstKeypress: 1100, feedbackStart: 0, feedbackEnd: 1500 },
+      };
+      let failure: unknown;
+      try { await historyLoggingService(context, {}); } catch (error) { failure = error; }
+      expect((failure as Error).message).to.contain('lost acknowledgement');
+      expect(Session.get('overallOutcomeHistory')).to.deep.equal([0]);
+      const original = structuredClone(call.firstCall.args[1]);
+      context.timestamps.trialEnd += 500;
+      context.currentDisplay.text = 'different';
+      context.userAnswer = 'changed';
+      Session.set('currentLearningAttemptId', 'another-attempt');
+      Session.set('courseAssignmentLaunchContext', null);
+      Session.set('experimentXCond', 3);
+      await Promise.all([historyLoggingService(context, {}), historyLoggingService(context, {})]);
+      expect(call.callCount).to.equal(2);
+      expect(call.secondCall.args[1]).to.deep.equal(original);
+      const record = decompressHistoryRecord(original as Record<string, unknown>);
+      expect(record).to.include({
+        trialId: context.pendingTrial.trialId, sessionID: 'attempt-integration', responseValue: 'alpha', conditionTypeB: 2,
+      });
+      expect(record.courseAssignment).to.deep.equal(assignment);
+      expect(Session.get('overallOutcomeHistory')).to.deep.equal([0, 1]);
+    } finally {
+      sandbox.restore();
+      keys.forEach((key, i) => Session.set(key, previous[i]));
+    }
+  });
+
+  it('rechecks completion without advancing a confirmed answer twice', async () => {
+    let advances = 0, checks = 0;
+    const engine = createRuntimeLifecycleEngine({
+      unitType: 'schedule', selectNextCard: async () => undefined, findCurrentCardInfo: () => ({}),
+      unitFinished: async () => {
+        if (++checks === 1) throw new Error('synthetic completion check failure');
+        return false;
+      },
+    });
+    engine.advanceAfterAnswer = async () => { advances++; return undefined; };
+    const context = {
+      engine, pendingTrial: new PendingTrial(), testType: 't', isCorrect: true,
+      timestamps: { trialStart: 1000, trialEnd: 1500, firstKeypress: 1100, feedbackStart: 0, feedbackEnd: 1500 },
+    };
+    expect((await updateEngineService(context, {})).status).to.equal('error');
+    expect((await updateEngineService(context, {})).status).to.equal('updated');
+    expect([advances, checks]).to.deep.equal([1, 2]);
   });
 
   it('selectCardService consumes resumeToQuestion with existing answer and advances engine selection', async function() {
@@ -570,7 +641,7 @@ describe('resume runtime integration seams', function() {
 
     let rejectionMessage = '';
     try {
-      await historyLoggingService(context, {});
+      await historyLoggingService({ ...context, pendingTrial: new PendingTrial() }, {});
     } catch (error) {
       rejectionMessage = error instanceof Error ? error.message : String(error);
     }
@@ -599,7 +670,7 @@ describe('resume runtime integration seams', function() {
 
     let rejectionMessage = '';
     try {
-      await historyLoggingService(context, { skipOutcomeHistoryUpdate: true });
+      await historyLoggingService({ ...context, pendingTrial: new PendingTrial() }, { skipOutcomeHistoryUpdate: true });
     } catch (error) {
       rejectionMessage = error instanceof Error ? error.message : String(error);
     }

@@ -14,15 +14,11 @@ type TdfUnitWithDeliverySettings = {
 };
 
 type TdfTutorWithDeliverySettings = {
-  title?: unknown;
   deliverySettings?: unknown;
   unit?: TdfUnitWithDeliverySettings[];
-  setspec?: Record<string, unknown> | null;
 };
 
 type TdfFileWithDeliverySettings = {
-  fileName?: unknown;
-  name?: unknown;
   tdfs?: {
     tutor?: TdfTutorWithDeliverySettings;
   };
@@ -50,22 +46,6 @@ function pickDisplayRuntimeSettings(source: unknown, experimentXCond: unknown): 
   return result;
 }
 
-function resolveTdfName(
-  tdfFile: TdfFileWithDeliverySettings | null | undefined,
-  tutor: TdfTutorWithDeliverySettings | null | undefined
-): string {
-  const lessonName = tutor?.setspec?.lessonname;
-  const title = tutor?.title;
-  const fileName = tdfFile?.fileName;
-  const name = tdfFile?.name;
-  for (const value of [lessonName, title, fileName, name]) {
-    if (typeof value === 'string' && value.trim()) {
-      return value;
-    }
-  }
-  return '';
-}
-
 function resolveLearningSessionFlag(unitType: unknown, isLearningSession: unknown): boolean {
   if (typeof isLearningSession === 'boolean') {
     return isLearningSession;
@@ -81,7 +61,6 @@ export function resolveCurrentDeliverySettings(params: {
   experimentXCond?: unknown;
   unitType?: unknown;
   isLearningSession?: boolean | undefined;
-  tdfName?: string | undefined;
   silent?: boolean | undefined;
 } = {}): DeliverySettingsResolution {
   const tdfFile = params.tdfFile || (Session.get('currentTdfFile') as TdfFileWithDeliverySettings | null | undefined) || null;
@@ -104,11 +83,7 @@ export function resolveCurrentDeliverySettings(params: {
     ...tutorDisplaySettings,
     ...unitDisplaySettings,
   };
-  const tdfName = params.tdfName ?? resolveTdfName(tdfFile, tutor);
-  const sanitizeOptions = params.silent === undefined
-    ? { tdfName }
-    : { tdfName, silent: params.silent };
-  const displaySettings = sanitizeDeliverySettings(rawDisplaySettings, sanitizeOptions);
+  const displaySettings = sanitizeDeliverySettings(rawDisplaySettings, { silent: params.silent });
   const unitType = params.unitType ?? Session.get('unitType');
 
   return {

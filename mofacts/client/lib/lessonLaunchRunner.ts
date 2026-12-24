@@ -78,19 +78,19 @@ async function navigateForMultiTdf(entryIntent: CardEntryIntent = CARD_ENTRY_INT
 
 export async function selectTdf(
   currentTdfId: any,
-  lessonName: any,
+  _lessonName: any,
   currentStimuliSetId: any,
   ignoreOutOfGrammarResponses: any,
   speechOutOfGrammarFeedback: any,
-  how: any,
+  how: 'Course assignment launch' | 'Progressive course assignment launch' | 'learningAnalytics'
+    | 'Lesson route bootstrap' | 'Auto-selected by experiment target',
   isMultiTdf: any,
   setspec: SetSpecLike,
   isExperiment = false,
   isRefresh = false,
   options: LessonLaunchOptions = {},
 ) {
-  clientConsole(2, 'Starting Lesson:', lessonName, 'tdfId:', currentTdfId,
-    'stimuliSetId:', currentStimuliSetId, 'isMultiTdf:', isMultiTdf, 'source:', how);
+  clientConsole(2, 'Starting lesson', { isMultiTdf, source: how });
 
   sessionCleanUp();
   setPracticeLaunchMode(options.practiceLaunchMode ?? 'normal');
@@ -108,7 +108,7 @@ export async function selectTdf(
       courseAssignment: options.courseAssignment ?? null,
     });
   } catch (error) {
-    clientConsole(1, '[LessonLaunch] Failed to load launch-ready TDF:', currentTdfId, error);
+    clientConsole(1, '[LessonLaunch] Failed to load launch-ready TDF');
     setCourseAssignmentLaunchContext(null);
     if (error instanceof SavedAdaptiveUnitSequenceError || (options.courseAssignment && error instanceof Meteor.Error)) throw error;
     throw new Error(translatePlatformString(getActiveUiLocale(), 'dashboard.unableToLoadSelectedLesson'), { cause: error });
@@ -121,7 +121,6 @@ export async function selectTdf(
 
   if (launchProgress.moduleCompleted) {
     clientConsole(2, '[LessonLaunch] Blocking lesson relaunch because persisted state is completed', {
-      currentTdfId,
       unitCount,
       persistedUnitNumber: launchProgress.persistedUnitNumber,
       lastUnitCompleted: launchProgress.lastUnitCompleted,

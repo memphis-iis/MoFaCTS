@@ -1,5 +1,4 @@
 import { isModelPracticeHistoryRecord } from '../../../../common/historyEnvelope';
-import { applyLearnerTdfConfig } from '../../../../common/lib/learnerTdfConfig';
 import { reconstructLearningStateFromHistory } from '../../../../common/lib/historyReconstruction';
 import type {
   LearnerAnalyticsHistoryRow,
@@ -60,15 +59,9 @@ export function buildLearnerUnitModelSnapshots(params: LearnerAnalyticsModelInpu
   historyRows: LearnerAnalyticsHistoryRow[];
   nowMs: number;
 }): LearnerUnitModelSnapshot[] {
-  const configuredContent = applyLearnerTdfConfig(
-    params.tdfDoc?.content,
-    params.learnerConfig as any || undefined,
-  ).tdf as any;
+  const configuredContent = params.tdfDoc.content as any;
   const tutor = configuredContent?.tdfs?.tutor;
   const units = Array.isArray(tutor?.unit) ? tutor.unit : [];
-  if (Array.isArray(tutor?.setspec?.condition) && tutor.setspec.condition.length > 0) {
-    return [];
-  }
 
   const tdfFile = {
     ...configuredContent,

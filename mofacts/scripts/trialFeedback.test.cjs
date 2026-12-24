@@ -7,13 +7,28 @@ const Module = require('node:module');
 
 // Only logging and unrelated global state are isolated; the tested feedback,
 // XState transitions, assessment engine, and player bridge are the real modules.
+const navigationEffects = [];
 const originalLoad = Module._load;
 Module._load = function(request, parent, isMain) {
+  if (parent?.filename?.endsWith('navigationCleanup.ts')) {
+    if (request.endsWith('/prolificParticipation')) return {
+      finalizeProlificSession: async () => { navigationEffects.push('finalized'); return true; },
+    };
+    if (request.endsWith('/experimentStateStore')) return { ExperimentStateStore: { clear: () => navigationEffects.push('cleared') } };
+    if (request.endsWith('/sessionUtils')) return { sessionCleanUp: () => navigationEffects.push('cleared') };
+    if (request.endsWith('/ttsService')) return { stopTtsPlayback: () => navigationEffects.push('stopped') };
+    if (request === 'meteor/ostrio:flow-router-extra') return { FlowRouter: { go: () => navigationEffects.push('navigated') } };
+    if (['/prolific', '/activeLessonRoute', '/lessonRoute', '/speechRecognitionService', '/lifecycleCleanup']
+      .some(suffix => request.endsWith(suffix))) return {};
+  }
   if (request === 'meteor/session') {
     return { Session: { get: () => undefined } };
   }
   if (request.endsWith('/clientLogger') || request === './clientLogger') {
     return { clientConsole: () => undefined };
+  }
+  if (request === './contentRuntimeMachineActions' && parent.filename.endsWith('contentRuntimeMachinePresentingState.ts')) {
+    return { errorActions: [] }; // Only the validating substate is mounted below.
   }
   if (request === './guards' && parent.filename.endsWith('contentRuntimeMachineTransitionGuards.ts')) {
     return {}; // Question/audio guards are not exercised by the video transition tests below.
@@ -33,6 +48,8 @@ require.extensions['.ts'] = (module, filename) => {
 };
 for (const filename of [
   '../client/views/experiment/svelte/services/trialFeedbackHistory.test.ts',
+  '../client/views/experiment/svelte/services/pendingTrial.test.ts',
+  '../common/learningSessionCrowdStats.test.ts',
   '../client/views/experiment/svelte/services/contentRuntimeMachineRuntime.test.ts',
   '../client/views/experiment/svelte/services/activeTrialDisplayState.test.ts',
   '../client/views/experiment/svelte/services/incomingTrialSlotDisplay.test.ts',
@@ -54,19 +71,26 @@ for (const filename of [
 const assert = require('node:assert/strict');
 const { createMachine, createActor, fromPromise, waitFor, SimulatedClock } = require('xstate');
 const { contentRuntimeMachineTransitionState } = require('../client/views/experiment/svelte/machine/contentRuntimeMachineTransitionState.ts');
+const { trialSaveFailed } = require('../client/views/experiment/svelte/machine/trialRecovery.ts');
+const { contentRuntimeMachinePresentingState } = require('../client/views/experiment/svelte/machine/contentRuntimeMachinePresentingState.ts');
 const { buildTrialFeedbackHistory } = require('../client/views/experiment/svelte/services/trialFeedbackHistory.ts');
 const { createVideoMachineBridge } = require('../client/views/experiment/svelte/services/videoMachineBridge.ts');
 const { createTrialFadeTransitionController } = require('../client/views/experiment/svelte/services/trialFadeTransitionController.ts');
 const { contentRuntimeMachineReviewStates } = require('../client/views/experiment/svelte/machine/contentRuntimeMachineReviewStates.ts');
 const { practiceNavigationTransitions } = require('../client/views/experiment/svelte/machine/feedbackContextMachine.ts');
-const { createContentRuntimeMachineRuntimeController } = require('../client/views/experiment/svelte/services/contentRuntimeMachineRuntime.ts');
+const { createContentRuntimeMachineRuntimeController, registerActiveContentRuntimeForNavigation } =
+  require('../client/views/experiment/svelte/services/contentRuntimeMachineRuntime.ts');
+const { leavePage } = require('../client/views/experiment/svelte/services/navigationCleanup.ts');
+const { createHistoryCommitFixture } = require('../server/lib/historyCommitStorage.test.ts');
+const { recordStimulusCrowdOutcome } = require('../server/lib/stimulusCrowdStats.ts');
 
-function navigationHarness({ forceCorrection = false, failAt, lastTrial = false, initial = 'feedback', fading = false } = {}) {
+function navigationHarness({ forceCorrection = false, failAt, lastTrial = false, initial = 'feedback', fading = false, saveTrial } = {}) {
   let finishFeedback, finishHistory;
   const feedback = new Promise(resolve => { finishFeedback = resolve; });
   const history = new Promise(resolve => { finishHistory = resolve; });
   const operations = [];
   const records = [];
+  const trialIds = [];
   const machine = createMachine({
     id: 'contentRuntimeMachine', initial,
     context: { navigationRequested: false, userAnswer: 'synthetic original answer', isCorrect: !forceCorrection,
@@ -76,17 +100,24 @@ function navigationHarness({ forceCorrection = false, failAt, lastTrial = false,
     states: {
       feedback: { ...contentRuntimeMachineReviewStates.feedback, initial: forceCorrection ? 'forceCorrecting' : 'waiting' },
       transition: fading ? { ...contentRuntimeMachineTransitionState, initial: 'fadingOut' } : contentRuntimeMachineTransitionState,
-      navigationReady: {}, error: {}, videoWaiting: {},
-      presenting: { initial: 'displaying', states: { displaying: {}, blocksBoard: {} } },
+      navigationReady: {}, error: {}, videoWaiting: {}, trialSaveFailed,
+      presenting: { initial: failAt === 'evaluation' ? 'validating' : 'displaying', states: {
+        displaying: {}, blocksBoard: {}, validating: contentRuntimeMachinePresentingState.states.validating,
+      } },
     },
   }).provide({
     actors: {
+      evaluateAnswerService: fromPromise(async () => {
+        if (failAt === 'evaluation') throw new Error('Synthetic evaluation failure');
+      }),
       prepareIncomingTrialService: fromPromise(async () => ({ preparedAdvanceMode: 'none' })),
       feedbackTimeout: fromPromise(() => feedback),
       historyLoggingService: fromPromise(async ({ input }) => {
+        trialIds.push(input.context.pendingTrial.trialId);
         operations.push('history:start');
         await history;
         if (failAt === 'history') throw new Error('Synthetic history rejection');
+        if (saveTrial) await saveTrial(input.context);
         records.push({ answer: input.context.userAnswer, correct: input.context.isCorrect });
         operations.push('history:committed');
       }),
@@ -103,7 +134,9 @@ function navigationHarness({ forceCorrection = false, failAt, lastTrial = false,
         await new Promise(resolve => { signal.addEventListener('abort', () => { operations.push('fade:aborted'); resolve(); }); });
       }),
     },
-    guards: { needsForceCorrectPrompt: () => forceCorrection, isTimedPromptTrial: () => false,
+    guards: { needsFeedbackAndVideoSession: () => false, noFeedbackAndVideoSession: () => false,
+      needsFeedback: () => false, noFeedback: () => true,
+      needsForceCorrectPrompt: () => forceCorrection, isTimedPromptTrial: () => false,
       isCorrectForceCorrection: () => false, isVideoSession: () => false, hasPreparedTrial: () => false },
     delays: { FORCE_CORRECT_TIMEOUT: 2000 },
     actions: Object.fromEntries(['markFeedbackEnd', 'markTrialEnd', 'logStateTransition', 'logError',
@@ -112,7 +145,8 @@ function navigationHarness({ forceCorrection = false, failAt, lastTrial = false,
   const controller = createContentRuntimeMachineRuntimeController({ machine, createActor,
     setState: () => undefined, sendStartEvent: () => undefined, getStartEvent: () => ({ type: 'START' }), log: () => undefined });
   controller.start();
-  return { controller, actor: controller.getActor(), finishFeedback, finishHistory, operations, records };
+  return { controller, actor: controller.getActor(), finishFeedback, finishHistory, operations, records, trialIds,
+    recover() { failAt = undefined; } };
 }
 
 for (const forceCorrection of [false, true]) {
@@ -146,10 +180,110 @@ for (const failAt of ['history', 'state', 'engine']) {
       h.finishFeedback(); h.finishHistory();
       await assert.rejects(pending, /could not be saved/);
       await assert.rejects(h.controller.prepareToLeave(), /could not be saved/);
-      assert.ok(h.actor.getSnapshot().matches('error'));
+      assert.ok(h.actor.getSnapshot().matches('trialSaveFailed.' + failAt));
       assert.ok(!h.operations.includes('next-card'));
       assert.equal(h.records.length, failAt === 'history' ? 0 : 1);
     } finally { h.controller.stop(); }
+  });
+}
+
+for (const failAt of ['evaluation', 'history', 'state', 'engine']) {
+  for (const leaveFirst of [false, true]) {
+    nodeTest.test(`retry ${failAt} with leave requested ${leaveFirst ? 'before' : 'after'} failure`, async () => {
+      const h = navigationHarness({ failAt, initial: failAt === 'evaluation' ? 'presenting' : 'feedback' });
+      try {
+        const pending = leaveFirst ? assert.rejects(h.controller.prepareToLeave(), /could not be saved/) : undefined;
+        h.finishFeedback();
+        h.finishHistory();
+        await waitFor(h.actor, s => s.matches('trialSaveFailed.' + failAt), { timeout: 1000 });
+        await pending;
+        const failed = h.actor.getSnapshot().context;
+        assert.equal(failed.navigationRequested, false);
+        await assert.rejects(h.controller.prepareToLeave(), /could not be saved/);
+        h.actor.send({ type: 'LEAVE_REQUESTED' });
+        assert.ok(h.actor.getSnapshot().matches('trialSaveFailed'));
+        h.recover();
+        h.actor.send({ type: 'RETRY_TRIAL' });
+        h.actor.send({ type: 'RETRY_TRIAL' });
+        const leave = h.controller.prepareToLeave();
+        await leave;
+        assert.ok(h.actor.getSnapshot().matches('navigationReady'));
+        assert.equal(h.actor.getSnapshot().context.pendingTrial, undefined);
+        assert.deepEqual([...new Set(h.trialIds)], [failed.pendingTrial.trialId]);
+        assert.equal(h.trialIds.length, failAt === 'history' ? 2 : 1);
+        assert.deepEqual(h.records, [{ answer: 'synthetic original answer', correct: true }]);
+        assert.equal(h.operations.filter(op => op === 'state').length, 1);
+        assert.equal(h.operations.filter(op => op === 'engine').length, failAt === 'engine' ? 2 : 1);
+        assert.equal(h.operations.includes('next-card'), false);
+      } finally { h.controller.stop(); }
+    });
+  }
+}
+
+for (const interrupt of ['before write', 'crowd update', 'after commit', 'engine update']) {
+  nodeTest.test(`trial interrupted at ${interrupt} blocks Prolific until one observation is complete`, async () => {
+    navigationEffects.length = 0;
+    let interrupted = true;
+    const outcomes = [];
+    const db = createHistoryCommitFixture({}, {
+      async acceptInsert(_user, rows, session) {
+        for (const row of rows) {
+          await recordStimulusCrowdOutcome({
+            async upsertAsync({ stimulusKey }, { $inc }) {
+              const counters = session.database.crowd;
+              counters.set(stimulusKey, (counters.get(stimulusKey) || 0) + $inc.totalCount);
+              if (interrupted && interrupt === 'crowd update') throw Error('interrupted increment');
+            },
+          }, row);
+        }
+      },
+    });
+    const h = navigationHarness({
+      failAt: interrupt === 'engine update' ? 'engine' : undefined,
+      saveTrial: ({ pendingTrial, userAnswer }) => pendingTrial.save(
+        trialId => ({
+          record: {
+            trialId, userId: 'learner', input: userAnswer, recordedServerTime: 100,
+            levelUnitType: 'model', eventType: '', outcome: 'correct', stimuliSetId: 'set',
+            stimulusKC: 'k', KCId: 'k', KCDefault: 'k', clusterKC: 'c', KCCluster: 'c',
+          },
+          applyOutcome: () => { outcomes.push(1); },
+        }),
+        async record => {
+          if (interrupted && interrupt === 'before write') throw Error('offline');
+          await db.storage.insert('learner', [{ ...record, _id: record.trialId }]);
+          if (interrupted && interrupt === 'after commit') throw Error('interrupted acknowledgement');
+        },
+        async () => {},
+      ),
+    });
+    const unregister = registerActiveContentRuntimeForNavigation(h.controller);
+    function checkCounts(count) {
+      assert.equal(db.database().histories.size, count);
+      assert.equal(db.database().states.get('learner')?.sequence || 0, count);
+      assert.equal(db.database().crowd.get('set:k') || 0, count);
+    }
+    try {
+      const pending = assert.rejects(leavePage('/home'), /could not be saved/);
+      h.finishFeedback();
+      h.finishHistory();
+      await pending;
+      checkCounts(['after commit', 'engine update'].includes(interrupt) ? 1 : 0);
+      assert.deepEqual(outcomes, interrupt === 'engine update' ? [1] : []);
+      await assert.rejects(leavePage('/home'), /could not be saved/);
+      assert.deepEqual(navigationEffects, []);
+      interrupted = false;
+      h.recover();
+      h.actor.send({ type: 'RETRY_TRIAL' });
+      h.actor.send({ type: 'RETRY_TRIAL' });
+      await leavePage('/home');
+      assert.ok(h.actor.getSnapshot().matches('navigationReady'));
+      checkCounts(1);
+      assert.deepEqual(outcomes, [1]);
+      assert.equal(h.operations.filter(op => op === 'state').length, 1);
+      assert.equal(h.operations.filter(op => op === 'engine').length, interrupt === 'engine update' ? 2 : 1);
+      assert.deepEqual(navigationEffects, ['finalized']);
+    } finally { unregister(); h.controller.stop(); }
   });
 }
 
@@ -286,8 +420,8 @@ for (const isCorrect of [true, false]) {
         },
         states: {
           transition: contentRuntimeMachineTransitionState,
-          videoWaiting: {}, error: {}, navigationReady: {},
-          presenting: { initial: 'displaying', states: { displaying: {}, blocksBoard: {} } },
+          videoWaiting: {}, error: {}, navigationReady: {}, trialSaveFailed,
+          presenting: { initial: 'displaying', states: { displaying: {}, blocksBoard: {}, validating: {} } },
         },
       }).provide({
         actors: {

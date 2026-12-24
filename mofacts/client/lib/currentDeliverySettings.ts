@@ -20,7 +20,6 @@ export function getCurrentDeliverySettings(): Record<string, unknown> {
       Session.set('currentTdfUnit', restoredUnit);
       clientConsole(1, '[DeliverySettings] currentTdfUnit missing; restored from currentTdfFile/currentUnitNumber', {
         currentUnitNumber,
-        unitname: restoredUnit.unitname,
       });
     }
   }

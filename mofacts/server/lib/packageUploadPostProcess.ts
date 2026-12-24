@@ -142,7 +142,7 @@ async function ensureAutoTutorSparcGraph(args: {
   }
 
   if (generatedPageCount > 0) {
-    deps.serverConsole('Generated SPARC KC relationship graph facts for AutoTutor SPARC package:', tdf.tdfFileName || tdf.fileName || tdf._id, 'pages=', generatedPageCount);
+    deps.serverConsole('Generated SPARC KC relationship graph facts for AutoTutor SPARC package', 'pages=', generatedPageCount);
   }
 }
 

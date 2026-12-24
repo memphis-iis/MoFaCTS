@@ -8,7 +8,6 @@ import { WebApp } from 'meteor/webapp';
 import { HTTP_MIDDLEWARE_VERIFICATIONS } from '../../common/securityAudit/verificationCatalog.ts';
 import { bindAccountServiceOwner, bindNativeAccountMethods, registerAccountLifecycleHook } from '../securitySurfaces/registerFrameworkAuth';
 import { registerHttpMiddleware } from '../securitySurfaces/registerHttpRoutes.ts';
-import { displayify } from '../../common/globalHelpers';
 import type { NextFunction } from 'connect';
 import type { IncomingMessage, ServerResponse } from 'http';
 import _ from 'underscore';
@@ -696,7 +695,7 @@ export async function runServerStartup(deps: RunServerStartupDeps) {
     await Roles.addUsersToRolesAsync(adminUserId, 'admin');
     deps.serverConsole('Configured owner account found and assigned the admin role');
   } else if (deps.isProd) {
-    deps.serverConsole('Warning: configured owner account could not be found. adminUser=', displayify(adminUser || 'null'));
+    deps.serverConsole('Warning: configured owner account could not be found.');
     deps.serverConsole('Warning: no owner is available for system TDFs until the configured owner account exists');
   } else {
     deps.serverConsole('Configured owner account is not present yet; owner-bound bootstrap is skipped until that account exists');

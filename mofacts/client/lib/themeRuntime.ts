@@ -94,8 +94,6 @@ export function applyThemeCSSProperties(themeData: ThemeData | null | undefined)
     return;
   }
 
-  clientConsole(2, 'applyThemeCSSProperties', themeData);
-
   // Only update Session if theme has actually changed (prevents unnecessary re-renders)
   const currentTheme = Session.get('curTheme');
   const themeChanged = JSON.stringify(currentTheme) !== JSON.stringify(themeData);

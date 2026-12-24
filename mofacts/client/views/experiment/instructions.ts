@@ -642,7 +642,6 @@ Template.instructions.helpers({
   },
     'curTdfName': function(){
     const lessonname = Session.get('currentTdfFile')?.tdfs?.tutor?.setspec?.lessonname || '';
-    clientConsole(2, "lessonname",lessonname);
     return lessonname;
   },
   'allowGoBack': function() {
@@ -773,12 +772,7 @@ function setupInlineAudioHandlers() {
       '';
     const resolvedSrc = resolveDynamicAssetPath(currentSrc, { logPrefix: '[Instructions ClickAudio]' });
     if (!resolvedSrc) {
-      clientConsole(1, '[Audio Error] Unresolved audio source; hard-failing playback', {
-        buttonId: button.id || '(no-id)',
-        currentSrc,
-        currentTdfId: Session.get('currentTdfId') || null,
-        currentStimuliSetId: Session.get('currentStimuliSetId') || null,
-      });
+      clientConsole(1, '[Audio Error] Unresolved audio source; hard-failing playback');
       return;
     }
     if (resolvedSrc !== currentSrc) {
@@ -926,7 +920,6 @@ async function recordCurrentInstructionContinue(trialStartTimeStamp: any = timeR
       curUnitNumber,
       hasCurTdf: !!curTdf,
       hasSetSpec: !!setSpec,
-      path: document?.location?.pathname,
     });
   }
   if (curUnit && typeof curUnit.recordInstructions === "undefined") {

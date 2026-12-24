@@ -23,7 +23,8 @@ import { parseSchedItemCondition } from '../../../../lib/tdfUtils';
 import { SCHEDULE_UNIT } from '../../../../../common/Definitions';
 import { isAudioPromptModeEnabled } from '../../../../../common/lib/audioPromptMode';
 import { meteorCallAsync } from '../../../../lib/meteorAsync';
-import { insertCompressedHistory } from '../../../../lib/historyWire';
+import { insertCompressedHistory, insertPreparedHistory, prepareHistoryRecord } from '../../../../lib/historyWire';
+import type { PendingTrial } from './pendingTrial';
 import { requireCurrentLearningAttemptId } from './attemptIdentity';
 import {
   applyMappingRecordToSession,
@@ -31,7 +32,7 @@ import {
   resolveOriginalClusterIndex,
   validateMappingRecord,
 } from './mappingRecordService';
-import { recordRuntimeOutcomeHistories } from './cardRuntimeState';
+import { prepareRuntimeOutcomeHistories } from './cardRuntimeState';
 import { getQuestionIndex } from './trialProgressionState';
 import { getAlternateDisplayIndex } from './activeTrialDisplayRuntimeState';
 import {
@@ -61,6 +62,7 @@ import type {
 import { buildTrialFeedbackHistory } from './trialFeedbackHistory';
 import { legacyTrim } from '../../../../../common/underscoreCompat';
 type HistoryLoggingServiceContext = {
+  pendingTrial: PendingTrial;
   testType: string;
   isCorrect: boolean;
   timestamps: {
@@ -515,9 +517,6 @@ function checkAudioInputMode(): boolean {
   }).status === 'available';
 }
 
-function recordSessionOutcomeHistories(testType: string, outcomes: boolean[]): void {
-  recordRuntimeOutcomeHistories(testType, outcomes);
-}
 
 /**
  *
@@ -796,16 +795,9 @@ async function insertHistoryRecord(answerLogRecord: HistoryRecord): Promise<void
  * XState service for logging trial completion.
  * Invoked when transitioning out of feedback or test trial.
  *
- * Usage in contentRuntimeMachine.js:
- * ```
- * invoke: {
- *   src: 'historyLoggingService',
- *   onDone: { target: 'transition', actions: 'onHistoryLogged' },
- *   onError: { target: 'error', actions: 'onHistoryError' }
- * }
- * ```
- */
-/**
+ * Retry the same prepared write from trialSaveFailed.history. Outcome arrays
+ * are published only after the server and any display-specific writes succeed.
+ *
  * @param {HistoryLoggingContext} context
  * @param {HistoryLoggingEvent} event
  * @returns {Promise<HistoryLoggingResult>}
@@ -814,72 +806,69 @@ export async function historyLoggingService(
   context: HistoryLoggingServiceContext,
   event: HistoryLoggingEvent
 ): Promise<HistoryLoggingResult> {
+  const engine = (event.engine || context.engine) as HistoryEngineLike;
   try {
-    
-    const outcomeHistoryValues = [context.isCorrect];
+    const record = await context.pendingTrial.save(
+      trialId => {
+        const applyOutcome = event.skipOutcomeHistoryUpdate
+          ? () => undefined
+          : prepareRuntimeOutcomeHistories(context.testType, [context.isCorrect]);
+        // Calculate timings
+        const timings = calculateTrialTimings(
+          context.timestamps.trialEnd,
+          context.timestamps.trialStart,
+          context.timestamps.firstKeypress,
+          context.timestamps.feedbackStart,
+          context.timestamps.feedbackEnd,
+          context.testType
+        );
+        const transactionTimeStamp = context.testType === 's'
+          ? context.timestamps.trialStart
+          : context.timestamps.firstKeypress ?? context.timestamps.trialEnd;
 
-    if (!(event as Record<string, unknown>)?.skipOutcomeHistoryUpdate) {
-      recordSessionOutcomeHistories(context.testType, outcomeHistoryValues);
-    }
+        const record = createHistoryRecord({
+          trialEndTimeStamp: context.timestamps.trialEnd,
+          trialStartTimeStamp: context.timestamps.trialStart,
+          transactionTimeStamp,
+          source: context.source || 'keyboard',  // 'keyboard', 'button', 'timeout', 'SR', 'simulation'
+          userAnswer: context.userAnswer || '',
+          isCorrect: context.isCorrect,
+          testType: context.testType,
+          deliverySettings: context.deliverySettings,
+          wasReportedForRemoval: context.wasReportedForRemoval || false,
+          engine,
+          currentDisplay: context.currentDisplay,
+          buttonList: context.buttonList || [],
+          wasButtonTrial: context.buttonTrial === true,
+          questionIndex: context.questionIndex ?? 1,
+          alternateDisplayIndex: context.alternateDisplayIndex ?? null,
+          feedbackText: context.feedbackText ?? '',
+          reviewEntry: context.reviewEntry || '',
+          answerContext: {
+            originalDisplay: context.currentDisplay?.text || context.currentDisplay?.clozeText || '',
+            originalAnswer: context.originalAnswer,
+            currentAnswer: context.currentAnswer,
+          }
+        });
 
-    // Calculate timings
-    const timings = calculateTrialTimings(
-      context.timestamps.trialEnd,
-      context.timestamps.trialStart,
-      context.timestamps.firstKeypress,
-      context.timestamps.feedbackStart,
-      context.timestamps.feedbackEnd,
-      context.testType
+        // Fill in timing fields
+        record.responseDuration = timings.responseDuration;
+        record.CFStartLatency = timings.startLatency;
+        record.CFEndLatency = timings.endLatency;
+        record.CFFeedbackLatency = timings.feedbackLatency;
+        return { record: prepareHistoryRecord({ ...record, trialId }), applyOutcome };
+      },
+      insertPreparedHistory,
+      saved => commitSparcProductionRulesForHistory({
+        engine,
+        currentDisplay: context.currentDisplay,
+        sparcResult: context.sparcResult,
+        record: saved,
+      }),
     );
-    const transactionTimeStamp = context.testType === 's'
-      ? context.timestamps.trialStart
-      : context.timestamps.firstKeypress ?? context.timestamps.trialEnd;
-
-    // Create record
-    const engine = (event.engine || context.engine) as HistoryEngineLike;
-
-    const record = createHistoryRecord({
-      trialEndTimeStamp: context.timestamps.trialEnd,
-      trialStartTimeStamp: context.timestamps.trialStart,
-      transactionTimeStamp,
-      source: context.source || 'keyboard',  // 'keyboard', 'button', 'timeout', 'SR', 'simulation'
-      userAnswer: context.userAnswer || '',
-      isCorrect: context.isCorrect,
-      testType: context.testType,
-      deliverySettings: context.deliverySettings,
-      wasReportedForRemoval: context.wasReportedForRemoval || false,
-      engine,
-      currentDisplay: context.currentDisplay,
-      buttonList: context.buttonList || [],
-      wasButtonTrial: context.buttonTrial === true,
-      questionIndex: context.questionIndex ?? 1,
-      alternateDisplayIndex: context.alternateDisplayIndex ?? null,
-      feedbackText: context.feedbackText ?? '',
-      reviewEntry: context.reviewEntry || '',
-      answerContext: {
-        originalDisplay: context.currentDisplay?.text || context.currentDisplay?.clozeText || '',
-        originalAnswer: context.originalAnswer,
-        currentAnswer: context.currentAnswer,
-      }
-    });
-
-    // Fill in timing fields
-    record.responseDuration = timings.responseDuration;
-    record.CFStartLatency = timings.startLatency;
-    record.CFEndLatency = timings.endLatency;
-    record.CFFeedbackLatency = timings.feedbackLatency;
-    // Insert record
-    await insertHistoryRecord(record);
-    await commitSparcProductionRulesForHistory({
-      engine,
-      currentDisplay: context.currentDisplay,
-      sparcResult: context.sparcResult,
-      record,
-    });
-
     return { status: 'logged', record };
   } catch (error: unknown) {
-    clientConsole(1, '[History Logging] Service error:', error);
+    clientConsole(1, '[History Logging] Trial save failed');
     throw error;
   }
 }

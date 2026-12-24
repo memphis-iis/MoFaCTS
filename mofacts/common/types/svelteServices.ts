@@ -1,6 +1,7 @@
 // Owner: Learning Runtime Team
 // Shared service contracts for content-surface initialization and resume flows.
 
+import type { UnitEngine } from '../../../learning-components/units/UnitEngine';
 import type { SparcTrialResult } from '../../../learning-components/trial-displays/sparc/SparcTrialDisplayAdapter';
 
 export type SparcControllerResult = SparcTrialResult;
@@ -145,7 +146,7 @@ export interface UnitEngineLike {
   unitFinished?: boolean | (() => Promise<boolean>);
   getScheduleCursor?: () => number;
   setScheduleCursor?: (cursor: number) => void;
-  cardAnswered?: (isCorrect: boolean, responseTime: number, testType: string) => void;
+  cardAnswered?: UnitEngine['cardAnswered'];
   calculateIndices?: (options?: Record<string, unknown>) => Promise<Record<string, unknown>>;
   prefetchNextCard?: (engineIndices: unknown, experimentState: unknown) => void;
   clearPrefetchedNextCard?: () => void;
@@ -166,11 +167,7 @@ export interface UnitEngineLike {
     preparedContent?: Record<string, unknown> | null;
   }>;
   commitPreparedTrial?: (selection: Record<string, unknown> | null, experimentState: unknown) => boolean;
-  advanceAfterAnswer?: (
-    outcomes: ReadonlyArray<{ correct: boolean }>,
-    practiceTime: number,
-    testType: string,
-  ) => Promise<void>;
+  advanceAfterAnswer?: UnitEngine['advanceAfterAnswer'];
   isFinished?: () => Promise<boolean> | boolean;
   getDisplayQuestionIndex?: (machineQuestionIndex: number) => number;
   clearPreparedTrial?: (reason: string) => void;

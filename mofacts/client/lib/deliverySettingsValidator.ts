@@ -20,9 +20,9 @@ let hasWarnedThisSession = false;
 
 export function sanitizeDeliverySettings(
   rawSettings: Record<string, unknown> = {},
-  options: { silent?: boolean; tdfName?: string } = {}
+  options: { silent?: boolean | undefined } = {}
 ): DeliverySettings {
-  const { silent = false, tdfName = '' } = options;
+  const { silent = false } = options;
   const safeRawSettings = rawSettings && typeof rawSettings === 'object' ? rawSettings : {};
   const cleanSettings = { ...(DELIVERY_DISPLAY_SETTINGS_RUNTIME_DEFAULTS as DeliverySettings) };
 
@@ -61,7 +61,7 @@ export function sanitizeDeliverySettings(
     !hasWarnedThisSession &&
     (deprecatedFields.length > 0 || unknownFields.length > 0 || invalidFields.length > 0)
   ) {
-    logWarnings(tdfName, deprecatedFields, unknownFields, invalidFields);
+    logWarnings(deprecatedFields, unknownFields, invalidFields);
     hasWarnedThisSession = true;
   }
 
@@ -69,15 +69,12 @@ export function sanitizeDeliverySettings(
 }
 
 function logWarnings(
-  tdfName: string,
   deprecatedFields: Array<{ name: string; guidance: string }>,
   unknownFields: string[],
   invalidFields: Array<{ name: string; value: unknown; default: unknown }>
 ): void {
-  const tdfLabel = tdfName ? ` in TDF "${tdfName}"` : '';
-
   if (deprecatedFields.length > 0) {
-    clientConsole(1, `[DeliverySettings] Deprecated fields detected${tdfLabel}:`);
+    clientConsole(1, '[DeliverySettings] Deprecated fields detected:');
     deprecatedFields.forEach(({ name, guidance }) => {
       clientConsole(1, `[DeliverySettings] Deprecated field ${name}: ${guidance}`);
     });
@@ -85,12 +82,12 @@ function logWarnings(
   }
 
   if (unknownFields.length > 0) {
-    clientConsole(1, `[DeliverySettings] Unknown fields detected${tdfLabel}:`, unknownFields);
+    clientConsole(1, '[DeliverySettings] Unknown fields detected:', unknownFields);
     clientConsole(1, `[DeliverySettings] ${unknownFields.length} unknown field(s) ignored.`);
   }
 
   if (invalidFields.length > 0) {
-    clientConsole(1, `[DeliverySettings] Invalid values detected${tdfLabel}:`);
+    clientConsole(1, '[DeliverySettings] Invalid values detected:');
     invalidFields.forEach(({ name, value, default: def }) => {
       clientConsole(
         1,

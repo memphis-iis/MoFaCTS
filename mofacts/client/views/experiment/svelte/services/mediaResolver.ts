@@ -167,9 +167,7 @@ export function ensureCurrentStimuliSetId(fallbackStimuliSetId: unknown = null):
     return fallbackStimuliSetId as string | number;
   }
 
-  logIdInvariantBreachOnce('mediaResolver:missing-stimuli-scope', {
-    fallbackStimuliSetId: fallbackStimuliSetId ?? null,
-  });
+  logIdInvariantBreachOnce('mediaResolver:missing-stimuli-scope');
   return null;
 }
 
@@ -214,14 +212,7 @@ export function resolveDynamicAssetPath(
       const issueKey = `scope-missing|${options.logPrefix}|${src}`;
       if (!loggedResolverIssues.has(issueKey)) {
         loggedResolverIssues.add(issueKey);
-        clientConsole(1, `${options.logPrefix} media scope missing`, {
-        source: src,
-        normalized,
-        assetId: assetId || null,
-        currentTdfId: Session.get('currentTdfId') || null,
-        currentRootTdfId: Session.get('currentRootTdfId') || null,
-        currentStimuliSetId: Session.get('currentStimuliSetId') || null,
-        });
+        clientConsole(1, `${options.logPrefix} media scope missing`);
       }
     }
     if (localMediaCandidate || isLikelyLocalMediaPath(normalized)) {
@@ -257,14 +248,7 @@ export function resolveDynamicAssetPath(
       const issueKey = `not-found|${options.logPrefix}|${scopedStimuliSetId}|${fileName}|${assetId}`;
       if (!loggedResolverIssues.has(issueKey)) {
         loggedResolverIssues.add(issueKey);
-        clientConsole(1, `${options.logPrefix} media asset not found in scoped set`, {
-        source: src,
-        normalized,
-        assetId: assetId || null,
-        currentTdfId: Session.get('currentTdfId') || null,
-        currentRootTdfId: Session.get('currentRootTdfId') || null,
-        currentStimuliSetId: Session.get('currentStimuliSetId') || null,
-        });
+        clientConsole(1, `${options.logPrefix} media asset not found in scoped set`);
       }
     }
     if (/\.(mp3|wav|ogg|m4a)$/i.test(fileName)) {

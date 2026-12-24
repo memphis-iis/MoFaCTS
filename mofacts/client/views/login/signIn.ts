@@ -10,7 +10,6 @@ import { isOAuthCredentialValue } from '../../../common/oauthConfiguration';
 import { FlowRouter } from 'meteor/ostrio:flow-router-extra';
 import { meteorCallAsync, clientConsole } from '../..';
 import { sessionCleanUp } from '../../lib/sessionUtils';
-import { displayify } from '../../../common/globalHelpers';
 import { selectTdf } from '../../lib/lessonLaunchRunner';
 import './signIn.html';
 import '../footer.html';
@@ -308,8 +307,8 @@ Template.signIn.onRendered(async function(this: any) {
       Session.set('memphisSamlEnabled', !!authClientConfig?.memphisSamlEnabled);
       Session.set('memphisSamlDisplayName', authClientConfig?.memphisSamlDisplayName || 'Institutional SSO');
     }
-  } catch (err) {
-    clientConsole(1, '[SIGNIN] Async init failed:', err);
+  } catch {
+    clientConsole(1, '[SIGNIN] Async init failed');
   }
 
   // Wait for theme to be ready, then fade in after CSS is painted
@@ -492,7 +491,7 @@ Template.signIn.events({
         const checkLoginParams = Tracker.autorun((computation) => {
           const user = Meteor.user() as any;
           if (user && user.loginParams) {
-            clientConsole(2, '[MS-LOGIN] loginParams synced to client:', user.loginParams);
+            clientConsole(2, '[MS-LOGIN] loginParams synced to client');
             computation.stop();
             if (timeoutId) clearTimeout(timeoutId);
             resolve(true);
@@ -521,8 +520,7 @@ Template.signIn.events({
       routeAfterNormalSignIn(template.normalLoginDestination);
 
     } catch (error) {
-      clientConsole(1, '[MS-LOGIN] Login Error:', error);
-      clientConsole(1, '[MS-LOGIN] Error details:', JSON.stringify(error, null, 2));
+      clientConsole(1, '[MS-LOGIN] Login Error');
       restoreVisibleSignInScreen(template);
       Session.set('loginMode', 'password');
       showInlineSignInError(getOAuthDuplicateAccountMessage(error, 'Microsoft'), { serverErrorScope: 'provider' }, template);
@@ -568,7 +566,7 @@ Template.signIn.events({
         const checkLoginParams = Tracker.autorun((computation) => {
           const user = Meteor.user() as any;
           if (user && user.loginParams) {
-            clientConsole(2, '[MEMPHIS-SAML] loginParams synced to client:', user.loginParams);
+            clientConsole(2, '[MEMPHIS-SAML] loginParams synced to client');
             computation.stop();
             if (timeoutId) clearTimeout(timeoutId);
             resolve(true);
@@ -595,8 +593,7 @@ Template.signIn.events({
       clientConsole(2, '[MEMPHIS-SAML] Routing after normal sign-in');
       routeAfterNormalSignIn(template.normalLoginDestination);
     } catch (error) {
-      clientConsole(1, '[MEMPHIS-SAML] Login Error:', error);
-      clientConsole(1, '[MEMPHIS-SAML] Error details:', JSON.stringify(error, null, 2));
+      clientConsole(1, '[MEMPHIS-SAML] Login Error');
       restoreVisibleSignInScreen(template);
       Session.set('loginMode', 'password');
       showInlineSignInError(getOAuthDuplicateAccountMessage(error, String(Session.get('memphisSamlDisplayName') || 'Institutional SSO')), { serverErrorScope: 'provider' }, template);
@@ -678,7 +675,7 @@ Template.signIn.events({
         const checkLoginParams = Tracker.autorun((computation) => {
           const user = Meteor.user() as any;
           if (user && user.loginParams) {
-            clientConsole(2, '[GOOGLE-LOGIN] loginParams synced to client:', user.loginParams);
+            clientConsole(2, '[GOOGLE-LOGIN] loginParams synced to client');
             computation.stop();
             if (timeoutId) clearTimeout(timeoutId);
             resolve(true);
@@ -711,8 +708,7 @@ Template.signIn.events({
       routeAfterNormalSignIn(template.normalLoginDestination);
 
     } catch (error) {
-      clientConsole(1, '[GOOGLE-LOGIN] Login Error:', error);
-      clientConsole(1, '[GOOGLE-LOGIN] Error details:', JSON.stringify(error, null, 2));
+      clientConsole(1, '[GOOGLE-LOGIN] Login Error');
       restoreVisibleSignInScreen(template);
       Session.set('loginMode', 'password');
       showInlineSignInError(getOAuthDuplicateAccountMessage(error, 'Google'), { serverErrorScope: 'provider' }, template);
@@ -868,8 +864,8 @@ async function signInNotify(
   try {
     await Promise.resolve(Meteor.logoutOtherClients());
     void meteorCallAsync('recordSessionRevocation', 'logout-other-clients-password');
-  } catch (error) {
-    clientConsole(1, '[AUTH] logoutOtherClients failed after sign-in:', error);
+  } catch {
+    clientConsole(1, '[AUTH] logoutOtherClients failed after sign-in');
   }
   if (landingPage === undefined) {
     routeAfterNormalSignIn(normalLoginDestination);
@@ -897,7 +893,6 @@ async function resolveExperimentTargetForLogin() {
     setspec.speechOutOfGrammarFeedback : authText('speech.outOfGrammarFeedback');
 
   return {
-    experimentTarget,
     foundExpTarget,
     setspec,
     ignoreOutOfGrammarResponses,
@@ -910,7 +905,6 @@ export async function completeExperimentSignIn(template?: any) {
 
   try {
     const {
-      experimentTarget,
       foundExpTarget,
       setspec,
       ignoreOutOfGrammarResponses,
@@ -927,7 +921,7 @@ export async function completeExperimentSignIn(template?: any) {
       foundExpTarget.stimuliSetId,
       ignoreOutOfGrammarResponses,
       speechOutOfGrammarFeedback,
-      'Auto-selected by experiment target ' + experimentTarget,
+      'Auto-selected by experiment target',
       foundExpTarget.content.isMultiTdf,
       setspec,
       true
@@ -1154,7 +1148,7 @@ async function userPasswordCheck(template?: any) {
       } catch (error) {
         const participantMessage = getExperimentLoginErrorMessage(error);
 
-        clientConsole(1, 'Experiment user login errors:', displayify([error]));
+        clientConsole(1, 'Experiment user login failed');
         showInlineSignInError(participantMessage, {}, template);
         $('#experimentSignin').prop('disabled', false);
         focusFirstSignInError(template);
@@ -1183,7 +1177,7 @@ async function userPasswordCheck(template?: any) {
       await persistLoginDataAfterLogin('direct', Session.get('loginMode'));
       clientConsole(2, '[PASSWORD-LOGIN] setUserLoginData completed');
     } catch (error) {
-      clientConsole(1, '[PASSWORD-LOGIN] setUserLoginData failed:', error);
+      clientConsole(1, '[PASSWORD-LOGIN] setUserLoginData failed');
       showInlineSignInError(authText('auth.saveLoginDataFailed', { error: toErrorMessage(error) }), {}, template);
       $('#signInButton').prop('disabled', false);
       focusFirstSignInError(template);
@@ -1192,7 +1186,7 @@ async function userPasswordCheck(template?: any) {
 
     signInNotify(undefined, template.normalLoginDestination);
   } catch (error) {
-    clientConsole(1, 'Login error: ' + error);
+    clientConsole(1, 'Login error');
     if (getMeteorErrorCode(error) === 'email-not-verified') {
       showInlineSignInError(
         authText('auth.emailNotVerifiedSignIn'),

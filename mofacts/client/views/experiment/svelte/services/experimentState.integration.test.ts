@@ -64,8 +64,8 @@ describe('required experiment-state persistence in the content runtime', functio
 
   function launch(options: { afterHistory?: () => void } = {}) {
     const counts = { prompt: 0, input: 0, timeout: 0, evaluated: 0, history: 0, advanced: 0 };
-    // Retain the real machine, persistence actor, rejection wrapper, and terminal
-    // error actions. Isolate rendering/media/model side effects at their contracts.
+    // Retain the real machine, persistence actor, rejection wrapper and error
+    // handling. Isolate rendering/media/model side effects at their contracts.
     const machine = contentRuntimeMachine.provide({
       actors: {
         selectCardService: fromPromise(async () => ({
@@ -231,18 +231,37 @@ describe('required experiment-state persistence in the content runtime', functio
     expect(ExperimentStateStore.get()).not.to.have.property('id');
   });
 
-  it('does not update the engine after a required transition save fails', async function() {
+  it('blocks advancement on a required transition save failure and retries only the missing work', async function() {
     ExperimentStateStore.set({ id: 'synthetic-resume', currentTdfId: 'synthetic-lesson' });
-    call.rejects(new Error('Synthetic transition save failure'));
+    call.onFirstCall().rejects(new Error('Synthetic transition save failure'));
+    call.onSecondCall().resolves({ id: 'synthetic-recovery', currentTdfId: 'synthetic-lesson' });
     const { actor, counts } = launch({ afterHistory: () => ExperimentStateStore.clear() });
     await waitFor(actor, state => state.matches('presenting.awaiting'), { timeout: 1000 });
     actor.send({ type: EVENTS.TRIAL_REVEAL_STARTED, timestamp: 100 });
     actor.send({ type: EVENTS.SUBMIT, userAnswer: 'Synthetic answer', timestamp: 200 });
-    await waitFor(actor, state => state.matches('error'), { timeout: 1000 });
+    const failed = await waitFor(actor, state => state.matches('trialSaveFailed.state'), { timeout: 1000 });
+    expect(failed.status).to.equal('active');
+    expect(failed.context.pendingTrial?.trialId).to.be.a('string');
+    expect(call.calledOnce).to.equal(true);
     expect(counts.evaluated).to.equal(1);
     expect(counts.history).to.equal(1);
     expect(counts.advanced).to.equal(0);
     expect(actor.getSnapshot().context.questionIndex).to.equal(3);
+    expect(isInputReady()).to.equal(false);
+    actor.send({ type: EVENTS.LEAVE_REQUESTED });
+    expect(actor.getSnapshot().matches('trialSaveFailed.state')).to.equal(true);
+    expect(call.calledOnce).to.equal(true);
+
+    actor.send({ type: EVENTS.RETRY_TRIAL });
+    actor.send({ type: EVENTS.RETRY_TRIAL });
+    actor.send({ type: EVENTS.LEAVE_REQUESTED });
+    const saved = await waitFor(actor, state => state.matches('navigationReady'), { timeout: 1000 });
+    expect(ExperimentStateStore.get()?.id).to.equal('synthetic-recovery');
+    expect(call.calledTwice).to.equal(true);
+    expect(counts.evaluated).to.equal(1);
+    expect(counts.history).to.equal(1);
+    expect(counts.advanced).to.equal(1);
+    expect(saved.context.pendingTrial).to.equal(undefined);
     expect(isInputReady()).to.equal(false);
   });
 });

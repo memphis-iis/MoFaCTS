@@ -90,7 +90,7 @@ export function createCourseLearnerSnapshotCacheHelpers(deps: CourseLearnerSnaps
       { userId, version: COURSE_SNAPSHOT_VERSION },
       { $set: { invalidatedAt: new Date(), rebuildReason: reason } }
     );
-    deps.serverConsole('[CourseSnapshot] invalidated user snapshot', { userId, reason, result: updateCount(result) });
+    deps.serverConsole('[CourseSnapshot] invalidated user snapshot', { reason, result: updateCount(result) });
   }
 
   async function invalidateCourseSnapshotsForCourse(courseId: string, reason: string) {
@@ -122,7 +122,6 @@ export function createCourseLearnerSnapshotCacheHelpers(deps: CourseLearnerSnaps
       { multi: true }
     );
     deps.serverConsole('[CourseSnapshot] invalidated course snapshots', {
-      courseId,
       reason,
       viewerScope: courseIsPublic ? 'all-current-public-course-viewers' : 'cached-course-viewers',
       enrolledCount: enrolledUserIds.length,
@@ -137,7 +136,7 @@ export function createCourseLearnerSnapshotCacheHelpers(deps: CourseLearnerSnaps
       { $set: { invalidatedAt: new Date(), rebuildReason: reason } },
       { multi: true }
     );
-    deps.serverConsole('[CourseSnapshot] invalidated assignment snapshots', { assignmentId, reason, result: updateCount(result) });
+    deps.serverConsole('[CourseSnapshot] invalidated assignment snapshots', { reason, result: updateCount(result) });
   }
 
   async function cachedSnapshotAssignmentsExist(existing: any) {

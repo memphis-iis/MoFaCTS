@@ -51,7 +51,7 @@ export const markFeedbackStart = assign({
 export const markFeedbackEnd = assign({
   timestamps: ({ context, event }: ActionArgs) => ({
     ...context.timestamps,
-    feedbackEnd: event?.timestamp || Date.now(),
+    feedbackEnd: context.timestamps.feedbackEnd ?? event?.timestamp ?? Date.now(),
   }),
 });
 

@@ -273,8 +273,6 @@ export async function commitSparcProductionRuleAction(params: {
     return { classifications: [], messages: [], sparcNodeValues: {} };
   }
   clientConsole(2, '[SPARC][ProductionRules] committed action', {
-    pageKey: sparcDisplay.pageKey,
-    tdfId,
     levelUnit,
     triggeredBy: nonBlankString(params.sparcResult.triggeredBy) || undefined,
     submittedNodeCount: Object.keys(params.sparcResult.submittedNodes ?? {}).length,

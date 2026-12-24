@@ -71,7 +71,6 @@ export type LearnerAnalyticsHistoryRow = {
   outcome?: string | null;
   recordedServerTime?: number | string | null;
   time?: number | string | null;
-  problemStartTime?: number | string | null;
   CFEndLatency?: number | string | null;
   CFFeedbackLatency?: number | string | null;
   responseDuration?: number | string | null;
@@ -84,8 +83,6 @@ export type LearnerAnalyticsHistoryRow = {
   KCDefault?: string | number | null;
   CFCorrectAnswer?: string | number | null;
   responseKey?: string | number | null;
-  responseValue?: unknown;
-  eventType?: string | null;
   CFItemRemoved?: unknown;
   sparc?: unknown;
 };
@@ -99,9 +96,9 @@ export type LearnerAnalyticsCrowdStat = {
 };
 
 export type LearnerAnalyticsModelInput = {
+  /** Practiced TDF with effective model settings and the original unit indexes. */
   tdfDoc: Record<string, unknown>;
   flatStimuli: unknown[];
-  learnerConfig?: Record<string, unknown> | null;
   responseKCMap: Record<string, unknown>;
   crowdStats: LearnerAnalyticsCrowdStat[];
 };

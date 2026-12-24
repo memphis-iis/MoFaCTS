@@ -9,7 +9,7 @@ import {
 } from './historyCommitStorage';
 
 type Document = Record<string, unknown>;
-type Database = { histories: Map<string, HistoryCommitRow>; states: Map<string, Document> };
+type Database = { histories: Map<string, HistoryCommitRow>; states: Map<string, Document>; crowd: Map<string, number> };
 type Session = HistoryCommitSession & { database: Database; dirty: boolean };
 
 function fixture(initial: { histories?: HistoryCommitRow[]; states?: Document[] } = {}, hooks: {
@@ -17,6 +17,7 @@ function fixture(initial: { histories?: HistoryCommitRow[]; states?: Document[] 
   acceptInsert?: (userId: string, rows: readonly CommittedHistoryRow[], session: Session) => Promise<void>;
 } = {}) {
   let database: Database = {
+    crowd: new Map(),
     histories: new Map((initial.histories || []).map((row) => [row._id, { ...row }])),
     states: new Map((initial.states || []).map((row) => [String(row._id), { ...row }])),
   };
@@ -27,6 +28,7 @@ function fixture(initial: { histories?: HistoryCommitRow[]; states?: Document[] 
   let sourceRaces = 0;
   let historyRace = false;
   const clone = (): Database => ({
+    crowd: new Map(database.crowd),
     histories: new Map([...database.histories].map(([id, row]) => [id, { ...row }])),
     states: new Map([...database.states].map(([id, row]) => [id, { ...row }])),
   });
@@ -106,6 +108,9 @@ function fixture(initial: { histories?: HistoryCommitRow[]; states?: Document[] 
     raceHistory: () => { historyRace = true; },
   };
 }
+
+// The isolated trial lifecycle tests use the same transaction simulator.
+export { fixture as createHistoryCommitFixture };
 
 const row = (id: string, value: unknown = 'answer', userId = 'learner'): HistoryCommitRow => ({ _id: id, userId, value });
 

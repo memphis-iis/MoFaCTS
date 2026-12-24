@@ -155,15 +155,17 @@ export function resetRuntimeHistories(): void {
   setRuntimeHistories([], []);
 }
 
-export function recordRuntimeOutcomeHistories(testType: string, outcomes: boolean[]): void {
+/** Stage both arrays before writing history. Publish these exact values only after acknowledgement. */
+export function prepareRuntimeOutcomeHistories(testType: string, outcomes: boolean[]): () => void {
   if (typeof testType !== 'string') {
     throw new Error('[History Logging] testType is missing or invalid');
   }
-  const overallOutcomeHistory = Session.get(CARD_RUNTIME_SESSION_KEYS.OVERALL_OUTCOME_HISTORY);
-  if (!Array.isArray(overallOutcomeHistory)) {
+  const previousOutcomes = Session.get(CARD_RUNTIME_SESSION_KEYS.OVERALL_OUTCOME_HISTORY);
+  if (!Array.isArray(previousOutcomes)) {
     throw new Error('[History Logging] overallOutcomeHistory is not initialized');
   }
 
+  const overallOutcomeHistory = [...previousOutcomes];
   if (testType !== 'i' && testType !== 's') {
     if (!Array.isArray(outcomes) || outcomes.length === 0 || outcomes.some((outcome) => typeof outcome !== 'boolean')) {
       throw new Error('[History Logging] outcome history update requires at least one boolean outcome');
@@ -171,21 +173,24 @@ export function recordRuntimeOutcomeHistories(testType: string, outcomes: boolea
     for (const outcome of outcomes) {
       overallOutcomeHistory.push(outcome ? 1 : 0);
     }
-    Session.set(CARD_RUNTIME_SESSION_KEYS.OVERALL_OUTCOME_HISTORY, overallOutcomeHistory);
   }
 
-  const overallStudyHistory = Session.get(CARD_RUNTIME_SESSION_KEYS.OVERALL_STUDY_HISTORY);
-  if (!Array.isArray(overallStudyHistory)) {
+  const previousStudy = Session.get(CARD_RUNTIME_SESSION_KEYS.OVERALL_STUDY_HISTORY);
+  if (!Array.isArray(previousStudy)) {
     throw new Error('[History Logging] overallStudyHistory is not initialized');
   }
 
+  const overallStudyHistory = [...previousStudy];
   if (testType === 's') {
     overallStudyHistory.push(1);
   }
   if (testType === 'd') {
     overallStudyHistory.push(0);
   }
-  Session.set(CARD_RUNTIME_SESSION_KEYS.OVERALL_STUDY_HISTORY, overallStudyHistory);
+  return () => {
+    Session.set(CARD_RUNTIME_SESSION_KEYS.OVERALL_OUTCOME_HISTORY, overallOutcomeHistory);
+    Session.set(CARD_RUNTIME_SESSION_KEYS.OVERALL_STUDY_HISTORY, overallStudyHistory);
+  };
 }
 
 export function getEngineIndices(): EngineIndices | undefined {

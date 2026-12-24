@@ -1056,12 +1056,12 @@ async function safeSelectTdf(...args: Parameters<typeof selectTdf>) {
   }
 }
 
-async function selectTdf(currentTdfId: any, lessonName: any, currentStimuliSetId: any, ignoreOutOfGrammarResponses: any,
+async function selectTdf(currentTdfId: any, _lessonName: any, currentStimuliSetId: any, ignoreOutOfGrammarResponses: any,
   speechOutOfGrammarFeedback: any, how: any, isMultiTdf: any, setspec: any, isExperiment = false, isOwnerLaunch = false,
   practiceLaunchMode: 'normal' | 'blocks' = 'normal') {
 
   startLaunchLoading(dashboardText('dashboard.preparingLesson'), 'practiceMenu');
-  markLaunchLoadingTiming('practiceMenuClick', { currentTdfId, lessonName, how, isMultiTdf });
+  markLaunchLoadingTiming('practiceMenuClick', { how, isMultiTdf });
 
   // make sure session variables are cleared from previous tests
   sessionCleanUp();
@@ -1080,7 +1080,7 @@ async function selectTdf(currentTdfId: any, lessonName: any, currentStimuliSetId
       markLaunchLoadingTiming,
     });
   } catch (error) {
-    clientConsole(1, '[LearningDashboard] Failed to load launch-ready TDF:', currentTdfId, error);
+    clientConsole(1, '[LearningDashboard] Failed to load launch-ready TDF');
     finishLaunchLoading('tdf-subscription-missing-content');
     if (error instanceof SavedAdaptiveUnitSequenceError) throw error;
     throw new Error(dashboardText('dashboard.unableToLoadSelectedLesson'));
@@ -1094,7 +1094,6 @@ async function selectTdf(currentTdfId: any, lessonName: any, currentStimuliSetId
 
   if (launchProgress.moduleCompleted) {
     clientConsole(2, '[LearningDashboard] Blocking lesson relaunch because persisted state is completed', {
-      currentTdfId,
       unitCount,
       persistedUnitNumber: launchProgress.persistedUnitNumber,
       lastUnitCompleted: launchProgress.lastUnitCompleted,

@@ -835,7 +835,14 @@ export const LEARNER_PROGRESS_VERIFICATIONS = Object.freeze(([
 ] as const).map(method => Object.freeze({
   ...middlewareTest, suite: 'approved progress-privacy selection on the registered Meteor publication', method, surfaceId: `method:${method}` as const,
   verificationId: `method.learner-progress.${method}` as const,
-  cases: Object.freeze(['observes the installed dashboard and study-specific progress handlers', 'resumes a passwordless study session and scopes progress on its real DDP connection']),
+  cases: Object.freeze([
+    'observes the installed dashboard and study-specific progress handlers',
+    'resumes a passwordless study session and scopes progress on its real DDP connection',
+    ...(method === 'insertHistory'
+      ? ['commits each accepted practice trial once with its authenticated owner, sequence and crowd outcome'] : []),
+    ...(method === 'getLearnerLessonAnalyticsSource' || method === 'getLearnerLessonAnalyticsHistoryPage'
+      ? ['limits root and practiced condition analytics to model and practice metrics across pages'] : []),
+  ]),
 })));
 
 export const PROGRESS_READ_VERIFICATIONS = Object.freeze(([

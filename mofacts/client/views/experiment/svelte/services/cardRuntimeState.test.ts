@@ -26,7 +26,7 @@ import {
   isResumeRequested,
   markResumeRuntimeInactive,
   publishEngineIndices,
-  recordRuntimeOutcomeHistories,
+  prepareRuntimeOutcomeHistories,
   resetCardRuntimeForInitialization,
   resetRuntimeHistories,
   resolveRuntimeEngine,
@@ -169,7 +169,11 @@ describe('cardRuntimeState', function() {
     expect(getOverallOutcomeHistory()).to.deep.equal([]);
     expect(getOverallStudyHistory()).to.deep.equal([]);
 
-    recordRuntimeOutcomeHistories('d', [true, false]);
+    const applyOutcome = prepareRuntimeOutcomeHistories('d', [true, false]);
+    expect(getOverallOutcomeHistory()).to.deep.equal([]);
+    expect(getOverallStudyHistory()).to.deep.equal([]);
+    applyOutcome();
+    applyOutcome();
     expect(getOverallOutcomeHistory()).to.deep.equal([1, 0]);
     expect(getOverallStudyHistory()).to.deep.equal([0]);
 

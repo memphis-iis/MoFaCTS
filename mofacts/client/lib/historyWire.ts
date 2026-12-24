@@ -11,9 +11,12 @@ import {
 import { meteorCallAsync } from './meteorAsync';
 import { applyCourseAssignmentLaunchContext } from './courseAssignmentLaunchContext';
 
+export function prepareHistoryRecord(historyRecord: HistoryWireRecord): HistoryWireRecord {
+  return withCanonicalHistorySchemaVersion(applyCourseAssignmentLaunchContext(historyRecord));
+}
+
 async function insertCompressedHistory(historyRecord: HistoryWireRecord): Promise<void> {
-  const versionedHistoryRecord = withCanonicalHistorySchemaVersion(applyCourseAssignmentLaunchContext(historyRecord));
-  await insertPreparedHistory(versionedHistoryRecord);
+  await insertPreparedHistory(prepareHistoryRecord(historyRecord));
 }
 
 /** Durable journals capture launch context before navigation; never rebind it on retry. */

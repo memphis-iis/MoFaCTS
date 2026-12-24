@@ -26,6 +26,7 @@ import { contentRuntimeMachinePresentingState } from './contentRuntimeMachinePre
 import { contentRuntimeMachineVideoStates } from './contentRuntimeMachineVideoStates';
 import { contentRuntimeMachineReviewStates } from './contentRuntimeMachineReviewStates';
 import { contentRuntimeMachineTransitionState } from './contentRuntimeMachineTransitionState';
+import { trialSaveFailed } from './trialRecovery';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Narrow exception: current XState v5 config/actor typings in this file are not modeled well enough yet, but we can still type the machine callback payloads locally.
 const createMachine: any = xCreateMachine;
@@ -82,6 +83,7 @@ export const contentRuntimeMachine = createMachine(
       ...contentRuntimeMachineReviewStates,
 
       [STATES.TRANSITION]: contentRuntimeMachineTransitionState,
+      trialSaveFailed,
 
       // A completed trial stays parked here while navigation/finalization is pending.
       // No next card, timer or unit transition may start after this acknowledgement.

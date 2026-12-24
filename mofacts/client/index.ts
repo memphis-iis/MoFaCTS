@@ -23,6 +23,7 @@ import { setDisplayFeedback } from './views/experiment/svelte/services/feedbackR
 import {instructContinue} from './views/experiment/instructions';
 import { shouldSuppressAuthenticatedChrome } from './lib/authenticatedChromePolicy';
 import {routeToSignin} from './lib/router';
+import { TrialSavePendingError } from './views/experiment/svelte/services/contentRuntimeMachineRuntime';
 import { clearExperimentSignInContext } from './lib/signInRouting';
 import { FlowRouter } from 'meteor/ostrio:flow-router-extra';
 import { Tracker } from 'meteor/tracker';
@@ -225,7 +226,7 @@ async function returnMobilePracticeDisplayToMenu(reason: string): Promise<void> 
   try {
     const leftPractice = await leavePracticeForHome();
     if (!leftPractice) {
-      clientConsole(1, '[PRACTICE] Practice return invariant failed; active route was not a practice route:', document.location.pathname);
+      clientConsole(1, '[PRACTICE] Practice return invariant failed; active route was not a practice route');
     }
   } catch (error: unknown) {
     clientConsole(1, '[PRACTICE] Failed to return mobile practice display to menu:', getErrorMessage(error));
@@ -516,7 +517,7 @@ function handleUnexpectedLogout(currentPath: string) {
   }
 
   if (readStoredPublicDemoSession()) {
-    clientConsole(1, '[AUTH] Public demo session ended, returning to overview from', currentPath);
+    clientConsole(1, '[AUTH] Public demo session ended, returning to overview');
     clearExperimentSignInContext();
     Session.set('curModule', 'signinoauth');
     Session.set('appLoading', false);
@@ -529,7 +530,7 @@ function handleUnexpectedLogout(currentPath: string) {
     return;
   }
 
-  clientConsole(1, '[AUTH] Session ended, redirecting to sign-in from', currentPath);
+  clientConsole(1, '[AUTH] Session ended, redirecting to sign-in');
   Session.set('curModule', 'signinoauth');
   Session.set('currentTemplate', 'signIn');
   Session.set('appLoading', false);
@@ -758,7 +759,9 @@ Template.DefaultLayout.events({
     try {
       await leavePracticeForHome();
     } catch (error) {
-      clientConsole(1, '[Navigation] Accepted trial save failed; remaining in practice', error);
+      // The mounted practice surface already owns the retry and its localized alert.
+      if (error instanceof TrialSavePendingError) return;
+      clientConsole(1, '[Navigation] Practice save failed; remaining in practice');
       Session.set('uiMessage', {
         variant: 'danger',
         text: translatePlatformString(getActiveUiLocale(), 'practice.saveFailed'),
@@ -825,7 +828,6 @@ Template.registerHelper('currentTemplate', function() {
 });
 Template.registerHelper('modalTemplate', function() {
   const modalTemplate = Session.get('modalTemplate');
-  clientConsole(2, 'modalTemplate:', JSON.stringify(modalTemplate));
   return modalTemplate.template;
 });
 Template.registerHelper('isLoggedIn', function() {

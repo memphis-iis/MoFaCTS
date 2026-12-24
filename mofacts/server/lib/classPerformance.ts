@@ -101,7 +101,7 @@ export async function getClassPerformanceByTdfWorkflow(
   deps: GetClassPerformanceByTdfDeps,
   assignmentContext: { assignmentId: string },
 ): Promise<[before: ReportingPerformanceRow[], atOrAfter: ReportingPerformanceRow[]]> {
-  deps.serverConsole('getClassPerformanceByTDF', classId, tdfIds.length, cutoffDate);
+  deps.serverConsole('getClassPerformanceByTDF');
 
   const sections = await deps.Sections.find({ courseId: classId }, { fields: { _id: 1 } }).fetchAsync();
   const sectionIds = sections.map((section) => section._id);

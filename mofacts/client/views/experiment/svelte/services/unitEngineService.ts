@@ -44,6 +44,7 @@ import {
 import {
   setQuestionIndex,
 } from './trialProgressionState';
+import type { PendingTrial } from './pendingTrial';
 import type {
   EngineServiceResult,
   ExperimentState,
@@ -81,6 +82,7 @@ interface UnitEngineServiceContext extends Record<string, unknown> {
 }
 
 interface UpdateEngineServiceContext extends UnitEngineServiceContext {
+  pendingTrial: PendingTrial;
   timestamps: {
     trialEnd: number;
     trialStart: number;
@@ -600,12 +602,7 @@ export async function selectCardService(
         { courseAssignment: getCourseAssignmentLaunchContext() },
       ));
       if (hydratedScopes.length > 0) {
-        clientConsole(2, '[Unit Engine] Durable SPARC history hydrated', {
-          userId: context.userId,
-          TDFId: context.tdfId,
-          levelUnit: context.unitId,
-          hydratedScopes: JSON.stringify(hydratedScopes),
-        });
+        clientConsole(2, '[Unit Engine] Durable SPARC history hydrated');
       }
     }
     const sparcResumeSnapshot = sparcDisplay?.pageKey
@@ -620,10 +617,7 @@ export async function selectCardService(
     const sparcNodeValues = sparcResumeSnapshot?.nodeValues;
     if (sparcResumeSnapshot) {
       clientConsole(2, '[Unit Engine] SPARC resume snapshot selected', {
-        userId: sparcResumeSnapshot.userId,
-        TDFId: sparcResumeSnapshot.TDFId,
         levelUnit: sparcResumeSnapshot.levelUnit,
-        pageKey: sparcResumeSnapshot.pageKey,
         retainedHistoryCount: sparcResumeSnapshot.retainedHistoryRecords.length,
         replayCellCount: Object.keys(sparcResumeSnapshot.replayState.cells).length,
         progressiveNodeOperationCount: sparcResumeSnapshot.progressiveNodeOperations.length,
@@ -697,11 +691,11 @@ export async function updateEngineService(
         testType
       );
     const practiceTime = computePracticeTimeMs(timings.endLatency, timings.feedbackLatency);
-    await engine.advanceAfterAnswer(
-      [{ correct: isCorrect }],
+    await context.pendingTrial.advance(timestamp => engine.advanceAfterAnswer(
+      [{ correct: isCorrect, timestamp }],
       practiceTime,
       testType,
-    );
+    ));
 
     if (!isUnitEngineVideoSurfaceActive()) {
         const modelCardRef = resolvePreparedAdvanceCardRef(engine);

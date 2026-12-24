@@ -758,8 +758,8 @@ Template.contentUpload.helpers({
             }
 
             tdfSummaries.push(thisTdf);
-          } catch (tdfError) {
-            clientConsole(1, '[ASSETS] Error processing TDF:', tdfId, tdfError);
+          } catch {
+            clientConsole(1, '[ASSETS] Error processing TDF');
           }
         }
       }
@@ -950,7 +950,7 @@ Template.contentUpload.helpers({
       return;
     }
     if (stimSetId === null || stimSetId === undefined) {
-      clientConsole(1, '[CONTENT UPLOAD] Missing stimuliSetId for asset subscription.', tdfId);
+      clientConsole(1, '[CONTENT UPLOAD] Missing stimuliSetId for asset subscription.');
       return;
     }
     if (this.assetSubs.has(tdfId)) {
@@ -1272,8 +1272,6 @@ Template.contentUpload.events({
   'change .condition-tdf-selector': function(event: any, _template: any) {
     const selectedTdfId = $(event.currentTarget).val();
     const rootTdfId = $(event.currentTarget).data('root-tdfid');
-
-    clientConsole(2, `[CONDITION SELECT] Root: ${rootTdfId}, Selected: ${selectedTdfId}`);
 
     // Optional: Store selection in Session for persistence
     Session.set(`selectedConditionFor_${rootTdfId}`, selectedTdfId);

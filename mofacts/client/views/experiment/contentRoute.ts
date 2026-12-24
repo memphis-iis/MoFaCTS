@@ -52,11 +52,7 @@ Template.content.onRendered(function (this: ContentTemplateInstance) {
         experimentXCond: Session.get('experimentXCond'),
       };
     };
-    clientConsole(2, '[Content Route] Mounting content surface identity', {
-      userId: Meteor.userId(),
-      unitId: Session.get('currentUnitNumber'),
-      tdfId: Session.get('currentRootTdfId') || Session.get('currentTdfId'),
-    });
+    clientConsole(2, '[Content Route] Mounting content surface');
 
     // The content route mounts the app-owned content runtime surface.
     markLaunchLoadingTiming('contentRoute:loadContentSurface:start');

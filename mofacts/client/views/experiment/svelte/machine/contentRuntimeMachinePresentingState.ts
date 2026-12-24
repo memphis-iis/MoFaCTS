@@ -2,6 +2,7 @@ import { EVENTS, STATES } from './constants';
 import * as contentRuntimeMachineActions from './contentRuntimeMachineActions';
 import { loadSelectedTrialIntoActiveContext } from './trialContextMachine';
 import { setUnsupportedTrialTypeError } from './machineErrorContext';
+import { beginTrialCommit } from './trialRecovery';
 import {
   toDisplayedTrialStateInput,
   toEvaluateAnswerInput,
@@ -445,7 +446,7 @@ export const contentRuntimeMachinePresentingState = {
     },
 
     validating: {
-      entry: ['logStateTransition'],
+      entry: [beginTrialCommit, 'logStateTransition'],
       invoke: {
         id: 'evaluateAnswerService',
         src: 'evaluateAnswerService',
@@ -472,10 +473,7 @@ export const contentRuntimeMachinePresentingState = {
             actions: ['applyValidationResult', 'logStateTransition'],
           },
         ],
-        onError: {
-          target: '#contentRuntimeMachine.error',
-          actions: [...contentRuntimeMachineActions.errorActions, 'logStateTransition'],
-        },
+        onError: { target: '#contentRuntimeMachine.trialSaveFailed.evaluation' },
       },
     },
   },
