@@ -3,6 +3,7 @@ import { assign, type ActionArgs } from './contentRuntimeMachineActionTypes';
 export const loadCardData = assign({
   currentDisplay: ({ event }: ActionArgs) => event?.display,
   questionDisplay: ({ event }: ActionArgs) => event?.display,
+  hasMultipleClozeBlanks: ({ event }: ActionArgs) => event?.hasMultipleClozeBlanks === true,
   currentAnswer: ({ event }: ActionArgs) => event?.answer,
   originalAnswer: ({ event }: ActionArgs) => event?.answer,
   buttonTrial: ({ event }: ActionArgs) => event?.buttonTrial,

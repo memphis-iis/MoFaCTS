@@ -1,14 +1,8 @@
 type UnknownRecord = Record<string, unknown>;
 
-type CollectionCursor<T> = {
-  fetchAsync: () => Promise<T[]>;
-};
+export type DeletedAssignment = { _id: string; courseId?: string };
 
 type TdfRuntimeLifecycleDeps = {
-  Assignments: {
-    find: (selector: UnknownRecord, options?: UnknownRecord) => CollectionCursor<UnknownRecord>;
-    removeAsync: (selector: UnknownRecord) => Promise<unknown>;
-  };
   archiveHistory: (tdfId: string) => Promise<unknown>;
   GlobalExperimentStates: {
     updateAsync: (selector: UnknownRecord, modifier: UnknownRecord, options: UnknownRecord) => Promise<unknown>;
@@ -26,32 +20,24 @@ function nonEmptyString(value: unknown): string | null {
 }
 
 export function createTdfRuntimeLifecycleHelpers(deps: TdfRuntimeLifecycleDeps) {
-  async function deleteTdfRuntimeData(tdfId: string) {
+  async function archiveTdfRuntimeData(tdfId: string) {
     const normalizedTdfId = nonEmptyString(tdfId);
-    if (!normalizedTdfId) {
-      throw new Error('deleteTdfRuntimeData requires a TDF id');
-    }
-
-    const assignmentRows = await deps.Assignments.find(
-      { $or: [{ TDFId: normalizedTdfId }, { memberTdfIds: normalizedTdfId }] },
-      { fields: { _id: 1, courseId: 1 } },
-    ).fetchAsync();
-    const affectedAssignmentIds = [
-      ...new Set(assignmentRows.map((row) => nonEmptyString(row?._id)).filter((id): id is string => !!id)),
-    ];
-    const affectedCourseIds = [
-      ...new Set(assignmentRows.map((row) => nonEmptyString(row?.courseId)).filter((id): id is string => !!id)),
-    ];
-
-    await deps.Assignments.removeAsync({ $or: [{ TDFId: normalizedTdfId }, { memberTdfIds: normalizedTdfId }] });
+    if (!normalizedTdfId) throw new Error('Archival requires a TDF id');
     // Retain source records, but permanently exclude this installation's data.
     // The selector makes retrying deletion preserve its original archive time.
     const selector = { TDFId: normalizedTdfId, tdfDeletedAt: { $exists: false } };
     const modifier = { $set: { tdfDeletedAt: new Date() } };
     await deps.archiveHistory(normalizedTdfId);
     await deps.GlobalExperimentStates.updateAsync(selector, modifier, { multi: true });
+  }
 
-    for (const assignmentId of affectedAssignmentIds) {
+  // The deletion transaction has already detached these assignments. A retry
+  // must invalidate the original snapshots even though the rows are gone.
+  async function invalidateDeletedAssignments(assignments: DeletedAssignment[]) {
+    const affectedCourseIds = new Set<string>();
+    for (const { _id: assignmentId, courseId } of assignments) {
+      const course = nonEmptyString(courseId);
+      if (course) affectedCourseIds.add(course);
       await deps.invalidateCourseSnapshotsForAssignment(assignmentId, 'tdf-deleted');
     }
     for (const courseId of affectedCourseIds) {
@@ -60,6 +46,7 @@ export function createTdfRuntimeLifecycleHelpers(deps: TdfRuntimeLifecycleDeps) 
   }
 
   return {
-    deleteTdfRuntimeData,
+    archiveTdfRuntimeData,
+    invalidateDeletedAssignments,
   };
 }

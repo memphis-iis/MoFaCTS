@@ -201,8 +201,7 @@ export function createThemeMethods(deps: ThemeMethodDeps) {
       return await themeRegistry.setActiveTheme(createdTheme.id);
     },
 
-    // PHASE 1.5 DEPRECATION: This method is deprecated in favor of 'theme' publication
-    // Kept for backward compatibility - new code should use Meteor.subscribe('theme')
+    // The admin editor saves individual properties here. The theme publication distributes the result.
     setCustomThemeProperty: async function(this: MethodContext, property: string, value: unknown) {
       deps.serverConsole('setCustomThemeProperty', property);
 

@@ -72,7 +72,7 @@ describe('card launch failure routing', function() {
     expect(harness.routes).to.deep.equal(['/home']);
     expect(harness.sessionValues.get('appLoading')).to.equal(false);
     expect(harness.sessionValues.get('uiMessage')).to.deep.equal({
-      text: 'Lesson did not initialize correctly. Please restart from the practice menu.',
+      text: 'Lesson did not start correctly. Please try again from the practice menu.',
       variant: 'danger',
     });
     expect(harness.sessionValues.has('experimentError')).to.equal(false);

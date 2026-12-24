@@ -1362,7 +1362,7 @@ class FilesCollection extends FilesCollectionCore {
    * @summary Remove documents from the collection
    * @returns {Promise<Number>} number of matched and removed files/records
    */
-  async removeAsync(selector) {
+  async removeAsync(selector, { requireUnlink = false } = {}) {
     this._debug(`[FilesCollection] [removeAsync(${JSON.stringify(selector)})]`);
     if (selector === void 0) {
       return 0;
@@ -1374,6 +1374,7 @@ class FilesCollection extends FilesCollectionCore {
     let removed = 0;
     if (count > 0) {
       if (this.onAfterRemove) {
+        if (requireUnlink) throw new Error('Checked removal must unlink before removing the asset record');
         const docs = await files.fetchAsync();
         removed = await this.collection.removeAsync(selector);
 
@@ -1385,7 +1386,7 @@ class FilesCollection extends FilesCollectionCore {
         }
       } else {
         await files.forEachAsync(async (file) => {
-          await this.unlinkAsync(file);
+          await this.unlinkAsync(file, undefined, requireUnlink);
         });
         removed = await this.collection.removeAsync(selector);
       }
@@ -1498,7 +1499,7 @@ class FilesCollection extends FilesCollectionCore {
    * @summary Remove files and all it's versions from FS, or only particular version of `version` param is passed
    * @returns {Promise<FilesCollection>} Instance
    */
-  async unlinkAsync(fileRef, version) {
+  async unlinkAsync(fileRef, version, requireUnlink = false) {
     this._debug(`[FilesCollection] [unlinkAsync(${fileRef._id}, ${version})]`);
     if (version) {
       if (helpers.isObject(fileRef.versions) && helpers.isObject(fileRef.versions[version]) && fileRef.versions[version].path) {
@@ -1511,6 +1512,7 @@ class FilesCollection extends FilesCollectionCore {
             try {
               await fs.promises.unlink(fileRef.versions[vKey].path);
             } catch (unlinkError) {
+              if (requireUnlink && unlinkError.code !== 'ENOENT') throw unlinkError;
               this._debug('[FilesCollection] [unlinkAsync] [versions] Caught silent error', unlinkError);
             }
           }
@@ -1519,6 +1521,7 @@ class FilesCollection extends FilesCollectionCore {
         try {
           await fs.promises.unlink(fileRef.path);
         } catch (unlinkError) {
+          if (requireUnlink && unlinkError.code !== 'ENOENT') throw unlinkError;
           this._debug('[FilesCollection] [unlinkAsync] Caught silent error', unlinkError);
         }
       }

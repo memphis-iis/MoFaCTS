@@ -1,11 +1,11 @@
 import {
-  buildLearnerTdfConfig,
   LEARNER_TDF_FIELD_DEFINITIONS,
   learnerTdfFieldAppliesToUnit,
   unitHasConfigurableRuntime,
   type LearnerTdfConfig,
 } from '../../common/lib/learnerTdfConfig';
 import { detectTdfUnitType } from '../../common/fieldApplicability';
+import { practiceLessonSelector } from '../lib/contentAccessPolicy';
 import {
   findProfileAvatarIcon,
   normalizeProfileAvatarType,
@@ -53,12 +53,6 @@ async function getDashboardVisibleTdfs(deps: DashboardPracticeSnapshotDeps, user
   ]);
 
   // Practice only lists lessons with an independent grant. Courses owns assignment discovery.
-  const visibilityTerms = [
-    { ownerId: userId },
-    { 'accessors.userId': userId },
-    { 'content.tdfs.tutor.setspec.userselect': 'true' },
-  ];
-
   const projection = {
     _id: 1,
     tdfAvailability: 1,
@@ -90,7 +84,7 @@ async function getDashboardVisibleTdfs(deps: DashboardPracticeSnapshotDeps, user
     'content.tdfs.tutor.unit.unitinstructions': 1,
   };
 
-  const tdfs = await deps.Tdfs.find({ $or: visibilityTerms }, { fields: projection }).fetchAsync();
+  const tdfs = await deps.Tdfs.find(practiceLessonSelector(userId), { fields: projection }).fetchAsync();
   const ownerIds: string[] = [...new Set<string>(
     tdfs
       .map((tdf: any) => normalizeOptionalString(tdf?.ownerId))
@@ -155,14 +149,6 @@ async function getDashboardVisibleTdfs(deps: DashboardPracticeSnapshotDeps, user
     ),
     hasAdminSpeechAPIKey: adminApiKeyIsUsable(deps, adminApiKeySettings, 'googleSpeech'),
     hasAdminTTSAPIKey: adminApiKeyIsUsable(deps, adminApiKeySettings, 'googleTts')
-  };
-}
-
-function getTdfConfigSource(tdf: any) {
-  return {
-    ...(tdf?.content || {}),
-    updatedAt: tdf?.updatedAt,
-    lastUpdated: tdf?.lastUpdated
   };
 }
 
@@ -357,12 +343,4 @@ export function createDashboardPracticeSnapshotMethods(deps: DashboardPracticeSn
       };
     }
   };
-}
-
-export function buildLearnerTdfConfigForDashboard(tdf: any, tdfId: string, configPatch: any) {
-  return buildLearnerTdfConfig(getTdfConfigSource(tdf), tdfId, configPatch);
-}
-
-export function getDashboardTdfConfigSource(tdf: any) {
-  return getTdfConfigSource(tdf);
 }

@@ -3,34 +3,18 @@ import { createBrowserSnapshotStore } from '../../lib/browserSnapshotStore';
 import { initializeLearnerSettingsHost, destroyLearnerSettingsHost, learnerSettingsEvents, flushLearnerSettings, type LearnerConfigState } from '../shared/learnerTdfSettings';
 import { getLearnerTdfConfig, learnerConfigHasSetSpecAudioOverride } from '../../lib/learnerSettings';
 import type { LearnerTdfConfig } from '../../../common/lib/learnerTdfConfig';
-import { SavedAdaptiveUnitSequenceError } from '../../../common/adaptiveUnitSequence';
 import {ReactiveVar} from 'meteor/reactive-var';
 import './learningDashboard.html';
 import './learningDashboard.css';
 import '../shared/adminUi/adminUi';
-import {getExperimentState} from '../experiment/svelte/services/experimentState';
 import {meteorCallAsync, clientConsole} from '../..';
-import {sessionCleanUp} from '../../lib/sessionUtils';
 import {checkUserSession} from '../../lib/userSessionHelpers';
 import { DelayedLoadingVisibility } from '../../lib/delayedLoadingVisibility';
-const { FlowRouter } = require('meteor/ostrio:flow-router-extra');
-import {
-  setAudioPromptMode, setAudioPromptFeedbackView,
-  setAudioEnabledView, setAudioEnabled,
-  setAudioPromptFeedbackSpeakingRate, setAudioPromptQuestionSpeakingRate,
-  setAudioPromptFeedbackSpeakingRateView, setAudioPromptQuestionSpeakingRateView,
-  setAudioPromptVoice, setAudioPromptFeedbackVoice,
-  setAudioPromptVoiceView, setAudioPromptFeedbackVoiceView,
-  setAudioInputSensitivity, setAudioInputSensitivityView,
-  setAudioPromptQuestionVolume, setAudioPromptFeedbackVolume
-} from '../../lib/state/audioState';
 import { getAudioLaunchPreparationPlan, prepareAudioForLaunchIfNeeded } from '../../lib/audioStartup';
-import { hasExperimentTag, resolveExperimentAudioSettings } from '../../lib/lessonAudioSettings';
+import { hasExperimentTag } from '../../lib/lessonAudioSettings';
 import { unlockAppleMobileAudioForUserGesture } from '../../lib/audioUnlock';
-import { shouldLockMultiTdfLaunchToCurrentUnit } from '../../lib/lessonLaunchLockPolicy';
 import { formatItemsPracticed } from './practiceMetrics';
-import { CARD_ENTRY_INTENT, setCardEntryIntent, type CardEntryIntent } from '../../lib/cardEntryIntent';
-import { prepareLessonLaunchContext } from '../../lib/lessonLaunchInitializer';
+import { selectTdf } from '../../lib/lessonLaunchRunner';
 import { resolvePracticeTtsIndicatorState } from './practiceAudioIndicators';
 import {
   finishLaunchLoading,
@@ -46,8 +30,7 @@ import {
   findProfileAvatarIcon,
   type ProfileAvatarType,
 } from '../../../common/profileAvatar';
-import { clearPracticeLaunchMode, setPracticeLaunchMode } from '../../lib/practiceLaunchMode';
-import { buildActiveLessonRouteLocation } from '../../lib/activeLessonRoute';
+import { clearPracticeLaunchMode, type PracticeLaunchMode } from '../../lib/practiceLaunchMode';
 import { PRACTICE_DASHBOARD_SNAPSHOT_VERSION } from '../../../common/Definitions';
 
 declare const Template: any;
@@ -770,13 +753,9 @@ Template.learningDashboard.events({
     const target = event.currentTarget as HTMLElement;
     await safeSelectTdf(
       target.getAttribute('data-tdfid'),
-      target.getAttribute('data-lessonname'),
       target.getAttribute('data-currentstimulisetid'),
-      null,
-      null,
       'Continue from practice menu',
       parseBooleanLike(target.getAttribute('data-ismultitdf')),
-      null,
     );
   },
 
@@ -786,13 +765,9 @@ Template.learningDashboard.events({
     const target = event.currentTarget as HTMLElement;
     await safeSelectTdf(
       target.getAttribute('data-tdfid'),
-      target.getAttribute('data-lessonname'),
       target.getAttribute('data-currentstimulisetid'),
-      null,
-      null,
       'Start from practice menu',
       parseBooleanLike(target.getAttribute('data-ismultitdf')),
-      null,
     );
   },
 
@@ -802,15 +777,10 @@ Template.learningDashboard.events({
     const target = event.currentTarget as HTMLElement;
     await safeSelectTdf(
       target.getAttribute('data-tdfid'),
-      target.getAttribute('data-lessonname'),
       target.getAttribute('data-currentstimulisetid'),
-      null,
-      null,
       'Blocks from practice menu',
       parseBooleanLike(target.getAttribute('data-ismultitdf')),
       null,
-      false,
-      false,
       'blocks',
     );
   },
@@ -824,22 +794,13 @@ Template.learningDashboard.events({
     const rootId = selector.attr('data-roottdfid') as string;
     if (!selectedId) return;
 
-    const isExplicitCondition = selectedId !== rootId;
-    Session.set('preselectedConditionTdfId', isExplicitCondition ? selectedId : null);
-    Session.set('tdfFamilyRootTdfId', rootId);
-
-    // isOwnerLaunch = true: owner's session does not increment conditionCounts
+    // Owner previews do not increment conditionCounts.
     await safeSelectTdf(
       rootId,
-      this.displayName || selectedId,
       this.currentStimuliSetId,
-      null,
-      null,
       'Owner condition launch from practice menu',
       this.isMultiTdf,
-      null,
-      false,
-      true, // isOwnerLaunch
+      { conditionTdfId: selectedId === rootId ? null : selectedId },
     );
   },
 
@@ -903,9 +864,6 @@ Template.learningDashboard.rendered = async function(this: any) {
       clientConsole(1, '[Dashboard] Practice table statistics preference could not be loaded:', error);
     });
 
-  // sessionCleanUp() removed - it's already called in selectTdf() at the right time
-  // Calling it here causes problems because rendered() can fire multiple times
-  // due to reactivity, clearing session variables while card.js is using them
   await checkUserSession();
   Session.set('showSpeechAPISetup', true);
 
@@ -969,57 +927,35 @@ Template.learningDashboard.onDestroyed(function(this: any) {
 function diagnoseAudioStartupFailure(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error || '');
   if (typeof window.isSecureContext === 'boolean' && !window.isSecureContext) {
-    return 'Audio features require a secure connection. Use https:// or http://localhost instead of a plain-HTTP LAN address.';
+    return dashboardText('audio.secureConnectionRequired');
   }
   if (message.includes('getUserMedia is not implemented')) {
-    return 'This browser does not support microphone access. Use a modern browser over HTTPS or localhost.';
+    return dashboardText('audio.microphoneUnavailable');
   }
   if (message.includes('timed out')) {
-    return 'Audio startup timed out. Check your network connection and try again.';
+    return dashboardText('audio.startupTimedOut');
   }
-  return `Audio startup failed: ${message}`;
+  return dashboardText('audio.startupFailed', { error: message });
 }
 
 function handleLaunchAudioStartupFailure(error: unknown) {
   const userMessage = diagnoseAudioStartupFailure(error);
-  clientConsole(1, '[LearningDashboard] Audio startup failed before lesson launch:', error);
+  clientConsole(1, '[LearningDashboard] Audio startup failed before lesson launch');
+  clearPracticeLaunchMode();
   finishLaunchLoading('audio-startup-failed');
   const tdfId = String(Session.get('currentTdfId') || '');
   if (tdfId) setLessonCommandFeedback(tdfId, userMessage, 'error');
 }
 
-// Scenario 2: Warmup audio if TDF has embedded keys (before navigating to card)
 async function checkAndWarmupAudioIfNeeded() {
   const currentTdfFile = Session.get('currentTdfFile');
-  if (!currentTdfFile) {
-    
-    return;
-  }
-
   const user = Meteor.user();
-  if (!user) {
-    
-    return;
-  }
-
-  let userPersonalKeys = { hasSR: false, hasTTS: false };
-  try {
-    markLaunchLoadingTiming('hasUserPersonalKeys:start');
-    userPersonalKeys = await (Meteor as any).callAsync('hasUserPersonalKeys', Session.get('currentTdfId'));
-    markLaunchLoadingTiming('hasUserPersonalKeys:complete', userPersonalKeys);
-  } catch (error) {
-    clientConsole(1, '[LearningDashboard] Could not determine personal audio key availability during launch prep:', error);
-    if (hasExperimentTag(currentTdfFile.tdfs?.tutor?.setspec)) throw error;
-  }
-
+  if (!currentTdfFile || !user) return;
   const audioStartupUser = {
     ...user,
-    speechAPIKey: userPersonalKeys.hasSR ? '__configured__' : user?.speechAPIKey,
-    ttsAPIKey: userPersonalKeys.hasTTS ? '__configured__' : user?.ttsAPIKey,
+    speechAPIKey: Session.get('speechAPIKeyConfigured') ? '__configured__' : user.speechAPIKey,
+    ttsAPIKey: Session.get('ttsAPIKeyConfigured') ? '__configured__' : user.ttsAPIKey,
   };
-  Session.set('speechAPIKeyConfigured', userPersonalKeys.hasSR === true);
-  Session.set('ttsAPIKeyConfigured', userPersonalKeys.hasTTS === true);
-
   const audioPreparationPlan = getAudioLaunchPreparationPlan(currentTdfFile, audioStartupUser);
   if (!audioPreparationPlan.requiresPreparation) {
     return;
@@ -1031,23 +967,45 @@ async function checkAndWarmupAudioIfNeeded() {
   markLaunchLoadingTiming('audioWarmup:complete');
 }
 
-// Actual logic for selecting and starting a TDF
-function goToActiveLessonSurface(surface: '/content' | '/instructions'): void {
-  const location = buildActiveLessonRouteLocation(surface);
-  FlowRouter.go(location.path, {}, location.queryParams);
-}
-
-async function safeSelectTdf(...args: Parameters<typeof selectTdf>) {
+async function safeSelectTdf(
+  currentTdfId: string | null,
+  currentStimuliSetId: unknown,
+  how: string,
+  isMultiTdf: boolean,
+  ownerPreview: { conditionTdfId: string | null } | null = null,
+  practiceLaunchMode: PracticeLaunchMode = 'normal',
+) {
   const settingsHost = Template.instance();
-  const tdfId = String(args[0] || '');
+  const tdfId = String(currentTdfId || '');
   clearLessonCommandFeedback(tdfId);
   try {
     await flushLearnerSettings(settingsHost);
-    await selectTdf(...args);
+    startLaunchLoading(dashboardText('dashboard.preparingLesson'), 'practiceMenu');
+    markLaunchLoadingTiming('practiceMenuClick', { how, isMultiTdf });
+    await selectTdf({
+      currentTdfId,
+      currentStimuliSetId,
+      how: 'Practice',
+      isMultiTdf,
+      practiceLaunchMode,
+      practice: {
+        ownerPreview,
+        markLaunchLoadingTiming,
+        setLaunchLoadingMessage,
+        finishLaunchLoading,
+        prepareAudio: checkAndWarmupAudioIfNeeded,
+        onAudioFailure: handleLaunchAudioStartupFailure,
+        onCompleted() {
+          setLessonCommandFeedback(tdfId, dashboardText('dashboard.lessonAlreadyCompleted'), 'warning');
+          clearPracticeLaunchMode();
+          finishLaunchLoading('module-completed');
+        },
+      },
+    });
   } catch (error) {
     clearPracticeLaunchMode();
     finishLaunchLoading('practice-launch-failed');
-    clientConsole(1, '[LearningDashboard] Lesson launch failed:', error);
+    clientConsole(1, '[LearningDashboard] Lesson launch failed');
     setLessonCommandFeedback(
       tdfId,
       error instanceof Error && error.message ? error.message : dashboardText('dashboard.lessonStartFailed'),
@@ -1055,180 +1013,3 @@ async function safeSelectTdf(...args: Parameters<typeof selectTdf>) {
     );
   }
 }
-
-async function selectTdf(currentTdfId: any, _lessonName: any, currentStimuliSetId: any, ignoreOutOfGrammarResponses: any,
-  speechOutOfGrammarFeedback: any, how: any, isMultiTdf: any, setspec: any, isExperiment = false, isOwnerLaunch = false,
-  practiceLaunchMode: 'normal' | 'blocks' = 'normal') {
-
-  startLaunchLoading(dashboardText('dashboard.preparingLesson'), 'practiceMenu');
-  markLaunchLoadingTiming('practiceMenuClick', { how, isMultiTdf });
-
-  // make sure session variables are cleared from previous tests
-  sessionCleanUp();
-  setPracticeLaunchMode(practiceLaunchMode);
-  if (isOwnerLaunch) Session.set('ownerDashboardLaunch', true);
-
-  let preparedLaunch;
-  try {
-    preparedLaunch = await prepareLessonLaunchContext({
-      currentTdfId,
-      currentStimuliSetId,
-      ignoreOutOfGrammarResponses,
-      speechOutOfGrammarFeedback,
-      source: 'practiceMenu.selectTdf',
-      setLaunchLoadingMessage,
-      markLaunchLoadingTiming,
-    });
-  } catch (error) {
-    clientConsole(1, '[LearningDashboard] Failed to load launch-ready TDF');
-    finishLaunchLoading('tdf-subscription-missing-content');
-    if (error instanceof SavedAdaptiveUnitSequenceError) throw error;
-    throw new Error(dashboardText('dashboard.unableToLoadSelectedLesson'));
-  }
-
-  const curTdfContent = preparedLaunch.content;
-  setspec = curTdfContent.tdfs.tutor.setspec;
-  const curTdfTips = curTdfContent.tdfs.tutor.setspec.tips;
-  Session.set('curTdfTips', curTdfTips);
-  const { launchProgress, unitCount } = preparedLaunch;
-
-  if (launchProgress.moduleCompleted) {
-    clientConsole(2, '[LearningDashboard] Blocking lesson relaunch because persisted state is completed', {
-      unitCount,
-      persistedUnitNumber: launchProgress.persistedUnitNumber,
-      lastUnitCompleted: launchProgress.lastUnitCompleted,
-    });
-    setLessonCommandFeedback(String(currentTdfId), dashboardText('dashboard.lessonAlreadyCompleted'), 'warning');
-    clearPracticeLaunchMode();
-    finishLaunchLoading('module-completed');
-    return;
-  }
-
-  // Record state to restore when we return to this page
-  let audioPromptMode;
-  let audioInputEnabled;
-  let audioPromptFeedbackSpeakingRate;
-  let audioPromptQuestionSpeakingRate;
-  let audioPromptVoice;
-  let audioInputSensitivity;
-  let audioPromptQuestionVolume;
-  let audioPromptFeedbackVolume;
-  let audioPromptFeedbackVoice;
-  const user = Meteor.user();
-  const audioSettings = user?.audioSettings || {};
-
-  if (isExperiment || hasExperimentTag(setspec)) {
-    ({ audioPromptMode, audioInputMode: audioInputEnabled,
-      audioPromptFeedbackSpeakingRate, audioPromptQuestionSpeakingRate,
-      audioPromptVoice, audioInputSensitivity, audioPromptQuestionVolume,
-      audioPromptFeedbackVolume, audioPromptFeedbackVoice,
-    } = resolveExperimentAudioSettings(setspec));
-  } else {
-    // Load from user's audioSettings if available, otherwise use defaults
-    audioPromptMode = learnerConfigHasSetSpecAudioOverride(String(currentTdfId), 'audioPromptMode')
-      ? curTdfContent.tdfs.tutor.setspec.audioPromptMode || 'silent'
-      : audioSettings.audioPromptMode || 'silent';
-    audioInputEnabled = learnerConfigHasSetSpecAudioOverride(String(currentTdfId), 'audioInputEnabled')
-      ? curTdfContent.tdfs.tutor.setspec.audioInputEnabled === true || curTdfContent.tdfs.tutor.setspec.audioInputEnabled === 'true'
-      : audioSettings.audioInputMode || false;
-    
-    audioPromptFeedbackSpeakingRate = audioSettings.audioPromptFeedbackSpeakingRate || 1;
-    audioPromptQuestionSpeakingRate = audioSettings.audioPromptQuestionSpeakingRate || 1;
-    audioPromptVoice = audioSettings.audioPromptVoice || 'en-US-Standard-A';
-    audioInputSensitivity = learnerConfigHasSetSpecAudioOverride(String(currentTdfId), 'audioInputSensitivity')
-      ? curTdfContent.tdfs.tutor.setspec.audioInputSensitivity
-      : audioSettings.audioInputSensitivity;
-    audioPromptQuestionVolume = audioSettings.audioPromptQuestionVolume || 0;
-    audioPromptFeedbackVolume = audioSettings.audioPromptFeedbackVolume || 0;
-    audioPromptFeedbackVoice = audioSettings.audioPromptFeedbackVoice || 'en-US-Standard-A';
-  }
-
-  setAudioPromptMode(audioPromptMode);
-  setAudioPromptFeedbackView(audioPromptMode === 'feedback' || audioPromptMode === 'all');
-  setAudioEnabledView(audioInputEnabled);
-  setAudioPromptFeedbackSpeakingRateView(audioPromptFeedbackSpeakingRate);
-  setAudioPromptQuestionSpeakingRateView(audioPromptQuestionSpeakingRate);
-  setAudioPromptVoiceView(audioPromptVoice);
-  setAudioInputSensitivityView(audioInputSensitivity);
-  setAudioPromptQuestionVolume(audioPromptQuestionVolume);
-  setAudioPromptFeedbackVolume(audioPromptFeedbackVolume);
-  setAudioPromptFeedbackVoiceView(audioPromptFeedbackVoice);
-
-  // Set values for card.js to use later, in experiment mode we'll default to the values in the tdf
-  setAudioPromptFeedbackSpeakingRate(audioPromptFeedbackSpeakingRate);
-  setAudioPromptQuestionSpeakingRate(audioPromptQuestionSpeakingRate);
-  setAudioPromptVoice(audioPromptVoice);
-  setAudioPromptFeedbackVoice(audioPromptFeedbackVoice);
-  setAudioInputSensitivity(audioInputSensitivity);
-
-  // If we're in experiment mode and the tdf file defines whether audio input is enabled
-  // forcibly use that, otherwise go with whatever the user set the audio input toggle to
-  const userAudioToggled = audioInputEnabled;
-  const tdfAudioEnabled = curTdfContent.tdfs.tutor.setspec.audioInputEnabled ?
-    curTdfContent.tdfs.tutor.setspec.audioInputEnabled == 'true' : false;
-  const audioEnabled = !Session.get('experimentTarget') ? userAudioToggled : tdfAudioEnabled;
-  setAudioEnabled(audioEnabled);
-
-  let continueToCard = true;
-
-  // Go directly to the card session - which will decide whether or
-  // not to show instruction
-  if (continueToCard) {
-    // Scenario 2: Warmup audio if TDF has embedded keys (before navigating to card)
-    try {
-      await checkAndWarmupAudioIfNeeded();
-    } catch (error) {
-      handleLaunchAudioStartupFailure(error);
-      return;
-    }
-
-    if (isMultiTdf) {
-      await navigateForMultiTdf(launchProgress.intent);
-    } else {
-      setLaunchLoadingMessage(dashboardText('common.loadingContent'));
-      setCardEntryIntent(launchProgress.intent, {
-        source: 'practiceMenu.selectTdf',
-      });
-      goToActiveLessonSurface(preparedLaunch.entryRoute!.route);
-    }
-  }
-}
-
-async function navigateForMultiTdf(entryIntent: CardEntryIntent = CARD_ENTRY_INTENT.INITIAL_TDF_ENTRY) {
-  setLaunchLoadingMessage(dashboardText('dashboard.restoringProgress'));
-  markLaunchLoadingTiming('getExperimentState:start', { source: 'navigateForMultiTdf' });
-  const experimentState: any = await getExperimentState();
-  markLaunchLoadingTiming('getExperimentState:complete', { source: 'navigateForMultiTdf' });
-  const lastUnitCompleted = experimentState.lastUnitCompleted || -1;
-  const currentUnitNumber = typeof experimentState.currentUnitNumber === 'number'
-    ? experimentState.currentUnitNumber
-    : -1;
-  let unitLocked = false;
-
-  // If we haven't finished the unit yet, we may want to lock into the current unit
-  // so the user can't mess up the data
-  if (currentUnitNumber > lastUnitCompleted) {
-    const unitList = Session.get('currentTdfFile')?.tdfs?.tutor?.unit;
-    const curUnit = Array.isArray(unitList) ? unitList[currentUnitNumber] : null;
-    unitLocked = shouldLockMultiTdfLaunchToCurrentUnit(curUnit);
-  }
-  // Only show selection if we're in a unit where it doesn't matter (infinite learning sessions)
-  if (unitLocked) {
-    setLaunchLoadingMessage(dashboardText('common.loadingContent'));
-    setCardEntryIntent(entryIntent, {
-      source: 'practiceMenu.navigateForMultiTdf',
-    });
-    goToActiveLessonSurface('/content');
-  } else {
-    finishLaunchLoading('multi-tdf-select');
-    FlowRouter.go('/multiTdfSelect');
-  }
-}
-
-
-
-
-
-
-
-

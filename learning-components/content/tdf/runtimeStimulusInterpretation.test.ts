@@ -54,8 +54,10 @@ describe('runtime stimulus interpretation', function() {
     const stimuli = [
       { correctResponse: 'Alpha|A;incorrect~No' },
       { correctResponse: 'Beta~Yes;incorrect~No' },
+      { correctResponse: 'Beta~Yes;INCORRECT~No' },
+      { correctResponse: 'beta' },
     ];
-    assert.deepEqual(collectCurrentStimulusAnswers(stimuli), ['alpha|a', 'beta']);
+    assert.deepEqual(collectCurrentStimulusAnswers(stimuli), ['Alpha|A', 'Beta', 'beta']);
     assert.equal(resolveStimulusAnswerDisplayCase('a', stimuli), 'A');
   });
 });

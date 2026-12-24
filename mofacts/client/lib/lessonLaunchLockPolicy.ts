@@ -1,5 +1,6 @@
 import { MODEL_UNIT, SPARC_UNIT, SCHEDULE_UNIT, VIDEO_UNIT } from '../../common/Definitions';
 import { resolveUnitEngineTypeForUnit } from '../views/experiment/engineConstructors';
+import type { CardLaunchProgress } from './cardEntryIntent';
 
 type LaunchUnitLike = {
   assessmentsession?: unknown;
@@ -21,6 +22,15 @@ function hasDisplayTimingLock(unit: LaunchUnitLike): boolean {
     unit.displayMinSeconds ||
     unit.displayMaxSeconds
   );
+}
+
+export function shouldResumeLockedMultiTdfUnit(
+  progress: Pick<CardLaunchProgress, 'persistedUnitNumber' | 'lastUnitCompleted'>,
+  units: readonly LaunchUnitLike[] | undefined,
+): boolean {
+  const current = progress.persistedUnitNumber;
+  return current !== null && current > (progress.lastUnitCompleted ?? -1)
+    && shouldLockMultiTdfLaunchToCurrentUnit(units?.[current]);
 }
 
 export function shouldLockMultiTdfLaunchToCurrentUnit(unit: LaunchUnitLike | null | undefined): boolean {

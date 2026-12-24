@@ -4,6 +4,7 @@ import { getStimCluster } from '../../../../lib/runtimeStimuli';
 import { deliverySettingsStore } from '../../../../lib/state/deliverySettingsStore';
 import { sanitizeHTML, nextChar } from '../../../../lib/stringUtils';
 import { getDisplayAnswerText } from '../../learnerResponseAssessment';
+import { hasMultipleClozeBlanks } from '../../../../../../learning-components/units/shared/interactionStepAssembly';
 import { resolveDynamicAssetPath } from './mediaResolver';
 import { applyDisplayFieldSubset } from '../../../../../common/lib/displayFieldSubsets';
 import type { UnitEngineLike } from '../../../../../common/types';
@@ -343,6 +344,7 @@ export function buildCardDataFromResolvedTrial(params: {
   forceButtonTrial?: boolean;
   questionIndex: number;
   currentDisplay: Record<string, unknown>;
+  hasMultipleClozeBlanks?: boolean;
   fullAnswer: string;
   correctAnswer: string;
   testTypeOverride?: string;
@@ -427,6 +429,7 @@ export function buildCardDataFromResolvedTrial(params: {
 
   return {
     currentDisplay,
+    hasMultipleClozeBlanks: params.hasMultipleClozeBlanks === true,
     originalAnswer: fullAnswer,
     currentAnswer: correctAnswer,
     questionIndex,
@@ -514,9 +517,14 @@ export function getPreparedCardDataFromSelection(
         ? Session.get('testType')
         : 'd';
   const currentDisplay = applyDisplayFieldSubset(resolvedDisplay, deliverySettings, testType);
-  const fullAnswer = typeof preparedState.newExperimentState === 'object' &&
-    typeof (preparedState.newExperimentState as Record<string, unknown>).originalAnswer === 'string'
-    ? String((preparedState.newExperimentState as Record<string, unknown>).originalAnswer)
+  const experimentState = preparedState.newExperimentState as Record<string, unknown> | undefined;
+  // Prepared displays contain HTML underlines. Count only the selected cloze
+  // prompt before formatting, never a different display from the same item.
+  const clozePrompt = experimentState
+    ? preparedDisplay.clozeText && experimentState.originalQuestion
+    : currentDisplay.clozeText;
+  const fullAnswer = typeof experimentState?.originalAnswer === 'string'
+    ? experimentState.originalAnswer
     : resolveStimAnswer(stim);
   const correctAnswer = typeof preparedState.currentAnswer === 'string'
     ? String(preparedState.currentAnswer)
@@ -529,6 +537,8 @@ export function getPreparedCardDataFromSelection(
     forceButtonTrial: selection.forceButtonTrial === true,
     questionIndex,
     currentDisplay,
+    hasMultipleClozeBlanks: Boolean(currentDisplay.clozeText) &&
+      typeof clozePrompt === 'string' && hasMultipleClozeBlanks(clozePrompt),
     fullAnswer,
     correctAnswer,
     testTypeOverride: testType,

@@ -165,7 +165,7 @@ describe('named application publications', function() {
     }
   });
 
-  async function expectPublicationError(result: Promise<unknown>, code: string) {
+  async function expectPublicationError(result: Promise<unknown>, code: string | number) {
     let caught: unknown;
     try { await result; } catch (error) { caught = error; }
     expect(caught).to.have.property('error', code);
@@ -221,7 +221,15 @@ describe('named application publications', function() {
       const stream = await active.result;
       expect(active.emitted.map(row => row.id)).to.include(asset);
       expect((await stream.fetchAsync()).map((row: any) => row._id)).not.to.include(asset);
+      const scope = { rootTdfId: lesson, tdfId: lesson, courseAssignment: {
+        courseId: course, assignmentId: assignment, TDFId: lesson, launchSource: 'courses', launchMode: 'individual',
+      } };
+      const scoped = invoke('files.assets.all', owner, scope);
+      await scoped.result;
+      expect(scoped.emitted.map(row => row.id)).to.deep.equal([asset]);
+      expect(scoped.readyCalls).to.equal(1);
       await Assignments.removeAsync(assignment);
+      await expectPublicationError(invoke('files.assets.all', owner, scope).result, 400);
       const revoked = invoke('files.assets.all', owner);
       const remaining = await revoked.result;
       expect(revoked.emitted.map(row => row.id)).not.to.include(asset);
@@ -249,6 +257,13 @@ describe('named application publications', function() {
         { _id: foreign, userId: admin, meta: { stimuliSetId: otherSet } },
       ]);
       const visible = await (await invoke('files.assets.all', owner).result).fetchAsync();
+      for (const actor of [owner, admin]) {
+        const scoped = await (await invoke('files.assets.all', actor, { rootTdfId: lesson, tdfId: lesson }).result).fetchAsync();
+        expect(scoped.map((row: any) => row._id)).to.deep.equal([shared]);
+        expect(scoped[0]).not.to.have.property('syntheticPrivate');
+      }
+      await expectPublicationError(invoke('files.assets.all', owner, {}).result, 'invalid-args');
+      await expectPublicationError(invoke('files.assets.all', owner, { rootTdfId: lesson, tdfId: Random.id() }).result, 403);
       expect(visible.map((row: { _id: string }) => row._id)).to.have.members([own, shared]);
       for (const row of visible) expect(row).not.to.have.property('syntheticPrivate');
       for (const actor of [owner, admin]) {

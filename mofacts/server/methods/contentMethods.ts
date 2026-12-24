@@ -11,6 +11,7 @@ import { buildParentRootSelector } from '../lib/tdfLessonFamilyResolver';
 import type { createStorageBoundary } from '../lib/storageBoundary';
 import { requireContentCreatorDisplayName } from '../lib/contentCreatorIdentity';
 import { createContentAssetMaintenanceMethods } from './contentAssetMaintenanceMethods';
+import type { DeletePackage } from '../lib/packageDeletion';
 
 type UnknownRecord = Record<string, unknown>;
 type MethodContext = {
@@ -101,7 +102,7 @@ type ContentMethodsDeps = {
   extractSrcFromHtml: (htmlString: string) => string[];
   getStimuliSetIdCandidates: (stimuliSetId: string | number | null | undefined) => Array<string | number>;
   findDynamicAssetsScopedBatch: (params: any) => Promise<unknown>;
-  deleteTdfRuntimeData: (tdfId: string) => Promise<void>;
+  deletePackage: DeletePackage;
   getMethodAuthorizationDeps: () => MethodAuthorizationDeps;
 };
 

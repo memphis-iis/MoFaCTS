@@ -1,4 +1,5 @@
 import type { UploadedPackageFile } from './packageParser';
+import { lessonMediaIndex } from './lessonMediaIndex';
 import type { PackageUploadRuntimeState, ProcessPackageUploadDeps } from './packageUploadShared';
 import { resolvePackagedSimulations } from './packageSimulations';
 import { resolvePreferredApiKey } from './apiKeyResolution';
@@ -216,7 +217,10 @@ export async function postProcessUploadedTdfs(args: {
     if (tdf) {
       const updated = await deps.Tdfs.updateAsync(
         selector,
-        { $set: { content: tdf.content, rawStimuliFile: tdf.rawStimuliFile, stimuli: tdf.stimuli } },
+        { $set: {
+          content: tdf.content, rawStimuliFile: tdf.rawStimuliFile, stimuli: tdf.stimuli,
+          mediaReferenceKeys: lessonMediaIndex(tdf),
+        } },
       );
       if (updated !== 1) {
         throw new Error(`TDF "${tdfFile.name}" changed during package post-processing.`);

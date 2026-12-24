@@ -59,6 +59,7 @@ export const FULL_LAUNCH_SESSION_DEFAULTS: readonly SessionCleanupEntry[] = [
   { key: 'unitType', value: undefined, domain: 'unit-engine', reason: 'New launch resolves unit type during bootstrap.' },
   { key: 'furthestUnit', value: undefined, domain: 'progress', reason: 'New launch resets in-session furthest unit progress.' },
   { key: 'curUnitInstructionsSeen', value: false, domain: 'instructions', reason: 'New launch should show unit instructions unless set later.' },
+  { key: 'preselectedConditionTdfId', value: null, domain: 'launch', reason: 'A preview selection applies only to the launch that requested it.' },
   { key: 'ownerDashboardLaunch', value: false, domain: 'launch', reason: 'Owner dashboard launch is a per-launch flag.' },
   { key: 'courseAssignmentLaunchContext', value: null, domain: 'launch', reason: 'Course assignment scope is owned by the active launch.' },
 ];

@@ -87,7 +87,7 @@ function toAppRelativePath(value: string) {
   return next;
 }
 
-function getStimuliSetIdCandidates(stimuliSetId: string | number | null | undefined) {
+export function getStimuliSetIdCandidates(stimuliSetId: string | number | null | undefined) {
   const candidates: Array<string | number> = [];
   if (stimuliSetId === undefined || stimuliSetId === null || String(stimuliSetId).trim() === '') {
     return candidates;

@@ -1,3 +1,5 @@
+import { mediaReferenceKeys } from '../lib/lessonMediaIndex';
+
 type JsonRecord = Record<string, unknown>;
 
 type SparcAuthoredIdentityMigrationDeps = {
@@ -5,7 +7,7 @@ type SparcAuthoredIdentityMigrationDeps = {
     find: (
       selector: Record<string, unknown>,
       options?: Record<string, unknown>,
-    ) => { fetchAsync: () => Promise<Array<{ _id: unknown; rawStimuliFile: unknown }>> };
+    ) => { fetchAsync: () => Promise<Array<{ _id: unknown; rawStimuliFile: unknown; stimuli?: unknown }>> };
     updateAsync: (
       selector: Record<string, unknown>,
       modifier: Record<string, unknown>,
@@ -117,7 +119,7 @@ export async function migrateSparcAuthoredPageIdentity(
       ...(lastId === null ? {} : { _id: { $gt: lastId } }),
     };
     const rows = await deps.Tdfs.find(selector, {
-      fields: { _id: 1, rawStimuliFile: 1 },
+      fields: { _id: 1, rawStimuliFile: 1, stimuli: 1 },
       limit: BATCH_SIZE,
       sort: { _id: 1 },
     }).fetchAsync();
@@ -128,7 +130,10 @@ export async function migrateSparcAuthoredPageIdentity(
       const migratedRawStimuliFile = migrateSparcAuthoredPageIdentityValue(row.rawStimuliFile);
       await deps.Tdfs.updateAsync(
         { _id: row._id },
-        { $set: { rawStimuliFile: migratedRawStimuliFile } },
+        { $set: {
+          rawStimuliFile: migratedRawStimuliFile,
+          'mediaReferenceKeys.stimuli': mediaReferenceKeys(migratedRawStimuliFile, row.stimuli),
+        } },
       );
     });
     migratedCount += rows.length;

@@ -445,7 +445,7 @@ function namedPublicationVerification<N extends string>(
   });
 }
 export const NAMED_PUBLICATION_VERIFICATIONS = Object.freeze({
-  'files.assets.all': namedPublicationVerification('files.assets.all', 'limits asset metadata to the eligible files and stimulus sets', 'named application publications', 'delivers course-only asset metadata from a current assignment and ignores old account IDs'),
+  'files.assets.all': namedPublicationVerification('files.assets.all', 'limits editor metadata to eligible sets and learner metadata to the current lesson or authorized prefix', 'named application publications', 'delivers course-only asset metadata from a current assignment and ignores old account IDs'),
   assets: namedPublicationVerification('assets', 'limits asset metadata to the eligible files and stimulus sets'),
   currentTdf: namedPublicationVerification('currentTdf', 'publishes only a single accessible runtime lesson',
     'named application publications', 'publishes an assigned lesson only with independent access and a usable identity'),
@@ -838,6 +838,8 @@ export const LEARNER_PROGRESS_VERIFICATIONS = Object.freeze(([
   cases: Object.freeze([
     'observes the installed dashboard and study-specific progress handlers',
     'resumes a passwordless study session and scopes progress on its real DDP connection',
+    ...(method === 'getAdaptiveOutcomeRows'
+      ? ['limits adaptive outcomes, active clusters and SPARC replay to the authorized learner and lesson'] : []),
     ...(method === 'insertHistory'
       ? ['commits each accepted practice trial once with its authenticated owner, sequence and crowd outcome'] : []),
     ...(method === 'getLearnerLessonAnalyticsSource' || method === 'getLearnerLessonAnalyticsHistoryPage'
@@ -857,7 +859,12 @@ export const PROGRESS_READ_VERIFICATIONS = Object.freeze(([
 ] as const).map(method => Object.freeze({
   ...middlewareTest, suite: 'approved progress-privacy selection on the registered Meteor publication', method, surfaceId: `method:${method}` as const,
   verificationId: `method.progress-read.${method}` as const,
-  cases: Object.freeze(['binds each progress read to the signed-in learner', 'resumes a passwordless study session and scopes progress on its real DDP connection']),
+  cases: Object.freeze([
+    'binds each progress read to the signed-in learner',
+    'resumes a passwordless study session and scopes progress on its real DDP connection',
+    ...(method === 'getLearningHistoryForUnit' || method === 'getSparcHistoryForUnit'
+      ? ['limits adaptive outcomes, active clusters and SPARC replay to the authorized learner and lesson'] : []),
+  ]),
 })));
 
 export const RUNTIME_LESSON_VERIFICATIONS = Object.freeze(([
@@ -949,7 +956,10 @@ export const PACKAGE_DELETION_VERIFICATION = Object.freeze({
   ...middlewareTest, suite: 'contentMethods content upload summaries',
   method: 'deletePackageFile', surfaceId: 'method:deletePackageFile',
   verificationId: 'method.content-maintenance.deletePackageFile',
-  cases: Object.freeze(['deletes only package-bound media with no surviving lesson reference']),
+  cases: Object.freeze([
+    'checks the archive owner before touching any family data',
+    'deletes only package-bound media with no surviving lesson reference',
+  ]),
 } as const);
 
 export const CONTENT_MAINTENANCE_VERIFICATIONS = Object.freeze(([

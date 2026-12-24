@@ -105,9 +105,53 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
         assert.equal(await page.locator('.sparc-agent-prediction').count(), 0);
       }
       const count = await page.evaluate(() => window.fixture.rows.length);
-      await button('Student simulator').click();
+      const chat = page.locator('.sparc-auto-tutor-chat');
+      const learner = await chat.elementHandle();
+      const readable = await page.evaluate(() => window.fixture.learnerReadable);
+      const open = button('Student simulator');
+      const close = button('Close');
+      const setup = page.getByRole('region', { name: /^Student simulator/ });
+      assert.equal(await open.getAttribute('aria-expanded'), 'false');
+      await open.press('Enter');
+      await setup.waitFor();
+      assert.equal(await page.locator('dialog, [aria-modal="true"]').count(), 0);
+      assert.equal(await close.getAttribute('aria-expanded'), 'true');
+      assert.equal(await close.getAttribute('aria-controls'), await setup.getAttribute('id'));
+      assert.equal(await chat.isVisible(), false);
+      assert.equal(await learner.evaluate(node => node.inert), true);
+      assert.equal(await page.evaluate(() => window.fixture.learnerReadable), false);
+      // Setup is a disclosure. Other lesson tools stay reachable and own their own keys.
+      const progress = page.locator('.sparc-auto-tutor-progress-popout > summary');
+      await progress.press('Escape');
+      assert.equal(await progress.evaluate(node => document.activeElement === node), true);
+      assert.equal(await setup.isVisible(), true);
       const number = page.getByLabel('Number of simulated students');
       assert.equal(await number.inputValue(), '1');
+      await number.fill('2');
+      await number.press('Escape');
+      assert.equal(await open.evaluate(node => document.activeElement === node), true);
+      assert.equal(await learner.evaluate(node => node.isConnected && !node.inert && !!node.clientHeight), true);
+      assert.equal(await page.evaluate(() => window.fixture.learnerReadable), readable);
+      await open.click();
+      assert.equal(await number.inputValue(), '2');
+      await number.fill('1');
+      const viewport = page.viewportSize();
+      await page.setViewportSize({ width: 390, height: 640 });
+      await setup.getByText('Student and teacher personas (optional)').click();
+      await button('Start simulation').focus();
+      assert.equal(await setup.evaluate(node => {
+        const panel = node.getBoundingClientRect();
+        const start = document.activeElement.getBoundingClientRect();
+        return panel.top >= 0 && panel.bottom <= innerHeight && node.scrollWidth <= node.clientWidth
+          && node.scrollTop > 0 && start.top >= panel.top && start.bottom <= panel.bottom;
+      }), true);
+      await setup.getByText('Student and teacher personas (optional)').click();
+      await close.click();
+      assert.equal(await chat.isVisible(), true);
+      assert.equal(await page.evaluate(() => window.fixture.runs.size), 0);
+      assert.equal(await page.evaluate(() => window.fixture.rows.length), count);
+      await page.setViewportSize(viewport);
+      await open.click();
       const offset = page.getByLabel('Student proficiency (logits)');
       const rate = page.getByLabel('Learning-rate multiplier');
       const discount = page.getByLabel('Assistance discount');
@@ -126,6 +170,7 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
         await group('Student').getByLabel('Traits').fill('x'.repeat(241));
         await button('Start simulation').click();
         await page.getByRole('alert').filter({ hasText: '240' }).waitFor();
+        assert.equal(await setup.getByRole('alert').evaluate(node => document.activeElement === node), true);
         for (const [role, values] of Object.entries(expected)) {
           const fields = group(role === 'teacher' ? 'Teacher' : 'Student').locator('textarea');
           for (const [i, lines] of Object.values(values).entries()) await fields.nth(i).fill(lines.join('\n'));
@@ -133,9 +178,10 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
       }
       await button('Start simulation').click();
       await button('Pause').waitFor();
-      const chat = page.locator('.sparc-auto-tutor-chat');
       const panel = page.getByRole('region', { name: 'Student simulation' });
-      assert.equal(await page.locator('dialog[open]').count(), 0);
+      assert.equal(await setup.count(), 0);
+      assert.equal(await panel.evaluate(node => document.activeElement === node), true);
+      assert.equal(await chat.isVisible(), true);
       await page.keyboard.press('Escape');
       if (policy === 'student') {
         await chat.locator('.sparc-student-move-menu').first().waitFor();
@@ -164,10 +210,30 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
       assert.equal(await page.evaluate(() => window.fixture.rows.length), count);
       await button('Exit simulation').click();
       await button('Student simulator').waitFor();
+      assert.equal(await open.evaluate(node => document.activeElement === node), true);
       assert.doesNotMatch(await chat.innerText(), /Mock (Does|Complete)|Simulated/);
       if (policy === 'agent') assert.equal(await page.evaluate(() => window.fixture.learnerReadable), true);
       await page.evaluate(() => window.fixture.mount(window.fixture.props));
       await button('Student simulator').click();
+      // Closing while a saved run loads must not replace the learner when the read finishes.
+      await page.evaluate(() => {
+        const f = window.fixture;
+        const call = f.callAsync;
+        f.callAsync = async (...args) => {
+          if (args[0] === 'readSparcMockHistory') {
+            f.callAsync = call;
+            await new Promise(resolve => { f.finishRead = resolve; });
+          }
+          return call(...args);
+        };
+      });
+      await page.getByLabel('Mock user').selectOption({ index: 1 });
+      await close.click();
+      assert.equal(await chat.isVisible(), true);
+      assert.equal(await open.isDisabled(), true);
+      await page.evaluate(() => window.fixture.finishRead());
+      await open.click();
+      assert.equal(await page.getByLabel('Mock user').inputValue(), '');
       await page.getByLabel('Mock user').selectOption({ index: 1 });
       await panel.getByText('Run details and history').click();
       await panel.locator('summary').filter({ hasText: '#1' }).first().waitFor();
@@ -250,7 +316,7 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
       assert.equal(await page.locator('.sparc-auto-tutor-turns').innerText(), answered === 1 ? '1 turn' : answered + ' turns');
       await button('Exit simulation').click();
       await button('Student simulator').click();
-      assert.deepEqual(await page.locator('dialog textarea').evaluateAll(fields => fields.map(field => field.value)), Array(8).fill(''));
+      assert.deepEqual(await setup.locator('textarea').evaluateAll(fields => fields.map(field => field.value)), Array(8).fill(''));
       await number.fill('3');
       const strategy = page.getByLabel('Menu strategy');
       if (policy === 'student') {
@@ -269,7 +335,7 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
       await button('Stop batch').click();
       await page.evaluate(() => window.fixture.mount(window.fixture.props));
       await button('Student simulator').click();
-      const current = page.locator('dialog option').filter({ hasText: 'Student 2 of 3' });
+      const current = setup.locator('option').filter({ hasText: 'Student 2 of 3' });
       await current.waitFor({ state: 'attached' });
       await page.getByLabel('Mock user').selectOption(await current.getAttribute('value'));
       await button('Resume batch').click();
@@ -282,6 +348,32 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
           r.records.filter(row => !['sparc-feedback-start', 'sparc-review-end'].includes(row.action)).at(-1).sparc.stateTransition.transitionId.endsWith(':cycle')]));
       assert.deepEqual(students, [1, 2, 3].map(n => [n, 1, 'Patient', 0, 1.5, policy === 'student' ? 'unassisted-text' : undefined, true, true]));
       await button('Exit simulation').click();
+    }
+    await page.setViewportSize({ width: 340, height: 600 });
+    for (const [lang, title, count, strategy] of [
+      ['es', 'Simulador de estudiantes', 'Número de estudiantes simulados', 'Estrategia del menú'],
+      ['ar', 'محاكي الطالب', 'عدد الطلاب الافتراضيين', 'استراتيجية القائمة'],
+    ]) {
+      await page.evaluate(async lang => {
+        document.documentElement.lang = lang;
+        document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+        await window.fixture.mount(window.fixture.props);
+      }, lang);
+      const open = page.getByRole('button', { name: title, exact: true });
+      const launch = await open.boundingBox();
+      const progress = await page.locator('.sparc-auto-tutor-progress-popout').boundingBox();
+      assert.ok(launch.y >= progress.y + progress.height);
+      await open.press('Enter');
+      const setup = page.getByRole('region', { name: new RegExp(title) });
+      // A saved batch label includes a full session ID, even on a narrow screen.
+      await setup.locator('option').filter({ hasText: 'mock-' }).first().waitFor({ state: 'attached' });
+      assert.equal(await setup.evaluate(node => node.scrollWidth <= node.clientWidth), true);
+      assert.equal(await setup.getByLabel(count).inputValue(), '1');
+      assert.equal(await setup.getByLabel(strategy).inputValue(), 'random');
+      assert.equal(await setup.getByLabel('a · Explain A').count(), 1);
+      await page.keyboard.press('Escape');
+      await setup.waitFor({ state: 'hidden' });
+      assert.equal(await open.evaluate(node => document.activeElement === node), true);
     }
     assert.deepEqual(errors, []);
   } catch (error) {

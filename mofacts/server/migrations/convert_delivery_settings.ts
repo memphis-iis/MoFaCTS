@@ -1,4 +1,5 @@
 import { Tdfs, UserDashboardCache } from '../../common/Collections';
+import { mediaReferenceKeys } from '../lib/lessonMediaIndex';
 import {
   migrateLearnerConfigDeliverySettings,
   migrateTdfDeliverySettings,
@@ -195,6 +196,7 @@ export async function convertDeliverySettingsInCollections(
         {
           $set: {
             content: migration.tdf,
+            'mediaReferenceKeys.content': mediaReferenceKeys(migration.tdf),
             deliverySettingsMigratedAt: new Date(),
           },
         }

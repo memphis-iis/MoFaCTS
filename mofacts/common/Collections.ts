@@ -43,7 +43,7 @@ const CourseLearnerSnapshotCache = new Mongo.Collection(collectionMongoName('Cou
 const UserUploadQuota = new Mongo.Collection(collectionMongoName('UserUploadQuota'));
 const ManualContentDrafts = new Mongo.Collection(collectionMongoName('ManualContentDrafts'));
 const BackupJobs = new Mongo.Collection(collectionMongoName('BackupJobs'));
-const TdfMutationJobs = new Mongo.Collection(collectionMongoName('TdfMutationJobs'));
+const TdfMutationJobs = new Mongo.Collection<StringIdDocument>(collectionMongoName('TdfMutationJobs'));
 
 function configuredDynamicAssetsStoragePath(): string {
   const settings = Meteor.settings as {

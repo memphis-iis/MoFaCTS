@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { collectCurrentStimulusAnswers } from '../tdf/runtimeStimulusInterpretation';
 import {
   assessLearnerResponse,
   buildClozeStudy,
@@ -25,6 +26,60 @@ function assess(overrides: Partial<Parameters<typeof assessLearnerResponse>[0]> 
 }
 
 describe('response assessment contract', function() {
+  const clozePolicy = { ...basePolicy, allowRepeatedClozeAnswer: true };
+
+  it('rejects repetitions by default and mixed answers even for a multi-blank cloze', function() {
+    for (const userInput of ['Paris Paris', 'Paris Paris Paris', 'Paris London', 'not Paris']) {
+      assert.equal(assess({ userInput }).isCorrect, false);
+    }
+    for (const userInput of ['Paris London', 'not Paris', 'not Paris Paris', 'Paris no Paris', 'London London', 'ParisParis']) {
+      assert.equal(assess({ userInput, policy: clozePolicy }).isCorrect, false);
+    }
+  });
+
+  it('accepts two or more complete copies of one cloze answer and flags only those for a reminder', function() {
+    for (const userInput of ['Paris paris', 'Paris   Paris Paris', 'Paris Paris Paris Paris Paris']) {
+      const result = assess({ userInput, policy: clozePolicy });
+      assert.equal(result.isCorrect, true);
+      assert.equal(result.repeatedClozeAnswer, true);
+    }
+    const answer = 'NYC|New York';
+    const check = (userInput: string) => assess({ userInput, answer, originalAnswer: answer, policy: clozePolicy });
+    for (const userInput of ['New York New York', 'New York New York New York', 'NYC NYC']) {
+      assert.equal(check(userInput).repeatedClozeAnswer, true);
+    }
+    assert.equal(check('NYC New York').isCorrect, false);
+    assert.equal(check('New York New').isCorrect, false);
+    assert.equal(check('New York').repeatedClozeAnswer, undefined);
+    const literal = assess({ userInput: 'had had', answer: 'had had', originalAnswer: 'had had', policy: clozePolicy });
+    assert.equal(literal.isCorrect, true);
+    assert.equal(literal.repeatedClozeAnswer, undefined);
+  });
+
+  it('keeps normalization, authored alternatives, and branch feedback intact on multi-blank cloze trials', function() {
+    assert.equal(assess({ userInput: 'Paris paris', policy: { ...clozePolicy, normalization: { caseSensitive: true } } }).isCorrect, false);
+    const cafe = { userInput: 'café cafe', answer: 'café', originalAnswer: 'café' };
+    assert.equal(assess({ ...cafe, policy: clozePolicy }).isCorrect, true);
+    assert.equal(assess({ ...cafe, policy: { ...clozePolicy, normalization: { accentSensitive: true } } }).isCorrect, false);
+    const fuzzy = { ...clozePolicy, editDistanceThreshold: 0.75 };
+    assert.equal(assess({ userInput: 'Pari Pari', policy: fuzzy }).matchKind, 'close');
+    assert.equal(assess({
+      userInput: 'Pari Pari',
+      policy: { ...fuzzy, checkOtherAnswers: true, otherAnswers: ['Pari'] },
+    }).isCorrect, false);
+    const branch = '^Paris$~Yes;.*~Try again';
+    const result = assess({ userInput: 'Paris Paris', answer: branch, originalAnswer: branch, policy: clozePolicy });
+    assert.equal(result.authoredFeedback, 'Try again');
+    assert.equal(result.repeatedClozeAnswer, undefined);
+  });
+
+  it('protects case-sensitive authored answers from a fuzzy match to another item', function() {
+    const otherAnswers = collectCurrentStimulusAnswers([{ correctResponse: 'Mars' }, { correctResponse: 'Mare|Horse' }]);
+    const policy = { ...basePolicy, checkOtherAnswers: true, editDistanceThreshold: 0.7, normalization: { caseSensitive: true }, otherAnswers };
+    assert.equal(assess({ userInput: 'Mare', answer: 'Mars', originalAnswer: 'Mars', policy }).isCorrect, false);
+    assert.equal(assess({ userInput: 'Mars', answer: 'Mars', originalAnswer: 'Mars', policy }).isCorrect, true);
+  });
+
   it('assesses literal alternatives without treating them as regex syntax', function() {
     assert.deepEqual({ ...assess({ userInput: 'City of Light', answer: 'Paris|City of Light', originalAnswer: 'Paris|City of Light' }), displayAnswer: undefined }, {
       isCorrect: true,

@@ -43,6 +43,14 @@ function isPublicTdf(tdf: TdfLike) {
   return normalizeString(tdf.content?.tdfs?.tutor?.setspec?.userselect).toLowerCase() === 'true';
 }
 
+export function practiceLessonSelector(userId: string) {
+  return { $or: [
+    { ownerId: userId },
+    { 'accessors.userId': userId },
+    { 'content.tdfs.tutor.setspec.userselect': 'true' },
+  ] };
+}
+
 function canViewDashboardTdf(userId: unknown, tdf: TdfLike) {
   return isTdfOwner(userId, tdf) || hasSharedTdfAccess(userId, tdf) || isPublicTdf(tdf);
 }

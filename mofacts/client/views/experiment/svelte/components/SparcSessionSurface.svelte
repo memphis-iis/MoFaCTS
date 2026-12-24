@@ -1296,7 +1296,8 @@
     <section
       class="sparc-auto-tutor-chat"
       class:sparc-restoring-dialogue={restoringDialogue && !simulationView}
-      inert={restoringDialogue && !simulationView}
+      hidden={observingSimulator && !simulationView}
+      inert={(restoringDialogue || observingSimulator) && !simulationView}
       aria-label={platformText('autoTutor.conversation')}
       aria-busy={!simulationView && (dialogueSubmitPending || restoringDialogue)}
       use:followDialogue

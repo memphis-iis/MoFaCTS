@@ -3,7 +3,7 @@
  * Services are async operations invoked by the machine (card selection, SR, TTS, etc.)
  */
 
-import { DEFAULT_TIMINGS, LOG_PREFIXES } from './constants';
+import { DEFAULT_TIMINGS, LOG_PREFIXES, isDrillTrialType } from './constants';
 import { assessAppLearnerResponse } from '../../learnerResponseAssessment';
 import { getAllCurrentStimAnswers } from '../../../../lib/runtimeStimuli';
 import { Session } from 'meteor/session';
@@ -44,6 +44,9 @@ type CallbackServiceHandler = (
 
 interface AnswerEvaluationContext extends ServiceRecord {
   userAnswer?: unknown;
+  source?: string;
+  testType?: string;
+  hasMultipleClozeBlanks?: boolean;
   currentAnswer?: string;
   originalAnswer?: string;
   sparcResult?: SparcAnswerEvaluationContext['sparcResult'];
@@ -512,11 +515,14 @@ export async function evaluateAnswerService(context: AnswerEvaluationContext) {
     answer: currentAnswer,
     originalAnswer,
     displayedAnswer: '',
+    allowRepeatedClozeAnswer: context.hasMultipleClozeBlanks === true &&
+      isDrillTrialType(context.testType) && !context.buttonTrial &&
+      (context.source === 'keypress' || context.source === 'keyboard'),
     editDistanceThreshold: setspec?.lfparameter,
     branchingEnabled: context.deliverySettings?.branchingEnabled === true,
     allowPhoneticMatching: context.deliverySettings?.allowPhoneticMatching === true,
     checkOtherAnswers: context.deliverySettings?.checkOtherAnswers === true,
-    otherAnswers: getAllCurrentStimAnswers(),
+    get otherAnswers() { return getAllCurrentStimAnswers(); },
     normalization: { caseSensitive, accentSensitive },
   });
 

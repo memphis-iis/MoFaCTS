@@ -15,16 +15,15 @@ describe('tdfRuntimeLifecycle', function() {
       },
     });
     const helpers = createTdfRuntimeLifecycleHelpers({
-      Assignments: { find: () => ({ fetchAsync: async () => [] }), removeAsync: async () => 0 },
       archiveHistory: async tdfId => {
         await collection(rows).updateAsync({ TDFId: tdfId }, { $set: { tdfDeletedAt: new Date() } });
       },
       GlobalExperimentStates: collection(states),
       invalidateCourseSnapshotsForCourse: async () => {}, invalidateCourseSnapshotsForAssignment: async () => {},
     });
-    await helpers.deleteTdfRuntimeData('deleted');
+    await helpers.archiveTdfRuntimeData('deleted');
     const archived = JSON.stringify({ rows, states });
-    await helpers.deleteTdfRuntimeData('deleted');
+    await helpers.archiveTdfRuntimeData('deleted');
     expect(JSON.stringify({ rows, states })).to.equal(archived);
     expect(rows.length).to.equal(2);
     expect(rows[0]!.outcome).to.equal('correct');
@@ -34,25 +33,11 @@ describe('tdfRuntimeLifecycle', function() {
   });
 
   it('invalidates course snapshots when deleting assigned TDF runtime data', async function() {
-    const removedSelectors: Array<{ collection: string; selector: Record<string, unknown> }> = [];
     const archived: Array<{ collection: string; selector: any; modifier: any; options: any }> = [];
     const archivedHistoryIds: string[] = [];
     const invalidatedAssignments: Array<{ assignmentId: string; reason: string }> = [];
     const invalidatedCourses: Array<{ courseId: string; reason: string }> = [];
     const helpers = createTdfRuntimeLifecycleHelpers({
-      Assignments: {
-        find: () => ({
-          fetchAsync: async () => [
-            { _id: 'assignment-a', courseId: 'course-a' },
-            { _id: 'assignment-b', courseId: 'course-a' },
-            { _id: 'assignment-c', courseId: 'course-b' },
-          ],
-        }),
-        removeAsync: async (selector) => {
-          removedSelectors.push({ collection: 'Assignments', selector });
-          return 3;
-        },
-      },
       archiveHistory: async tdfId => { archivedHistoryIds.push(tdfId); },
       GlobalExperimentStates: {
         updateAsync: async (selector, modifier, options) => {
@@ -68,13 +53,12 @@ describe('tdfRuntimeLifecycle', function() {
       },
     });
 
-    await helpers.deleteTdfRuntimeData('tdf-1');
+    await helpers.archiveTdfRuntimeData('tdf-1');
 
-    expect(removedSelectors).to.deep.equal([
-      {
-        collection: 'Assignments',
-        selector: { $or: [{ TDFId: 'tdf-1' }, { memberTdfIds: 'tdf-1' }] },
-      },
+    await helpers.invalidateDeletedAssignments([
+      { _id: 'assignment-a', courseId: 'course-a' },
+      { _id: 'assignment-b', courseId: 'course-a' },
+      { _id: 'assignment-c', courseId: 'course-b' },
     ]);
     expect(archivedHistoryIds).to.deep.equal(['tdf-1']);
     expect(archived.map(row => row.collection)).to.deep.equal(['GlobalExperimentStates']);
@@ -94,18 +78,17 @@ describe('tdfRuntimeLifecycle', function() {
     ]);
   });
 
-  it('propagates required history archival failure before resume-state archival or snapshot invalidation', async function() {
+  it('propagates required history archival failure before resume-state archival', async function() {
     let resumeStateWrites = 0;
     let invalidations = 0;
     const helpers = createTdfRuntimeLifecycleHelpers({
-      Assignments: { find: () => ({ fetchAsync: async () => [{ _id: 'assignment', courseId: 'course' }] }), removeAsync: async () => 1 },
       archiveHistory: async () => { throw new Error('Injected archival failure'); },
       GlobalExperimentStates: { updateAsync: async () => { resumeStateWrites += 1; } },
       invalidateCourseSnapshotsForCourse: async () => { invalidations += 1; },
       invalidateCourseSnapshotsForAssignment: async () => { invalidations += 1; },
     });
     let failure: unknown;
-    try { await helpers.deleteTdfRuntimeData('lesson'); } catch (error) { failure = error; }
+    try { await helpers.archiveTdfRuntimeData('lesson'); } catch (error) { failure = error; }
     expect(failure).to.be.instanceOf(Error);
     expect(resumeStateWrites).to.equal(0);
     expect(invalidations).to.equal(0);

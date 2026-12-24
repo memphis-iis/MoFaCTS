@@ -1,15 +1,11 @@
 import { Meteor } from 'meteor/meteor';
 import { SavedAdaptiveUnitSequenceError } from '../../common/adaptiveUnitSequence';
 import { Session } from 'meteor/session';
-import { getExperimentState } from '../views/experiment/svelte/services/experimentState';
-import {
-  CARD_ENTRY_INTENT,
-  setCardEntryIntent,
-  type CardEntryIntent,
-} from './cardEntryIntent';
+import { setCardEntryIntent } from './cardEntryIntent';
 import { clientConsole } from './clientLogger';
 import { prepareLessonLaunchContext } from './lessonLaunchInitializer';
-import { shouldLockMultiTdfLaunchToCurrentUnit } from './lessonLaunchLockPolicy';
+import { shouldResumeLockedMultiTdfUnit } from './lessonLaunchLockPolicy';
+import { resolveUnitSpeechRecognitionEnabled } from './speechRecognitionConfig';
 import { sessionCleanUp } from './sessionUtils';
 import { setCourseAssignmentLaunchContext } from './courseAssignmentLaunchContext';
 import { learnerConfigHasSetSpecAudioOverride } from './learnerSettings';
@@ -40,11 +36,27 @@ import {
 
 const { FlowRouter } = require('meteor/ostrio:flow-router-extra');
 
-type SetSpecLike = Record<string, any>;
-
 type LessonLaunchOptions = {
+  currentTdfId: unknown;
+  currentStimuliSetId: unknown;
+  ignoreOutOfGrammarResponses?: unknown;
+  speechOutOfGrammarFeedback?: unknown;
+  how: 'Course assignment launch' | 'Progressive course assignment launch' | 'learningAnalytics'
+    | 'Practice' | 'Lesson route bootstrap' | 'Auto-selected by experiment target';
+  isMultiTdf?: boolean;
+  isExperiment?: boolean;
+  isRefresh?: boolean;
   courseAssignment?: CourseAssignmentHistoryContext | null;
   practiceLaunchMode?: PracticeLaunchMode;
+  practice?: {
+    ownerPreview: { conditionTdfId: string | null } | null;
+    markLaunchLoadingTiming: (event: string, detail?: Record<string, unknown>) => void;
+    setLaunchLoadingMessage: (message: string) => void;
+    finishLaunchLoading: (reason: string) => void;
+    onCompleted: () => void;
+    prepareAudio: () => Promise<void>;
+    onAudioFailure: (error: unknown) => void;
+  };
 };
 
 function goToActiveLessonSurface(surface: '/content' | '/instructions'): void {
@@ -52,47 +64,18 @@ function goToActiveLessonSurface(surface: '/content' | '/instructions'): void {
   FlowRouter.go(location.path, {}, location.queryParams);
 }
 
-async function navigateForMultiTdf(entryIntent: CardEntryIntent = CARD_ENTRY_INTENT.INITIAL_TDF_ENTRY) {
-  const experimentState: any = await getExperimentState();
-  const lastUnitCompleted = experimentState.lastUnitCompleted || -1;
-  const currentUnitNumber = typeof experimentState.currentUnitNumber === 'number'
-    ? experimentState.currentUnitNumber
-    : -1;
-  let unitLocked = false;
-
-  if (currentUnitNumber > lastUnitCompleted) {
-    const unitList = Session.get('currentTdfFile')?.tdfs?.tutor?.unit;
-    const curUnit = Array.isArray(unitList) ? unitList[currentUnitNumber] : null;
-    unitLocked = shouldLockMultiTdfLaunchToCurrentUnit(curUnit);
-  }
-
-  if (unitLocked) {
-    setCardEntryIntent(entryIntent, {
-      source: 'lessonLaunch.navigateForMultiTdf',
-    });
-    goToActiveLessonSurface('/content');
-  } else {
-    FlowRouter.go('/multiTdfSelect');
-  }
-}
-
-export async function selectTdf(
-  currentTdfId: any,
-  _lessonName: any,
-  currentStimuliSetId: any,
-  ignoreOutOfGrammarResponses: any,
-  speechOutOfGrammarFeedback: any,
-  how: 'Course assignment launch' | 'Progressive course assignment launch' | 'learningAnalytics'
-    | 'Lesson route bootstrap' | 'Auto-selected by experiment target',
-  isMultiTdf: any,
-  setspec: SetSpecLike,
-  isExperiment = false,
-  isRefresh = false,
-  options: LessonLaunchOptions = {},
-) {
+export async function selectTdf(options: LessonLaunchOptions) {
+  const {
+    currentTdfId, currentStimuliSetId, ignoreOutOfGrammarResponses, speechOutOfGrammarFeedback,
+    how, isMultiTdf, isExperiment, isRefresh, practice,
+  } = options;
   clientConsole(2, 'Starting lesson', { isMultiTdf, source: how });
-
+  const source = practice ? 'practiceMenu.selectTdf' : 'lessonLaunch.selectTdf';
   sessionCleanUp();
+  if (practice?.ownerPreview) {
+    Session.set('ownerDashboardLaunch', true);
+    Session.set('preselectedConditionTdfId', practice.ownerPreview.conditionTdfId);
+  }
   setPracticeLaunchMode(options.practiceLaunchMode ?? 'normal');
   setCourseAssignmentLaunchContext(options.courseAssignment ?? null);
   Session.set('uiMessage', null);
@@ -104,7 +87,11 @@ export async function selectTdf(
       currentStimuliSetId,
       ignoreOutOfGrammarResponses,
       speechOutOfGrammarFeedback,
-      source: 'lessonLaunch.selectTdf',
+      source,
+      ...(practice && {
+        setLaunchLoadingMessage: practice.setLaunchLoadingMessage,
+        markLaunchLoadingTiming: practice.markLaunchLoadingTiming,
+      }),
       courseAssignment: options.courseAssignment ?? null,
     });
   } catch (error) {
@@ -115,8 +102,9 @@ export async function selectTdf(
   }
 
   const curTdfContent = preparedLaunch.content;
-  setspec = curTdfContent.tdfs.tutor.setspec;
-  Session.set('showPageNumbers', setspec.showPageNumbers ? setspec.showPageNumbers : false);
+  const setspec = curTdfContent.tdfs.tutor.setspec;
+  Session.set('showPageNumbers', setspec.showPageNumbers || false);
+  Session.set('curTdfTips', setspec.tips);
   const { launchProgress, unitCount } = preparedLaunch;
 
   if (launchProgress.moduleCompleted) {
@@ -125,8 +113,9 @@ export async function selectTdf(
       persistedUnitNumber: launchProgress.persistedUnitNumber,
       lastUnitCompleted: launchProgress.lastUnitCompleted,
     });
-    Session.set('uiMessage', {
-      text: 'This lesson has already been completed and cannot be reopened.',
+    if (practice) practice.onCompleted();
+    else Session.set('uiMessage', {
+      text: translatePlatformString(getActiveUiLocale(), 'dashboard.lessonAlreadyCompleted'),
       variant: 'warning',
     });
     setCourseAssignmentLaunchContext(null);
@@ -153,9 +142,9 @@ export async function selectTdf(
     } = resolveExperimentAudioSettings(setspec));
   } else {
     audioPromptMode = learnerConfigHasSetSpecAudioOverride(String(currentTdfId), 'audioPromptMode')
-      ? setspec.audioPromptMode : audioSettings.audioPromptMode || 'silent';
+      ? setspec.audioPromptMode || 'silent' : audioSettings.audioPromptMode || 'silent';
     audioInputEnabled = learnerConfigHasSetSpecAudioOverride(String(currentTdfId), 'audioInputEnabled')
-      ? setspec.audioInputEnabled === true || setspec.audioInputEnabled === 'true'
+      ? resolveUnitSpeechRecognitionEnabled(null, setspec)
       : audioSettings.audioInputMode || false;
     audioPromptFeedbackSpeakingRate = audioSettings.audioPromptFeedbackSpeakingRate || 1;
     audioPromptQuestionSpeakingRate = audioSettings.audioPromptQuestionSpeakingRate || 1;
@@ -184,32 +173,43 @@ export async function selectTdf(
   setAudioPromptFeedbackVoice(audioPromptFeedbackVoice);
   setAudioInputSensitivity(audioInputSensitivity);
 
-  const userAudioToggled = audioInputEnabled;
-  const tdfAudioEnabled = curTdfContent.tdfs.tutor.setspec.audioInputEnabled
-    ? curTdfContent.tdfs.tutor.setspec.audioInputEnabled === 'true'
-    : false;
-  const audioEnabled = !Session.get('experimentTarget') ? userAudioToggled : tdfAudioEnabled;
-  setAudioEnabled(audioEnabled);
+  setAudioEnabled(Session.get('experimentTarget') ? resolveUnitSpeechRecognitionEnabled(null, setspec) : audioInputEnabled);
 
   try {
-    const keyStatus = await (Meteor as any).callAsync('hasUserPersonalKeys', Session.get('currentTdfId'), options.courseAssignment ?? null);
+    practice?.markLaunchLoadingTiming('hasUserPersonalKeys:start');
+    const keyStatus = await (Meteor as any).callAsync('hasUserPersonalKeys', currentTdfId, options.courseAssignment ?? null);
     Session.set('speechAPIKeyConfigured', keyStatus?.hasSR === true);
     Session.set('ttsAPIKeyConfigured', keyStatus?.hasTTS === true);
+    practice?.markLaunchLoadingTiming('hasUserPersonalKeys:complete', { hasSR: keyStatus?.hasSR === true, hasTTS: keyStatus?.hasTTS === true });
   } catch (error) {
     Session.set('speechAPIKeyConfigured', false);
     Session.set('ttsAPIKeyConfigured', false);
-    clientConsole(1, '[LessonLaunch] Could not determine resolved audio key availability:', error);
-    if (hasExperimentTag(setspec)) throw error;
+    clientConsole(1, '[LessonLaunch] Could not determine resolved audio key availability');
+    if (hasExperimentTag(setspec)) {
+      if (!practice) throw error;
+      practice.onAudioFailure(error);
+      return;
+    }
+  }
+
+  if (practice) {
+    try {
+      await practice.prepareAudio();
+    } catch (error) {
+      practice.onAudioFailure(error);
+      return;
+    }
   }
 
   if (!isRefresh) {
-    if (options.courseAssignment ? curTdfContent.isMultiTdf : isMultiTdf) {
-      await navigateForMultiTdf(launchProgress.intent);
+    const multi = options.courseAssignment ? curTdfContent.isMultiTdf : isMultiTdf;
+    if (multi && !shouldResumeLockedMultiTdfUnit(launchProgress, curTdfContent.tdfs.tutor.unit)) {
+      practice?.finishLaunchLoading('multi-tdf-select');
+      FlowRouter.go('/multiTdfSelect');
     } else {
-      setCardEntryIntent(launchProgress.intent, {
-        source: 'lessonLaunch.selectTdf',
-      });
-      goToActiveLessonSurface(preparedLaunch.entryRoute!.route);
+      practice?.setLaunchLoadingMessage(translatePlatformString(getActiveUiLocale(), 'common.loadingContent'));
+      setCardEntryIntent(launchProgress.intent, { source });
+      goToActiveLessonSurface(multi ? '/content' : preparedLaunch.entryRoute!.route);
     }
   }
   return preparedLaunch.entryRoute;

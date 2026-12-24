@@ -22,6 +22,10 @@ export const TRIAL_TYPES = {
   TIMED_PROMPT: 'n',  // Timed prompt: require input within time limit
 };
 
+export function isDrillTrialType(testType: string | undefined): boolean {
+  return [TRIAL_TYPES.DRILL, TRIAL_TYPES.FORCE_CORRECT, TRIAL_TYPES.TIMED_PROMPT].includes(testType || '');
+}
+
 /**
  * Set of supported trial types
  * Any other trial type should trigger error state

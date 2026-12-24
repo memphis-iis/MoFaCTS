@@ -1,5 +1,3 @@
-import { Meteor } from 'meteor/meteor';
-import { Tracker } from 'meteor/tracker';
 import { meteorCallAsync } from './meteorAsync';
 import { getCourseAssignmentLaunchContext } from './courseAssignmentLaunchContext';
 import type { CourseAssignmentHistoryContext } from '../../common/courseAssignments.contracts';
@@ -10,8 +8,6 @@ import {
   hasLaunchReadyTutorUnits,
   isConditionRootWithoutUnitArray,
 } from './tdfUtils';
-
-declare const Tdfs: any;
 
 type LoadLaunchReadyTdfOptions = {
   allowConditionRoot?: boolean;
@@ -31,23 +27,6 @@ export function courseAssignmentContextForLaunchReadyTdf(
   return Object.prototype.hasOwnProperty.call(options, 'courseAssignment')
     ? options.courseAssignment ?? null
     : getCourseAssignmentLaunchContext();
-}
-
-function waitForSubscriptionReady(handle: { ready: () => boolean }): Promise<void> {
-  return new Promise<void>((resolve) => {
-    let resolved = false;
-    Tracker.autorun((computation) => {
-      if (handle.ready()) {
-        if (resolved) {
-          computation.stop();
-          return;
-        }
-        resolved = true;
-        computation.stop();
-        resolve();
-      }
-    });
-  });
 }
 
 function isLaunchReadyContent(content: any, allowConditionRoot: boolean): boolean {
@@ -107,16 +86,9 @@ export async function loadLaunchReadyTdf(
     return { tdfDoc, content, isConditionRoot: false };
   }
 
-  // A cached Practice document cannot authorize the selected course, including on resume.
-  let tdfDoc;
-  if (!courseAssignment) {
-    const subscription = Meteor.subscribe('currentTdf', currentTdfId);
-    await waitForSubscriptionReady(subscription);
-    tdfDoc = Tdfs.findOne({ _id: currentTdfId });
-  }
-  if (courseAssignment || !isLaunchReadyContent(tdfDoc?.content, allowConditionRoot)) {
-    tdfDoc = await meteorCallAsync('getTdfById', currentTdfId, { courseAssignment });
-  }
+  // Preparation is a single authorized read. Only the mounted lesson route
+  // owns live subscriptions, including when preparation fails or is cancelled.
+  const tdfDoc = await meteorCallAsync<any>('getTdfById', currentTdfId, { courseAssignment });
   let content = tdfDoc?.content;
   const isConditionRoot = isConditionRootWithoutUnitArray(content);
   if (!isLaunchReadyContent(content, allowConditionRoot)) {

@@ -18,9 +18,9 @@ import {
   isMemphisSamlAccountUser,
 } from '../lib/memphisSaml';
 import { createPerformanceIndexes } from '../migrations/add_performance_indexes';
+import { ensureRequiredIntegrityIndexes } from '../migrations/requiredIntegrityIndexes';
 import { backfillPackageAssetIds } from '../migrations/backfill_package_asset_ids';
 import { backfillConditionTdfIds } from '../migrations/backfill_condition_tdf_ids';
-import { cleanExperimentStateDupesAndAddUniqueIndex } from '../migrations/clean_experiment_state_dupes';
 import { migrateLoggingSettings } from '../migrations/migrate_logging_settings';
 import { runStartupCleanupMigrations } from '../migrations/startup_cleanup_migrations';
 import { migrateSparcHistoryPageIdentity } from '../migrations/migrate_sparc_history_page_identity';
@@ -50,6 +50,7 @@ type UnknownRecord = Record<string, unknown>;
 type Logger = (...args: unknown[]) => void;
 
 type RunServerStartupDeps = {
+  initializePackageDeletion: () => Promise<unknown>;
   AuditLog: {
     rawCollection: () => { createIndex: (keys: UnknownRecord, options?: UnknownRecord) => Promise<unknown> };
     upsertAsync: (selector: UnknownRecord, modifier: UnknownRecord) => Promise<unknown>;
@@ -401,17 +402,17 @@ export async function runServerStartup(deps: RunServerStartupDeps) {
   } else {
     deps.serverConsole('[TDF identity migration] deferred because package asset id backfill did not complete');
   }
-  try {
-    await createPerformanceIndexes();
-  } catch (error: unknown) {
-    deps.serverConsole('Warning: Performance index creation failed:', error instanceof Error ? error.message : String(error));
-  }
-  try {
-    await cleanExperimentStateDupesAndAddUniqueIndex();
-  } catch (error: unknown) {
-    deps.serverConsole('Warning: Experiment state dedup migration failed:', error instanceof Error ? error.message : String(error));
-  }
+  await ensureRequiredIntegrityIndexes({
+    Histories: Histories.rawCollection(),
+    Assignments: Assignments.rawCollection(),
+    Tdfs: Tdfs.rawCollection(),
+    UserDashboardCache: UserDashboardCache.rawCollection(),
+    CourseLearnerSnapshotCache: CourseLearnerSnapshotCache.rawCollection(),
+    GlobalExperimentStates: GlobalExperimentStates.rawCollection(),
+  });
+  await createPerformanceIndexes();
 
+  await deps.initializePackageDeletion();
   const highestStimuliSetDoc = await deps.Tdfs.findOneAsync({}, { sort: { stimuliSetId: -1 }, limit: 1 });
   const latestHistory = await deps.Histories.findOneAsync({}, { limit: 1, sort: { eventId: -1 } });
   deps.setRuntimeCounters({

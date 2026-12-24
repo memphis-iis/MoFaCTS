@@ -112,16 +112,16 @@ export function interpretRuntimeStimulusClusters(source: RuntimeStimulusSource):
 
 export function collectCurrentStimulusAnswers(stimuli: unknown): string[] {
   if (!Array.isArray(stimuli)) return [];
-  const answers: string[] = [];
+  const answers = new Set<string>();
   for (const stimulus of stimuli) {
     const correctResponse = (stimulus as Record<string, unknown>)?.correctResponse;
     if (typeof correctResponse !== 'string') continue;
-    const correctBranch = correctResponse.toLowerCase().split(';')
-      .find((entry) => !entry.includes('incorrect'));
+    const correctBranch = correctResponse.split(';')
+      .find((entry) => !entry.toLowerCase().includes('incorrect'));
     const answer = correctBranch?.split('~')[0];
-    if (answer && !answers.includes(answer)) answers.push(answer);
+    if (answer) answers.add(answer);
   }
-  return answers;
+  return [...answers];
 }
 
 export function resolveStimulusAnswerDisplayCase(userAnswer: string, stimuli: unknown): string {

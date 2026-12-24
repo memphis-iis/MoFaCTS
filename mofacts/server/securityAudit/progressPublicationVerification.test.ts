@@ -157,6 +157,49 @@ describe('approved progress-privacy selection on the registered Meteor publicati
     }
   });
 
+  it('limits adaptive outcomes, active clusters and SPARC replay to the authorized learner and lesson', async function() {
+    const handlers = (Meteor as any).server.method_handlers;
+    const userId = Random.id(), TDFId = Random.id(), other = Random.id();
+    const actor = { userId };
+    const base = { userId, TDFId, levelUnit: 0, levelUnitType: 'model', eventType: 'trial', stimulusKC: 'item' };
+    const replay = (time: number, sessionID: string, pageKey = 'page') => ({
+      _id: Random.id(), userId, TDFId, levelUnit: 0, levelUnitType: 'sparc', eventType: 'sparc',
+      time, sessionID, sparc: { pageKey },
+    });
+    try {
+      await Meteor.users.insertAsync({ _id: userId, username: 'history-' + userId, createdAt: new Date(), profile: {} });
+      await Tdfs.insertAsync({ _id: TDFId, ownerId: userId, tdfAvailability: 'available',
+        content: { fileName: TDFId + '.json', tdfs: { tutor: { setspec: { userselect: 'true' } } } } });
+      await Histories.rawCollection().insertMany([
+        { ...base, _id: Random.id(), time: 1, clusterKC: ' Focus ', outcome: 'incorrect', responseValue: 'private' },
+        { ...base, _id: Random.id(), time: 2, KCCluster: 'focus', outcome: 'correct', responseValue: 'private' },
+        { ...base, _id: Random.id(), time: 3, clusterKC: 'other', stimulusKC: 'different', outcome: 'incorrect' },
+        { ...base, _id: Random.id(), time: 4, clusterKC: 'focus', userId: other, outcome: 'excluded' },
+        replay(1, 'old'), replay(2, 'current'), replay(3, 'current'), replay(4, 'other', 'other-page'),
+        { ...replay(5, 'excluded'), userId: other },
+        { ...replay(6, 'timing'), sparc: { pageKey: 'page', activeLearning: { durationMs: 20 } } },
+      ]);
+      const outcomes = await handlers.getAdaptiveOutcomeRows.call(actor, userId, TDFId);
+      expect(outcomes.map((row: any) => [row.stimulusKC, row.outcome])).to.deep.equal([
+        ['item', 'correct'], ['different', 'incorrect'],
+      ]);
+      const active = { activeClusterKCs: ['focus'] };
+      const rows = await handlers.getLearningHistoryForUnit.call(actor, userId, TDFId, 0, false, active);
+      expect(rows.map((row: any) => row.time)).to.deep.equal([1, 2]);
+      expect(JSON.stringify(rows)).not.to.contain('private');
+      const page = { replayPageKey: 'page' };
+      const attempt = await handlers.getSparcHistoryForUnit.call(actor, userId, TDFId, 0, page);
+      expect(attempt.map((row: any) => row.time)).to.deep.equal([2, 3]);
+      await assert.rejects(handlers.getLearningHistoryForUnit.call(actor, other, TDFId, 0, false, active), { error: 403 });
+      await assert.rejects(handlers.getSparcHistoryForUnit.call(actor, other, TDFId, 0, page), { error: 403 });
+      await assert.rejects(handlers.getAdaptiveOutcomeRows.call(actor, other, TDFId), { error: 403 });
+    } finally {
+      await Histories.removeAsync({ TDFId, userId: { $in: [userId, other] } });
+      await Tdfs.removeAsync(TDFId);
+      await Meteor.users.removeAsync(userId);
+    }
+  });
+
   it('binds each progress read to the signed-in learner', async function() {
     const observed = registeredMeteorMethodSurfaces();
     if (observed.state !== 'observed') throw new Error('Expected installed progress reads');

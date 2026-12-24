@@ -47,6 +47,26 @@ if (Meteor.isServer) describe('maintained upload package ownership', function() 
   after(async () => { await fs.rm(directory, { recursive: true, force: true }); });
   function id() { const value = Random.id(17); ids.push(value); return value; }
 
+  it('keeps checked removal retryable on a disk error and accepts a previously unlinked version', async () => {
+    const fileId = id();
+    const blocked = path.join(directory, fileId);
+    const original = path.join(directory, fileId + '.png');
+    await fs.writeFile(original, 'synthetic');
+    await fs.mkdir(blocked);
+    await files.collection.insertAsync({
+      _id: fileId, userId: owner, path: original,
+      versions: { original: { path: original }, thumbnail: { path: blocked } },
+    });
+    const selector = { _id: fileId, userId: owner };
+    let failed = false;
+    try { await files.removeAsync(selector, { requireUnlink: true }); } catch { failed = true; }
+    expect(failed).to.equal(true);
+    expect(await files.collection.findOneAsync(selector)).to.exist;
+    await fs.rmdir(blocked);
+    expect(await files.removeAsync(selector, { requireUnlink: true })).to.equal(1);
+    expect(await files.collection.findOneAsync(selector)).to.equal(undefined);
+  });
+
   it('binds all generated Assets method handlers to the package instance', function() {
     const result = registeredAssetUploadSurfaces();
     expect(result.state).to.equal('observed');

@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { postProcessUploadedTdfs } from './packageUploadPostProcess';
+import { lessonMediaIndex } from './lessonMediaIndex';
 import type {
   PackageUploadRuntimeState,
   ProcessPackageUploadDeps,
@@ -331,6 +332,8 @@ describe('packageUploadPostProcess SPARC AutoTutor graph generation', function()
       ['kc-e1->kc-e2', 'kc-e2->kc-e1'],
     );
     assert.equal(updated.length, 1);
+    const written = updated[0]!.modifier.$set;
+    assert.deepEqual(written.mediaReferenceKeys, lessonMediaIndex(written));
   });
 
   it('regenerates stale or partial KC graph facts for the expectation set', async function() {

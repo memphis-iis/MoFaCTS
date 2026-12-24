@@ -1,3 +1,5 @@
+import { lessonMediaIndex } from './lessonMediaIndex';
+
 type UnknownRecord = Record<string, unknown>;
 
 type RecoveryDeps = {
@@ -33,7 +35,7 @@ const PACKAGE_FIELDS = [
   'tdfAvailability',
   'tdfIdentityState',
 ] as const;
-const TERMINAL_JOB_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+export const TERMINAL_JOB_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 export const PACKAGE_WRITE_OWNERSHIP = 'job-id-v1';
 
 export async function rollbackPackageTdfWrite(Tdfs: RecoveryDeps['Tdfs'], jobId: string, operation: {
@@ -55,7 +57,7 @@ export async function rollbackPackageTdfWrite(Tdfs: RecoveryDeps['Tdfs'], jobId:
   }
   if (!operation.beforeImage) throw new Error('Package update has no rollback snapshot');
   const before = operation.beforeImage;
-  const setFields: UnknownRecord = { tdfRevision: operation.targetRevision };
+  const setFields: UnknownRecord = { tdfRevision: operation.targetRevision, mediaReferenceKeys: lessonMediaIndex(before) };
   const unsetFields: UnknownRecord = {};
   for (const field of PACKAGE_FIELDS) {
     if (Object.prototype.hasOwnProperty.call(before, field) && before[field] !== undefined) setFields[field] = before[field];

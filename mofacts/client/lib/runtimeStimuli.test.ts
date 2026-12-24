@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import { Session } from 'meteor/session';
 import { Tracker } from 'meteor/tracker';
-import { clearRuntimeStimulusCache, getStimCluster, getStimCount } from './runtimeStimuli';
+import { clearRuntimeStimulusCache, getAllCurrentStimAnswers, getStimCluster, getStimCount } from './runtimeStimuli';
 
 const sessionKeys = ['currentTdfFile', 'currentTdfDoc', 'currentTdfId', 'currentStimuliSet', 'currentStimuliSetId', 'clusterMapping'] as const;
 
@@ -30,6 +30,18 @@ describe('mapped runtime stimulus retrieval', function() {
     clearRuntimeStimulusCache();
     sinon.restore();
     for (const key of sessionKeys) Session.set(key, previous[key]);
+  });
+
+  it('reuses the authored answer list until the stimulus set changes or the lesson closes', function() {
+    Session.set('currentStimuliSet', [{ correctResponse: 'Mars' }, { correctResponse: 'Mare' }]);
+    const answers = getAllCurrentStimAnswers();
+    expect(getAllCurrentStimAnswers()).to.equal(answers);
+    expect(answers).to.deep.equal(['Mars', 'Mare']);
+    Session.set('currentStimuliSet', [{ correctResponse: 'Earth' }]);
+    const replaced = getAllCurrentStimAnswers();
+    expect(replaced).to.deep.equal(['Earth']);
+    clearRuntimeStimulusCache();
+    expect(getAllCurrentStimAnswers()).not.to.equal(replaced);
   });
 
   it('retrieves the authored cluster and item identity selected by a shuffled mapping', function() {

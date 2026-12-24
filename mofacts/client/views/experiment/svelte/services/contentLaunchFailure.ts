@@ -1,3 +1,6 @@
+import { getActiveUiLocale } from '../../../../lib/interfaceLocaleState';
+import { translatePlatformString } from '../../../../lib/interfaceI18n';
+
 export interface ContentLaunchFailureUser {
   readonly loginParams?: {
     readonly loginMode?: string;
@@ -21,6 +24,7 @@ export function isExperimentParticipantSession(params: {
 }
 
 export function routeContentInitializationFailure(deps: ContentLaunchFailureDependencies): void {
+  const locale = getActiveUiLocale();
   deps.finishLaunchLoading('content-initialization-failed');
   deps.setSessionValue('appLoading', false);
 
@@ -30,9 +34,9 @@ export function routeContentInitializationFailure(deps: ContentLaunchFailureDepe
   })) {
     deps.setSessionValue('uiMessage', null);
     deps.setSessionValue('experimentError', {
-      title: 'Experiment paused',
-      message: 'This practice activity did not start correctly.',
-      note: 'Please email the experiment coordinator or study contact with your participant ID.',
+      title: translatePlatformString(locale, 'lesson.experimentPaused'),
+      message: translatePlatformString(locale, 'lesson.experimentStartFailed'),
+      note: translatePlatformString(locale, 'lesson.experimentContact'),
     });
     deps.setSessionValue('suppressAuthenticatedChrome', true);
     deps.routeTo('/experimentError');
@@ -40,7 +44,7 @@ export function routeContentInitializationFailure(deps: ContentLaunchFailureDepe
   }
 
   deps.setSessionValue('uiMessage', {
-    text: 'Lesson did not initialize correctly. Please restart from the practice menu.',
+    text: translatePlatformString(locale, 'dashboard.lessonStartFailed'),
     variant: 'danger',
   });
   deps.routeTo('/home');

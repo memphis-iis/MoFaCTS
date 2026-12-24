@@ -50,7 +50,10 @@ describe('hydrateLearningSessionModelState', function() {
     await hydrateLearningSessionModelState({
       userId: 'learner', tdfId: 'condition-a', currentUnitNumber: 3, resetStudentPerformance: false,
       cardProbabilities, stimClusters: [], hiddenItems: [],
-      getLearningHistoryForUnit: async () => [own, { TDFId: 'other-lesson', clusterKC: 'decimals' }, shared],
+      getLearningHistoryForUnit: async (_user, _tdf, _unit, _reset, options) => {
+        assert.deepEqual(options?.activeClusterKCs, ['fractions.lcd']);
+        return [own, { TDFId: 'other-lesson', clusterKC: 'decimals' }, shared];
+      },
       reconstructLearningStateFromHistory: rows => {
         assert.deepEqual(rows, [own, shared]);
         return { clusterState: {}, stimulusState: {}, responseState: {}, numQuestionsAnswered: rows.length };

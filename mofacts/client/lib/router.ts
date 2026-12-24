@@ -6,6 +6,7 @@ import {instructContinue, unitHasLockout} from '../views/experiment/instructions
 import {Cookie} from './cookies';
 import {displayify} from '../../common/globalHelpers';
 import {selectTdf} from './lessonLaunchRunner';
+import { startLessonRouteData } from './lessonRouteData';
 import { buildActiveLessonRouteLocation } from './activeLessonRoute';
 import {clientConsole} from '../index';
 import { setIgnoreOutOfGrammarResponses } from '../views/experiment/svelte/services/audioRuntimeState';
@@ -124,7 +125,6 @@ Session.set('experimentXCond', '');
 clearMappingRecordFromSession();
 
 // Flow Router doesn't need configure() - this.render() specifies layout per-route
-let contentSubsWaitHandle: any = null;
 let rootUserWaitHandle: any = null;
 const pendingAuthRouteHandles: Record<string, any> = {};
 
@@ -1250,22 +1250,17 @@ async function bootstrapLessonRoute(
   renderLayout(controller, 'customLoading');
   Session.set('contentBootstrapInProgress', preserveColdContentBootstrap);
   try {
-    const entryRoute = await selectTdf(
-      tdfId,
-      setspec.lessonname,
-      tdf.stimuliSetId,
+    const entryRoute = await selectTdf({
+      currentTdfId: tdfId,
+      currentStimuliSetId: tdf.stimuliSetId,
       ignoreOutOfGrammarResponses,
       speechOutOfGrammarFeedback,
-      'Lesson route bootstrap',
-      tdf.content.isMultiTdf,
-      setspec,
-      false,
-      true,
-      {
-        courseAssignment: routeRequest.courseAssignment,
-        practiceLaunchMode: routeRequest.practiceLaunchMode,
-      },
-    );
+      how: 'Lesson route bootstrap',
+      isMultiTdf: tdf.content.isMultiTdf,
+      isRefresh: true,
+      courseAssignment: routeRequest.courseAssignment,
+      practiceLaunchMode: routeRequest.practiceLaunchMode,
+    });
     if (!entryRoute) {
       FlowRouter.go('/home');
       return false;
@@ -1343,63 +1338,18 @@ FlowRouter.route('/content/:tdfId?', {
       setCourseAssignmentLaunchContext(routeRequest.courseAssignment ?? null);
       assertIdInvariants('router.content.entry', { requireCurrentTdfId: true, requireStimuliSetId: false });
       ensureStimuliSetIdSessionInvariant();
-      const subs = [
-        Meteor.subscribe('files.assets.all'),
-        Meteor.subscribe('currentTdf', Session.get('currentTdfId')),
-        Meteor.subscribe('tdfByExperimentTarget', Session.get('experimentTarget'), Session.get('experimentConditions')),
-      ];
-      const subsReady = subs.every((handle) => handle && handle.ready());
-      if(subsReady){
-        if (Meteor.user()) {
-          // Restore SR grammar filtering from TDF on page refresh.
-          const tdfFile = Session.get('currentTdfFile');
-          if (tdfFile && tdfFile.tdfs && tdfFile.tdfs.tutor && tdfFile.tdfs.tutor.setspec) {
-            const setspec = tdfFile.tdfs.tutor.setspec;
-            const ignoreOutOfGrammarResponses = resolveSpeechIgnoreOutOfGrammarResponses(setspec);
-            setIgnoreOutOfGrammarResponses(ignoreOutOfGrammarResponses);
-            clientConsole(2, '[Router] Restored ignoreOutOfGrammarResponses from TDF:', ignoreOutOfGrammarResponses);
-          }
-          if (refreshContentRequested) {
-            setCardEntryIntent(CARD_ENTRY_INTENT.CARD_REFRESH_REBUILD, {
-              source: 'router.content.refreshQuery',
-            });
-          }
-          Session.set('curModule', 'content');
-          await renderRouteTemplate(this, 'content');
-        } else {
-          FlowRouter.go('/');
-          return;
-        }
-      } else {
-        renderContentSubscriptionWaitOnlyWhenCold(this);
-        if (!contentSubsWaitHandle) {
-          const controller = this;
-          contentSubsWaitHandle = Tracker.autorun(() => {
-            const ready = subs.every((handle) => handle && handle.ready());
-            const user = Meteor.user();
-            const isContentRoute = FlowRouter.current()?.route?.name === 'client.content';
-            if (ready && user && isContentRoute) {
-              contentSubsWaitHandle.stop();
-              contentSubsWaitHandle = null;
-              if (refreshContentRequested) {
-                setCardEntryIntent(CARD_ENTRY_INTENT.CARD_REFRESH_REBUILD, {
-                  source: 'router.content.refreshQuery.waited',
-                });
-              }
-              Session.set('curModule', 'content');
-              // contentRoute.js was already requested by lazyTemplateLoaders when this
-              // route first fired, so the module should be cached by now.
-              ensureTemplateModuleLoaded('content').then(() => {
-                renderLayout(controller, 'content');
-              });
-            } else if (!isContentRoute) {
-              contentSubsWaitHandle.stop();
-              contentSubsWaitHandle = null;
-            }
-          });
-        }
-        return;
+      const data = startLessonRouteData('content');
+      renderContentSubscriptionWaitOnlyWhenCold(this);
+      if (!await data.ready || !data.current()) return;
+      await ensureTemplateModuleLoaded('content');
+      if (!data.current()) return;
+      const setspec = Session.get('currentTdfFile')?.tdfs?.tutor?.setspec;
+      if (setspec) setIgnoreOutOfGrammarResponses(resolveSpeechIgnoreOutOfGrammarResponses(setspec));
+      if (refreshContentRequested) {
+        setCardEntryIntent(CARD_ENTRY_INTENT.CARD_REFRESH_REBUILD, { source: 'router.content.refreshQuery' });
       }
+      Session.set('curModule', 'content');
+      renderLayout(this, 'content');
     }
   },
 });
@@ -1454,7 +1404,8 @@ FlowRouter.route('/instructions/:tdfId?', {
     setCourseAssignmentLaunchContext(routeRequest.courseAssignment ?? null);
     assertIdInvariants('router.instructions.entry', { requireCurrentTdfId: true, requireStimuliSetId: false });
     ensureStimuliSetIdSessionInvariant();
-    Meteor.subscribe('files.assets.all');
+    const data = startLessonRouteData('instructions');
+    if (!await data.ready || !data.current()) return;
     Session.set('instructionClientStart', Date.now());
     Session.set('curModule', 'instructions');
     Session.set('fromInstructions', true);
@@ -1464,7 +1415,6 @@ FlowRouter.route('/instructions/:tdfId?', {
   },
   triggersEnter: [function(context: any, redirect: any, stop: any) {
     ensureStimuliSetIdSessionInvariant();
-    Meteor.subscribe('files.assets.all');
     if (!haveMeteorUser()) {
       clientConsole(2, 'No one logged in - allowing template to handle');
       return;

@@ -120,7 +120,9 @@ export function createTdfLookupHelpers(deps: TdfLookupDeps) {
       throw new Meteor.Error('tdf-identity-repair-required', 'This lesson requires an identity repair before it can be used.');
     }
 
-    const loadFullTdf = async () => await deps.Tdfs.findOneAsync({ _id: TDFId }, { fields: { conditionAllocation: 0 } });
+    const loadFullTdf = async () => await deps.Tdfs.findOneAsync({ _id: TDFId }, {
+      fields: { conditionAllocation: 0, mediaReferenceKeys: 0 },
+    });
     const requestedId = deps.normalizeCanonicalId(TDFId);
     if (!requestedId) throw new Meteor.Error(400, 'A lesson ID is required');
     if (options.courseAssignment !== undefined && options.courseAssignment !== null) {

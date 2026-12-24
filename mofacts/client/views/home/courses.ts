@@ -199,8 +199,6 @@ async function reloadCoursesSnapshot(instance: CoursesTemplateInstance) {
   instance.loadingVisibility.setPending(true);
   instance.loadError.set(null);
   try {
-    await meteorCallAsync('ensureDashboardCacheCurrent');
-    if (!isCurrent()) return;
     const snapshot = await meteorCallAsync('getLearnerCoursesSnapshot') as LearnerCoursesSnapshot;
     if (!isCurrent()) return;
     instance.snapshotRefresh.setExpiration(snapshot.expiresAt, snapshot.serverNow);
@@ -512,19 +510,12 @@ Template.courses.events({
         launchSource: 'courses' as const,
         launchMode: 'individual' as const,
       };
-      await selectTdf(
-        assignment.TDFId,
-        assignment.title,
-        assignment.currentStimuliSetId,
-        undefined,
-        undefined,
-        'Course assignment launch',
-        undefined,
-        {},
-        false,
-        false,
-        { courseAssignment: launchContext },
-      );
+      await selectTdf({
+        currentTdfId: assignment.TDFId,
+        currentStimuliSetId: assignment.currentStimuliSetId,
+        how: 'Course assignment launch',
+        courseAssignment: launchContext,
+      });
       return { message: '' };
     }, {
       getErrorMessage: (error: any) => error?.reason || error?.message || String(error),
@@ -557,19 +548,14 @@ Template.courses.events({
       };
       const tdf = launch.tdfs[launch.tdfs.length - 1];
       const setspec = tdf?.content?.tdfs?.tutor?.setspec || {};
-      await selectTdf(
-        assignment.TDFId,
-        assignment.progressiveGroupTitle || assignment.title,
-        assignment.currentStimuliSetId,
-        resolveSpeechIgnoreOutOfGrammarResponses(setspec),
-        setspec.speechOutOfGrammarFeedback || translatePlatformString(getActiveUiLocale(), 'speech.outOfGrammarFeedback'),
-        'Progressive course assignment launch',
-        false,
-        setspec,
-        false,
-        false,
-        { courseAssignment: launchContext },
-      );
+      await selectTdf({
+        currentTdfId: assignment.TDFId,
+        currentStimuliSetId: assignment.currentStimuliSetId,
+        ignoreOutOfGrammarResponses: resolveSpeechIgnoreOutOfGrammarResponses(setspec),
+        speechOutOfGrammarFeedback: setspec.speechOutOfGrammarFeedback || translatePlatformString(getActiveUiLocale(), 'speech.outOfGrammarFeedback'),
+        how: 'Progressive course assignment launch',
+        courseAssignment: launchContext,
+      });
       return { message: '' };
     }, {
       getErrorMessage: (error: any) => error?.reason || error?.message || String(error),

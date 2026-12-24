@@ -1,4 +1,6 @@
 export type LearningHistoryReadOptions = {
+  /** A projection inside the authorized lesson or course scope. */
+  readonly activeClusterKCs?: readonly (string | number)[];
   readonly courseAssignment?: {
     readonly assignmentId: string;
     readonly courseId: string;
@@ -9,6 +11,12 @@ export type LearningHistoryReadOptions = {
     readonly progressiveRevisionId?: string;
     readonly progressiveReverseOrder?: boolean;
   } | null;
+};
+
+export type SparcHistoryReadOptions = Pick<LearningHistoryReadOptions, 'courseAssignment'> & {
+  readonly replayPageKey?: string;
+  readonly worksheetPageKey?: string;
+  readonly worksheetCheckpointIndex?: number;
 };
 
 export type UnitEngineServerMethods = {
@@ -23,7 +31,7 @@ export type UnitEngineServerMethods = {
     userId: string,
     tdfId: string,
     unitNumber: number,
-    options?: Pick<LearningHistoryReadOptions, 'courseAssignment'>,
+    options?: SparcHistoryReadOptions,
   ) => Promise<unknown[]>;
   readonly getResponseKCMapForTdf: (tdfId: any) => Promise<Record<string, unknown>>;
   readonly getStimulusCrowdStatsForDeck: (

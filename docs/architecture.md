@@ -25,6 +25,10 @@ The central application theme owns presentation, including generated instruction
 
 The active learner card experience uses Svelte components and state-machine-oriented runtime logic. Existing Meteor client code still provides routing, data subscriptions, account context, administrative workflows, and integration points.
 
+Practice, Courses, analytics, experiment sign-in and direct routes share `lessonLaunchRunner.ts` and `lessonLaunchInitializer.ts`. Practice owns the mobile gesture, audio warmup, loading indicators and inline feedback. The runner uses the prepared progress once, including a completed unit zero. Condition counts use the canonical child ID at entry and completion. Owner previews do not advance counts.
+
+Preparation reads one authorized lesson or progressive prefix. `lessonRouteData.ts` owns the subscriptions for the instructions and content routes. It waits for scoped media, switches to the chosen condition before rendering its content and releases its handles on route, assignment or user changes. Only editor browsing needs the broader asset listing. In-lesson performance uses the requested history scope, including unit time when `resetStudentPerformance` is enabled.
+
 Leaving practice waits for the mounted runtime before session cleanup or Prolific finalization. An unanswered prompt or a lesson that never initialized can exit without writing a trial. During evaluation, review or saving, repeated leave requests wait for the same acknowledgement. Success parks the machine in `navigationReady` before another card or fade begins. Force correction keeps the originally submitted answer.
 
 Each accepted ordinary card gets one `PendingTrial` in the live machine. Its `trialId` (UUID v4) identifies a single presentation within the broader `sessionID`. The first history attempt captures the answer, timing, conditions and course context. For new ordinary writes (`eventType: ''`), the server requires this ID, derives the row key from the authenticated learner and trial ID, and rejects client-supplied row IDs or sequences. Identical retries acknowledge the existing row. Changed data under the same identity is a conflict. A repeat presentation gets a new identity. Existing history and the specialized SPARC and worksheet identities need no migration.
@@ -67,6 +71,22 @@ Server code handles persistence, authentication and authorization checks, conten
 
 New server methods should be added only when the task requires database access, authentication enforcement, secret handling, or external service access. Pure computation should live in `common/` or client-side code.
 
+### Startup integrity
+
+Startup verifies unique indexes for sequenced history, lesson assignments, source identities, dashboard caches, course snapshots and learner experiment states. `server/migrations/requiredIntegrityIndexes.ts` checks key order, uniqueness, sparse and partial coverage, collation and expiration. It creates missing constraints and verifies the result. Conflicting specifications or duplicate data that prevent verification block startup. The verifier never drops an index or edits a record. Optional query indexes are attempted independently and failures emit warnings.
+
+#### Duplicate experiment states
+
+Each learner can have at most one saved state per root lesson. The `unique_user_tdf` index enforces this rule on the `userId` and `TDFId` fields in `GlobalExperimentStates`. If duplicates prevent index creation, startup stops and reports MongoDB code 11000 without exposing learner or lesson identifiers. All original records remain intact. A different error for this index may indicate an invalid specification or a database access failure. Diagnose the reported cause before retrying.
+
+Any data repair requires separate approval. Keep writes stopped, preserve a protected, restorable copy of every affected record, and verify the copy before changing anything. Review the assigned condition, unit, schedule and committed history together. A timestamp alone cannot establish the correct resume point. Leave unresolved groups untouched. For an approved repair, work in bounded, restartable batches and log only counts and outcomes. Verify the selected states and the unique index before resuming writes. If validation fails, keep writes stopped and use the approved rollback plan to restore the affected originals without overwriting newer work.
+
+### Whole-family deletion
+
+`server/lib/packageDeletionPlan.ts` verifies the owner, package identity, condition membership and revisions in a Mongo snapshot. The transaction saves the deletion plan in `TdfMutationJobs` and removes the entire family and its direct and progressive assignments. New assignments and private copies write the same short-lived per-lesson markers as deletion. This makes concurrent operations conflict even when a copy only reads the original lesson. A changed plan requires another review.
+
+`server/lib/packageDeletion.ts` resumes the remaining work from its last confirmed step. It invalidates course snapshots, archives learner data and removes eligible files. The [media and recovery guide](content-media-identity.md#recovering-an-interrupted-deletion) describes retry behavior and file protection.
+
 ### Incremental Dashboard Progress
 
 Practice saves record history without rebuilding dashboard summaries. `server/lib/historyCommitStorage.ts` owns single-record and assessment-batch commits: each new row receives a per-user `historySequence` in the same Mongo transaction as the source counter update. Duplicate durable writes receive no new sequence. Server-only `HistoryCommitState` stores that counter and a `repairRevision`; it is independent of the disposable dashboard cache. All active history writers must use this owner.
@@ -89,7 +109,9 @@ Personal `/data-download/own-history` exports retain the current user's scope an
 
 `server/lib/boundedExternalSort.ts` owns the stable external sort shared by exports and course migration ordering. It uses bounded in-memory runs, a bounded merge fan-in and private temporary files; records retain their Date and numeric values. Successful completion, errors and cancellation remove the active run. Canonical startup cleans only this owner's marked runs whose process is no longer alive. These files contain sensitive export or migration data and must remain in the server's private temporary storage.
 
-The obsolete `getOutcomesForAdaptiveLearning` method and unbounded `userHistory` publication have been removed. Adaptive learning reads raw authorized outcomes through `getAdaptiveOutcomeRows`; dashboard reads use the incremental cache contract above. The SPARC management browser uses the administrator-only `listSparcInstructionalComponents` listing for instructional content and images.
+Learner analytics authorizes the requested lesson and family on every page. A committed sequence bounds the report, including older unsequenced records. The last row ID controls traversal. A changed family or history repair requires restarting the report. Subsequent pages do not rebuild the Practice listing.
+
+Adaptive transitions use the final authorized outcome per stimulus from `getAdaptiveOutcomeRows`. Model hydration retains the ordered observations for active clusters. SPARC controller replay loads the latest attempt for the requested page and applies its policy check in the browser. Worksheet and full model-history reads keep their own scopes. The SPARC management browser uses the administrator-only `listSparcInstructionalComponents` listing for instructional content and images.
 
 ## Deployment
 

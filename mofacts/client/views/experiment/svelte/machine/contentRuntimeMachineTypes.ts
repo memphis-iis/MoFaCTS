@@ -63,6 +63,7 @@ export interface ContentRuntimeMachineContext {
   pendingTrial?: PendingTrial | undefined;
   currentDisplay: CurrentDisplay;
   questionDisplay: CurrentDisplay | undefined;
+  hasMultipleClozeBlanks: boolean;
   currentAnswer: string;
   originalAnswer: string;
   userAnswer: string;
@@ -129,6 +130,7 @@ export interface ContentRuntimeMachineEvent extends Record<string, unknown> {
 
 export interface CardSelectionResult extends Record<string, unknown> {
   currentDisplay?: CurrentDisplay;
+  hasMultipleClozeBlanks?: boolean;
   currentAnswer?: string;
   originalAnswer?: string;
   buttonTrial?: boolean;
@@ -172,6 +174,7 @@ export const initialContext: ContentRuntimeMachineContext = {
   navigationRequested: false,
   currentDisplay: {},
   questionDisplay: undefined,
+  hasMultipleClozeBlanks: false,
   currentAnswer: '',
   originalAnswer: '',
   userAnswer: '',

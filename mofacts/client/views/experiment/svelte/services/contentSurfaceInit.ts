@@ -655,26 +655,6 @@ async function initializeStandardCardEntry(
   const userDisplayIdentifier = getUserDisplayIdentifier(currentUser);
 
   if (currentUser?._id && userDisplayIdentifier && currentTdfId) {
-    clientConsole(2, '[Content Surface Init] Subscribing to dashboardCache for performance totals');
-    markLaunchLoadingTiming('dashboardCacheSubscription:start');
-    await new Promise<void>((resolve) => {
-      Meteor.subscribe('dashboardCache', {
-        onReady: () => {
-          clientConsole(2, '[Content Surface Init] dashboardCache subscription ready');
-          markLaunchLoadingTiming('dashboardCacheSubscription:ready');
-          resolve();
-        },
-        onStop: (error: unknown) => {
-          if (error) {
-            clientConsole(1, '[Content Surface Init] dashboardCache subscription error');
-          }
-          markLaunchLoadingTiming('dashboardCacheSubscription:stopped', {
-            hasError: !!error,
-          });
-          resolve();
-        }
-      });
-    });
     markLaunchLoadingTiming('setStudentPerformance:start');
     await setStudentPerformance(currentUser._id, userDisplayIdentifier, currentTdfId);
     markLaunchLoadingTiming('setStudentPerformance:complete');

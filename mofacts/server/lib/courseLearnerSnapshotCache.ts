@@ -9,7 +9,8 @@ import type {
 import { assignmentAvailability, canPreviewCourse, courseIsDateVisible, enrolledCourseIdsForUser, parseNullablePersistedDate } from './enrolledCourseLessons';
 import { assignmentMemberTdfIds } from '../../common/progressiveAssignments';
 import { COURSE_SNAPSHOT_VERSION } from '../../common/courseAssignments.contracts';
-import { buildDashboardStatsProjection, normalizeOptionalString } from '../methods/dashboardCacheShared';
+import { normalizeTdfIdentity } from '../../common/lib/tdfIdentityContract';
+import { buildDashboardStatsProjection, DASHBOARD_PROGRESS_FIELDS, type DashboardProgress, normalizeOptionalString } from '../methods/dashboardCacheShared';
 import { getUserRoleFlags, type MethodAuthorizationDeps } from './methodAuthorization';
 
 type UnknownRecord = Record<string, unknown>;
@@ -154,6 +155,36 @@ export function createCourseLearnerSnapshotCacheHelpers(deps: CourseLearnerSnaps
     return assignmentIds.every((assignmentId) => liveIds.has(assignmentId));
   }
 
+  async function readCourseStats(userId: string, assignments: unknown[]): Promise<Record<string, DashboardProgress>> {
+    const ids = new Set(assignments.flatMap(assignmentMemberTdfIds));
+    if (!ids.size) return {};
+    const fields: Record<string, 1> = {};
+    for (const id of ids) {
+      if (!normalizeTdfIdentity(id)) throw new Error('Course assignment has an invalid lesson ID');
+      for (const field of DASHBOARD_PROGRESS_FIELDS) fields[`tdfStats.${id}.${field}`] = 1;
+    }
+    const dashboard = await deps.UserDashboardCache.findOneAsync({ userId }, { fields });
+    return dashboard?.tdfStats ?? {};
+  }
+
+  // Course metadata has its own expiration and invalidation rules. Always join
+  // current progress on display, including resets and repairs since the last
+  // visit. Never write back a cached snapshot over a concurrent invalidation.
+  async function withCurrentProgress(userId: string, snapshot: Omit<LearnerCoursesSnapshot, 'serverNow'>) {
+    const assignments = [...snapshot.assignedCourses, ...snapshot.publicCourses].flatMap(course => course.assignments);
+    const stats = await readCourseStats(userId, assignments);
+    const project = <T extends { TDFId: string }>(lesson: T) => ({
+      ...lesson, ...buildDashboardStatsProjection(stats[lesson.TDFId], null),
+    });
+    const update = (course: LearnerCourseSnapshotCourse): LearnerCourseSnapshotCourse => ({
+      ...course,
+      assignments: course.assignments.map(assignment => assignment.assignmentType === 'progressive'
+        ? { ...assignment, members: assignment.members.map(project) }
+        : project(assignment)),
+    });
+    return { ...snapshot, assignedCourses: snapshot.assignedCourses.map(update), publicCourses: snapshot.publicCourses.map(update) };
+  }
+
   async function rebuildLearnerCoursesSnapshot(userId: string, reason: string, attempt = 1): Promise<LearnerCoursesSnapshot> {
     const now = new Date(currentTime());
     let expiresAt: number | null = null;
@@ -225,7 +256,7 @@ export function createCourseLearnerSnapshotCacheHelpers(deps: CourseLearnerSnaps
       sectionsByCourseId.set(courseId, sections.sort((a, b) => a.sectionName.localeCompare(b.sectionName)));
     }
     const tdfSummaries = await deps.getTdfSummariesByIds(assignmentRows.flatMap(assignmentMemberTdfIds));
-    const dashboardCache = await deps.UserDashboardCache.findOneAsync({ userId });
+    const stats = await readCourseStats(userId, assignmentRows);
     const assignmentsByCourseId = new Map<string, LearnerCourseSnapshotAssignment[]>();
     const visibleCourseById = new Map(visibleCourses.map((course: any) => [String(course._id), course]));
     for (const row of assignmentRows) {
@@ -247,7 +278,7 @@ export function createCourseLearnerSnapshotCacheHelpers(deps: CourseLearnerSnaps
           availability,
           members: summary.members.map((member) => ({
             ...member,
-            ...buildDashboardStatsProjection(dashboardCache?.tdfStats?.[member.TDFId], null),
+            ...buildDashboardStatsProjection(stats[member.TDFId], null),
           })),
         };
       } else {
@@ -261,7 +292,7 @@ export function createCourseLearnerSnapshotCacheHelpers(deps: CourseLearnerSnaps
           ...assignmentLanguageMetadata(tdf),
           currentStimuliSetId: tdf.currentStimuliSetId,
           hasConfigurableSettings: tdf.hasConfigurableSettings === true,
-          ...buildDashboardStatsProjection(dashboardCache?.tdfStats?.[summary.TDFId], null),
+          ...buildDashboardStatsProjection(stats[summary.TDFId], null),
         };
       }
       const list = assignmentsByCourseId.get(summary.courseId) || [];
@@ -339,7 +370,7 @@ export function createCourseLearnerSnapshotCacheHelpers(deps: CourseLearnerSnaps
     return { ...snapshot, serverNow };
   }
 
-  async function ensureLearnerCoursesSnapshot(userId: string): Promise<LearnerCoursesSnapshot> {
+  async function ensureLearnerCoursesSnapshot(userId: string, purpose: 'display' | 'launch' = 'display'): Promise<LearnerCoursesSnapshot> {
     const existing = await deps.CourseLearnerSnapshotCache.findOneAsync({ userId, version: COURSE_SNAPSHOT_VERSION });
     if (existing?.snapshot && existing.invalidatedAt === null && existing.version === COURSE_SNAPSHOT_VERSION) {
       const expiresAt = existing.snapshot.expiresAt;
@@ -349,19 +380,16 @@ export function createCourseLearnerSnapshotCacheHelpers(deps: CourseLearnerSnaps
       if (expiresAt !== null && currentTime() >= expiresAt) {
         return await rebuildLearnerCoursesSnapshot(userId, 'expired');
       }
-      const dashboard = await deps.UserDashboardCache.findOneAsync({ userId }, { fields: { lastUpdated: 1 } });
-      if (dashboard?.lastUpdated && new Date(dashboard.lastUpdated).getTime() > new Date(existing.generatedAt).getTime()) {
-        return await rebuildLearnerCoursesSnapshot(userId, 'dashboard-updated');
-      }
       if (!await cachedSnapshotAssignmentsExist(existing)) {
         return await rebuildLearnerCoursesSnapshot(userId, 'stale-assignment-reference');
       }
+      const snapshot = purpose === 'display' ? await withCurrentProgress(userId, existing.snapshot) : existing.snapshot;
       const serverNow = currentTime();
       if (expiresAt !== null && serverNow >= expiresAt) {
         return await rebuildLearnerCoursesSnapshot(userId, 'expired');
       }
       return {
-        ...(existing.snapshot as Omit<LearnerCoursesSnapshot, 'serverNow'>),
+        ...(snapshot as Omit<LearnerCoursesSnapshot, 'serverNow'>),
         serverNow,
         source: 'cache',
         invalidatedAt: null,

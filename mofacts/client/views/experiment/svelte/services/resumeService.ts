@@ -13,6 +13,8 @@ import { createExperimentState, getExperimentState } from './experimentState';
 import { meteorCallAsync } from '../../../../lib/meteorAsync';
 import { clientConsole } from '../../../../lib/userSessionHelpers';
 import { loadLaunchReadyTdf } from '../../../../lib/launchReadyTdf';
+import { conditionCountIndex, validateConditionCounts } from './conditionCounts';
+import { captureLessonConditionLoad } from '../../../../lib/lessonRouteData';
 import { applyExperimentAudioSettings } from '../../../../lib/experimentAudioRuntime';
 import { hasMeaningfulMappingProgress } from './mappingProgressPolicy';
 import {
@@ -354,39 +356,6 @@ function isValidConditionTdf(tdf: TdfDocumentLike | null | undefined): boolean {
          Array.isArray(tdf.content.tdfs.tutor.unit));
 }
 
-function validateConditionCounts(
-  conditionCounts: unknown,
-  conditionOptions: string[],
-  source: string
-): number[] {
-  if (!Array.isArray(conditionCounts)) {
-    throw new Error(`${source}: root TDF conditionCounts must be an array when loadbalancing is enabled.`);
-  }
-  if (conditionCounts.length !== conditionOptions.length) {
-    throw new Error(
-      `${source}: root TDF conditionCounts length ${conditionCounts.length} does not match condition length ${conditionOptions.length}.`
-    );
-  }
-  return conditionCounts.map((count, index) => {
-    if (!Number.isFinite(Number(count)) || Number(count) < 0) {
-      throw new Error(`${source}: invalid condition count at index ${index}.`);
-    }
-    return Number(count);
-  });
-}
-
-function getConditionIndexOrThrow(conditionTdfIds: string[], conditionTdfId: unknown, source: string) {
-  const normalizedConditionTdfId = typeof conditionTdfId === 'string' ? conditionTdfId.trim() : '';
-  if (!normalizedConditionTdfId) {
-    throw new Error(`${source}: current condition TDF id is missing.`);
-  }
-  const conditionIndex = conditionTdfIds.indexOf(normalizedConditionTdfId);
-  if (conditionIndex < 0) {
-    throw new Error(`${source}: condition TDF "${normalizedConditionTdfId}" is not listed in the root TDF conditionTdfIds array.`);
-  }
-  return conditionIndex;
-}
-
 /**
  * @returns {void}
  */
@@ -447,6 +416,7 @@ export async function resumeFromExperimentState(_initialTdfFile: unknown): Promi
     // EXPERIMENTAL CONDITIONS
     // ====================
 
+    const loadConditionMedia = captureLessonConditionLoad();
     const rootTdfId = Session.get('currentRootTdfId') || Session.get('currentTdfId');
     let curExperimentState = (await getExperimentState()) as ResumeExperimentState;
     const restoredCourseAssignment = restoreCourseAssignmentLaunchContextFromState(curExperimentState);
@@ -625,28 +595,9 @@ export async function resumeFromExperimentState(_initialTdfFile: unknown): Promi
           }
         }
 
-        if (setspec.countcompletion == "beginning") {
-          rootTDFBoxed = findTdf({ _id: Session.get('currentRootTdfId') });
-          if (!rootTDFBoxed || !isValidRootTdf(rootTDFBoxed)) {
-            rootTDFBoxed = await meteorCallAsync<TdfDocumentLike | null>('getTdfById', Session.get('currentRootTdfId'), {
-              courseAssignment: getCourseAssignmentLaunchContext(),
-            });
-          }
-          if (rootTDFBoxed && rootTDFBoxed.conditionCounts) {
-            const conditions = rootTDF.tdfs.tutor.setspec.condition ?? [];
-            const conditionTdfIds = Array.isArray(rootTDF.tdfs.tutor.setspec.conditionTdfIds)
-              ? rootTDF.tdfs.tutor.setspec.conditionTdfIds.filter((id): id is string => typeof id === 'string')
-              : [];
-            validateConditionCounts(
-              rootTDFBoxed.conditionCounts,
-              conditions,
-              'resume.condition.count-beginning'
-            );
-            const conditionIndex = getConditionIndexOrThrow(conditionTdfIds, conditionTdfId, 'resume.condition.count-beginning');
-            if (!Session.get('ownerDashboardLaunch')) {
-              await meteorCallAsync('incrementTdfConditionCount', Session.get('currentRootTdfId'), conditionIndex, getCourseAssignmentLaunchContext());
-            }
-          }
+        if (setspec.countcompletion === 'beginning' && !Session.get('ownerDashboardLaunch')) {
+          const index = conditionCountIndex(rootTDFBoxed, conditionTdfId, 'resume.condition.count-beginning');
+          await meteorCallAsync('incrementTdfConditionCount', rootTdfId, index, getCourseAssignmentLaunchContext());
         }
 
         newExperimentState.conditionTdfId = conditionTdfId;
@@ -686,6 +637,10 @@ export async function resumeFromExperimentState(_initialTdfFile: unknown): Promi
       if (!curTdf || !isValidConditionTdf(curTdf)) {
         clientConsole(1, 'Condition TDF failed invariant after launch-ready load');
         return handleResumeFailure('Unfortunately, the experiment condition TDF could not be loaded. Please contact your administrator.');
+      }
+      if (!await loadConditionMedia(conditionTdfId)) {
+        markResumeRuntimeInactive();
+        return { redirected: true };
       }
       Session.set('currentTdfDoc', curTdf);
       Session.set('currentTdfFile', curTdf.content);

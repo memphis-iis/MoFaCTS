@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 import { Session } from 'meteor/session';
 import type { UnitEngineLike } from '../../../../../common/types';
+import { buildPreparedInteractionStepState } from '../../../../../../learning-components/units/shared/interactionStepAssembly';
 import {
   firstNonEmptyString,
   getPreparedCardDataFromSelection,
@@ -109,6 +110,42 @@ describe('card payload builder helpers', function() {
       currentUnit: { assessmentsession: {} },
       schedule: { isButtonTrial: false },
     })).to.equal(false);
+  });
+
+  it('counts only blanks in the selected cloze prompt before rendering its underlines', async function() {
+    const cluster = {
+      clusterKC: 'cluster-1',
+      stims: [{
+        stimulusKC: 'stimulus-1',
+        display: { clozeText: 'One long __________.' },
+        alternateDisplays: [
+          { clozeText: '___ is in France. I visited ___.' },
+          { clozeText: 'Only one ___|Another ___' },
+          { text: 'Ordinary ___ and ___' },
+        ],
+        response: { correctResponse: 'Paris' },
+      }],
+    };
+    const settings = {
+      currentTdfFile: { tdfs: { tutor: { setspec: {} } } },
+      currentTdfDoc: { rawStimuliFile: { setspec: { clusters: [cluster] } } },
+      currentStimuliSetId: 'set-1', clusterMapping: [0], testType: 'd',
+    };
+    const saved = Object.keys(settings).map(key => [key, Session.get(key)] as const);
+    const engine = { findCurrentCardInfo: () => ({ whichStim: 0, clusterIndex: 0 }) } satisfies UnitEngineLike;
+    try {
+      for (const [key, value] of Object.entries(settings)) Session.set(key, value);
+      for (const alternateDisplayIndex of [0, 1, 2, 3]) {
+        const preparedState = await buildPreparedInteractionStepState(0, 0, null, { alternateDisplayIndex }, {
+          stimClusters: [cluster], getCurrentTestType: () => 'd', getDeliverySettings: () => ({}),
+          getStimAnswer: () => 'Paris', log: () => {},
+        });
+        const card = getPreparedCardDataFromSelection(engine, { clusterIndex: 0, stimIndex: 0, preparedState }, 1);
+        expect(card.hasMultipleClozeBlanks).to.equal(alternateDisplayIndex === 0);
+      }
+    } finally {
+      for (const [key, value] of saved) Session.set(key, value);
+    }
   });
 
   it('preserves structured SPARC displays instead of flattening them to legacy prompt fields', function() {

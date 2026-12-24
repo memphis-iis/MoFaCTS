@@ -40,6 +40,7 @@ export interface AppResponseAssessmentRequest {
   readonly displayedAnswer: string;
   readonly editDistanceThreshold: unknown;
   readonly branchingEnabled: boolean;
+  readonly allowRepeatedClozeAnswer?: boolean;
   readonly allowPhoneticMatching: boolean;
   readonly checkOtherAnswers: boolean;
   readonly otherAnswers: readonly string[];
@@ -54,13 +55,16 @@ function appAssessmentPolicy(request: AppResponseAssessmentRequest) {
       || leftCodes[0] === rightCodes[1]
       || Boolean(leftCodes[1] && (leftCodes[1] === rightCodes[0] || leftCodes[1] === rightCodes[1]));
   };
+  let otherAnswers: readonly string[] | undefined;
   return {
     branchingEnabled: request.branchingEnabled,
+    allowRepeatedClozeAnswer: request.allowRepeatedClozeAnswer === true,
     allowPhoneticMatching: request.allowPhoneticMatching,
     checkOtherAnswers: request.checkOtherAnswers,
     editDistanceThreshold: Number.parseFloat(String(request.editDistanceThreshold || 0)),
     ...(request.normalization ? { normalization: request.normalization } : {}),
-    otherAnswers: request.otherAnswers,
+    // Only a non-exact answer with fuzzy checking enabled needs the deck.
+    get otherAnswers() { return otherAnswers ??= request.otherAnswers; },
     phoneticMatch,
   };
 }
@@ -83,5 +87,11 @@ export async function assessAppLearnerResponse(
     displayedAnswer: request.displayedAnswer,
     policy: appAssessmentPolicy(request),
   });
-  return { isCorrect: result.isCorrect, matchText: projectFeedback(result) };
+  const feedback = projectFeedback(result);
+  return {
+    isCorrect: result.isCorrect,
+    matchText: result.repeatedClozeAnswer
+      ? `${feedback} ${responseAssessmentText('feedback.typeAnswerOnce')}`
+      : feedback,
+  };
 }

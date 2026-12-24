@@ -1464,17 +1464,19 @@ Template.contentUpload.events({
             wholeFamily: true, unpackagedLesson,
           });
           
-          // Invalidate cache and trigger reactive refresh
-          assetsHelperCachedResult = [];
-          assetsRefreshTrigger.set(assetsRefreshTrigger.get() + 1);
           setUploadMessage(template, contentText('content.deletedPackage', { filename: fileName }), 'success', 'content-list');
           return { text: contentText('content.deletedPackage', { filename: fileName }) };
         } finally {
           pendingPackageDeletes.set(pendingKey, undefined);
+          // Cleanup can still be pending after the family has disappeared.
+          assetsHelperCachedResult = [];
+          assetsRefreshTrigger.set(assetsRefreshTrigger.get() + 1);
         }
       }, {
-        getErrorMessage: (error: any) => contentText('content.deletePackageError', { error: uploadErrorText(error) }),
-        onFailure: (error: any) => clientConsole(1, 'Delete error:', error),
+        getErrorMessage: (error: any) => error?.error === 'package-cleanup-pending'
+          ? contentText('content.packageCleanupPending')
+          : contentText('content.deletePackageError', { error: uploadErrorText(error) }),
+        onFailure: () => clientConsole(1, '[Content] Package deletion did not confirm all cleanup steps'),
       });
     },
   'click #reset-conditions-btn': function(event: any){

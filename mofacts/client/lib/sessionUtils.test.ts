@@ -46,6 +46,16 @@ describe('sessionUtils mapping cleanup', function() {
     expect(Session.get('clusterMapping')).to.equal('');
   });
 
+  it('clears an unconsumed owner preview selection before another launch', function() {
+    setTestPath('/home');
+    Session.set('fromInstructions', false);
+    Session.set('ownerDashboardLaunch', true);
+    Session.set('preselectedConditionTdfId', 'selected-child');
+    sessionCleanUp();
+    expect(Session.get('ownerDashboardLaunch')).to.equal(false);
+    expect(Session.get('preselectedConditionTdfId')).to.equal(null);
+  });
+
   it('clears mapping and signature in the normal (full) cleanup branch', function() {
     Session.set('fromInstructions', false);
 

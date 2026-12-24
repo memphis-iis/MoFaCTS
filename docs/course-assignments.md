@@ -203,7 +203,7 @@ Rules:
 - Course assignment metadata changes invalidate relevant learner cache documents.
 - Public course changes invalidate cache documents whose `publicCourseIds` include the changed course id.
 - Assigned/private course changes invalidate cache documents whose `assignedCourseIds` include the changed course id, plus enrolled learners who do not yet have a cache document.
-- Practice progress updates invalidate or refresh only the active learner's course snapshot cache.
+- On Courses entry, the snapshot method applies the learner's committed history changes through the dashboard refresh owner. It joins current progress for each visible lesson and progressive member, including resets, without invalidating cached course metadata.
 - Cache invalidation should set `invalidatedAt` rather than deleting documents silently.
 - Snapshot version 6 includes lesson repair status in assignment availability and stores one `expiresAt: number | null` inside the snapshot payload. The deadline is the earliest relevant course start, course end plus one millisecond, assignment release, or due date plus one millisecond. Future courses hidden by their start date still contribute a deadline. A null deadline means no pending time transition.
 - Each response adds `serverNow`, which is not persisted. The browser schedules the server-relative interval with a monotonic clock, so browser wall-clock changes cannot cause repeated refresh requests.
@@ -428,9 +428,9 @@ Required helper behavior:
 - `ensureLearnerCoursesSnapshot(userId)` returns the current cache only when its version and expiry metadata are valid, `invalidatedAt` is null, and the deadline has not passed.
 - If no cache exists, version differs, invalidation is set, or the deadline has passed, it rebuilds and upserts the cache. A boundary crossed during source reads triggers one consistency restart; another crossing fails clearly rather than returning expired data.
 - `invalidateCourseSnapshotsForCourse(courseId, reason)` invalidates learners enrolled in the course and any cached public-course snapshots affected by a public course.
-- `invalidateCourseSnapshotForUser(userId, reason)` invalidates one learner cache after practice progress changes.
+- `invalidateCourseSnapshotForUser(userId, reason)` invalidates one learner cache after a membership change.
 - `invalidateCourseSnapshotsForAssignment(assignmentId, reason)` invalidates cache documents whose `assignmentIds` include the changed assignment id.
-- `refreshCourseSnapshotAfterPractice(userId, TDFId)` invalidates or rebuilds the active learner's course snapshot after dashboard practice stats update for that TDF.
+- `getLearnerCoursesSnapshot` owns dashboard preparation and the course read in one client call. A practice history write or learner settings save does not rebuild courses.
 - Cache writes must be idempotent and safe to call repeatedly.
 - Cache invalidation must log counts for broad invalidations.
 
@@ -442,7 +442,6 @@ Invalidation trigger points:
 - `saveCourseAssignments` invalidates affected course snapshots when assignment rows are inserted, removed, reordered, released, due-dated, required/optional changed, or pointed at a different TDF.
 - Section membership changes invalidate the affected user's course snapshot and the affected course snapshot cohort.
 - New section membership sends the learner a course assignment email. Repeated calls for an existing membership must not resend the email.
-- Practice history insertion and the dashboard cache update hook invalidate or refresh the current learner's course snapshot after `UserDashboardCache.tdfStats` changes.
 - Admin progress reset invalidates the affected learner course snapshots for any reset TDFs.
 - Migration jobs that normalize course visibility, course timezone, or assignment metadata invalidate all affected course snapshot caches after writes.
 
@@ -547,7 +546,7 @@ Cache rebuild query strategy:
 6. Fetch assignment rows for those course ids with field-limited assignment projection.
 7. Include unreleased assignments, but mark them `scheduled` and locked for ordinary learners.
 8. Fetch only referenced TDF summary fields.
-9. Fetch `UserDashboardCache.findOneAsync({ userId })`.
+9. Fetch the scalar progress fields in `UserDashboardCache.tdfStats` for the referenced lessons and progressive members.
 10. Build assignment progress with `buildDashboardStatsProjection(cache?.tdfStats?.[TDFId], null)`.
 11. Store the resulting snapshot in `CourseLearnerSnapshotCache`.
 
@@ -576,7 +575,7 @@ Caching behavior:
 - Reuse `UserDashboardCache.tdfStats` for learner progress.
 - Client local storage is allowed only as a display warm-start; the persisted server cache is authoritative.
 - Course assignment metadata changes invalidate relevant course snapshot caches.
-- Practice history changes that update `UserDashboardCache.tdfStats` must also invalidate or refresh the current learner's course snapshot cache so `/courses` reflects progress after restart.
+- A display read joins current `UserDashboardCache.tdfStats` with valid cached metadata. This includes progress made since the snapshot was saved and resets that removed a statistics entry.
 - Course snapshot cache rebuilds reuse the existing dashboard stats projection helpers instead of recomputing history.
 - Dashboard practice cache rebuild/update remains tied to practice history changes; course snapshot invalidation does not imply full practice-history recomputation.
 - The mounted Courses page schedules one refresh at the snapshot deadline and rechecks expiration when the page regains focus or visibility. It uses the existing loading/error presentation and cancels timers and listeners when destroyed; it does not poll.
@@ -868,7 +867,7 @@ Server tests:
 - Snapshot reads from `CourseLearnerSnapshotCache` when current.
 - Snapshot rebuilds and upserts `CourseLearnerSnapshotCache` when missing, invalidated, or version-mismatched.
 - Course assignment metadata changes invalidate relevant course snapshot caches.
-- Practice progress updates invalidate or refresh only the active learner's course snapshot cache.
+- After practice, Courses shows current progress without rewriting unchanged course metadata.
 - Snapshot does not query full TDF unit/stimuli fields.
 - Course launch history records include `courseAssignment.assignmentId`, `courseId`, `TDFId`, and `launchSource`.
 - Reporting due-date precedence prefers assignment-id exceptions, then assignment `dueAt`, then TDF `setspec.duedate`.

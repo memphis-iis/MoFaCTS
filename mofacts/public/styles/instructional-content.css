@@ -124,6 +124,7 @@
     letter-spacing: 0;
   }
 
+  .sparc-auto-tutor-chat[hidden] { display: none; }
   .sparc-auto-tutor-chat {
     /* Keep positioned accessibility text inside this scroll owner. Otherwise
        its static position expands the surface and focus can scroll Progress
@@ -1973,20 +1974,43 @@ body.sparc-tools-math {
 }
 .sparc-student-menu-column button:disabled { cursor: default; }
 
-.sparc-mock-dialog {
-  inline-size: min(48rem, 94vw);
-  max-block-size: 88dvh;
+.sparc-mock-launcher, .sparc-mock-setup {
+  align-self: center;
+  inline-size: min(48rem, 100%);
+}
+@media (max-width: 34rem) {
+  /* Stack the simulator control below Progress when translated labels need the row. */
+  .sparc-tools-route .sparc-mock-launcher { margin-block-start: var(--lesson-tools-clearance); }
+  .sparc-auto-tutor-progress-popout:not([open]):has(~ .sparc-mock-launcher) {
+    position: static;
+    flex-shrink: 0;
+  }
+}
+.sparc-mock-setup {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  box-sizing: border-box;
   overflow: auto;
   overflow-wrap: anywhere;
   color: var(--app-text-color);
-  background-color: var(--app-background-color, Canvas);
+  background: var(--learning-card-surface-color);
   padding: var(--app-space-4);
   border: var(--app-border-width) solid var(--border-color);
+  border-radius: var(--app-border-radius-sm);
 }
-.sparc-mock-dialog::backdrop { background: rgb(0 0 0 / 45%); }
-.sparc-mock-dialog select { max-inline-size: 100%; }
-.sparc-mock-dialog input[type="number"] { width: 7rem; flex: none; }
-.sparc-mock-dialog details { margin-block: var(--app-space-2); }
+.sparc-mock-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+.sparc-mock-option select { flex: 1 1 14rem; min-inline-size: 0; max-inline-size: 100%; }
+.sparc-mock-setup input[type="number"] { width: 7rem; flex: none; }
+.sparc-mock-setup details { margin-block: var(--app-space-2); }
+.sparc-mock-setup :focus-visible, .sparc-mock-panel:focus-visible {
+  outline: 2px solid var(--app-state-focus-ring-color);
+  outline-offset: -2px;
+}
 
 .sparc-mock-panel {
   order: 1;

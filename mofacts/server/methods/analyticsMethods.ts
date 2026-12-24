@@ -21,10 +21,10 @@ import { historyWriteDigest } from '../lib/historyWriteIdentity';
 import { createAnalyticsConditionCountRegistration } from './analyticsConditionCountMethods';
 import { CLASS_PERFORMANCE_VERIFICATION, PROGRESS_READ_VERIFICATIONS } from '../../common/securityAudit/verificationCatalog';
 import { createAnalyticsDownloadRegistration } from './analyticsDownloadMethods';
-import type { LearningHistoryReadOptions } from '../../../learning-components/units/UnitEngineServerMethods';
+import type { LearningHistoryReadOptions, SparcHistoryReadOptions } from '../../../learning-components/units/UnitEngineServerMethods';
 import { collectLessonFamilyRefs, createLessonFamilyResolver, LESSON_FAMILY_ROOT_FIELDS } from '../lib/tdfLessonFamilyResolver';
 import { createStimulusKey } from '../../../learning-components/runtime/historyStimulusIdentity';
-import { normalizeClusterKC } from '../../../learning-components/runtime/sharedModelPracticeIdentity';
+import { activeHistoryClusterFilter, normalizeClusterKC } from '../../../learning-components/runtime/sharedModelPracticeIdentity';
 import type { ConditionStateWrite } from '../lib/conditionAllocation';
 import { DEFAULT_COURSE_TIMEZONE } from '../../common/courseAssignments.contracts';
 import { legacyLessonReportingDeadline, reportingTimestamp, type ClassReportingTiming } from '../../common/lib/courseReportingTime';
@@ -236,18 +236,12 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
     throw new Meteor.Error(403, reason);
   }
 
-  const assignedConditionAccessCache = new Map<string, { cachedAt: number; rootTdfId: string; experimentState: UnknownRecord }>();
-  const EXPERIMENT_ACCESS_CACHE_TTL = 5 * 60 * 1000;
-
-  function conditionAssignmentCacheKey(userId: string, conditionTdfId: string) {
-    return `${userId}:${conditionTdfId}`;
-  }
-
   async function validateExperimentStateMutation(
     actorUserId: string | null | undefined,
     rootTdfId: unknown,
     state: UnknownRecord = {},
-    where = 'unknown'
+    where = 'unknown',
+    historyTdfId?: string,
   ) {
     const normalizedActorUserId = deps.normalizeCanonicalId(actorUserId);
     const normalizedRootTdfId = deps.normalizeCanonicalId(rootTdfId);
@@ -271,10 +265,19 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
     if (rootTdf.tdfAvailability === 'repair-required') {
       throw new Meteor.Error('tdf-identity-repair-required', 'This lesson requires an identity repair before it can be used.');
     }
+    // A fresh, independent Practice grant on this exact lesson satisfies the
+    // missing-context check. A condition or a private lesson still needs the
+    // live course/family check, including assignments scheduled for later.
+    const directAccess = courseAssignment == null && await deps.canViewDashboardTdf(normalizedActorUserId, rootTdf);
+    if (historyTdfId && (historyTdfId !== normalizedRootTdfId || !directAccess)) {
+      await rejectMissingCourseAssignmentContextForAssignedTdf(
+        normalizedActorUserId, historyTdfId, courseAssignment, 'Course-assigned history requires courseAssignment context',
+      );
+    }
     // Saved progress identifies the lesson. Course membership and release are always checked live.
     if (courseAssignment !== undefined && courseAssignment !== null) {
       await requireCourseAssignmentContext(deps, normalizedActorUserId, normalizedRootTdfId, courseAssignment, 'launch');
-    } else if (!await deps.canViewDashboardTdf(normalizedActorUserId, rootTdf)) {
+    } else if (!directAccess) {
       const rootTarget = deps.normalizeOptionalString(rootTdf.content?.tdfs?.tutor?.setspec?.experimentTarget);
       const user = rootTarget ? await deps.usersCollection.findOneAsync(
         { _id: normalizedActorUserId },
@@ -620,10 +623,6 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
     }
   }
 
-  async function getHistoryByTDFID(TDFId: string) {
-    return await deps.Histories.find({ TDFId, ...operationalHistorySelector() }).fetchAsync();
-  }
-
   async function getStimulusCrowdStatsForDeck(
     this: MethodContext,
     TDFId: string,
@@ -792,77 +791,35 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
       return;
     }
 
-    await rejectMissingCourseAssignmentContextForAssignedTdf(
-      actingUserId,
-      tdfId,
-      courseAssignment,
-      'Course-assigned history requires courseAssignment context',
+    // Only the current root and experiment target identify the assignment.
+    // Do not retain the learner's state or reuse a previous condition after a reset.
+    const assignmentDoc = await deps.GlobalExperimentStates.findOneAsync(
+      {
+        userId: actingUserId,
+        tdfDeletedAt: { $exists: false },
+        $or: [
+          { 'experimentState.conditionTdfId': tdfId },
+          { 'experimentState.currentTdfId': tdfId },
+        ],
+      },
+      {
+        fields: { TDFId: 1, 'experimentState.experimentTarget': 1 },
+        sort: { 'experimentState.lastActionTimeStamp': -1 },
+      },
     );
-
-    const cacheKey = conditionAssignmentCacheKey(actingUserId, tdfId);
-    const cachedAssignment = assignedConditionAccessCache.get(cacheKey);
-    let assignedRootTdfId =
-      cachedAssignment && (Date.now() - cachedAssignment.cachedAt) <= EXPERIMENT_ACCESS_CACHE_TTL
-        ? cachedAssignment.rootTdfId
-        : null;
-    let assignedState = cachedAssignment?.experimentState || {};
-
-    if (!assignedRootTdfId) {
-      const assignmentDoc = await deps.GlobalExperimentStates.findOneAsync(
-        {
-          userId: actingUserId,
-          $or: [
-            { 'experimentState.conditionTdfId': tdfId },
-            { 'experimentState.currentTdfId': tdfId },
-          ],
-        },
-        {
-          fields: {
-            TDFId: 1,
-            experimentState: 1,
-          },
-          sort: {
-            'experimentState.lastActionTimeStamp': -1,
-          },
-        }
-      );
-      assignedRootTdfId = deps.normalizeCanonicalId(assignmentDoc?.TDFId);
-      assignedState = (assignmentDoc?.experimentState || {}) as UnknownRecord;
-      if (assignedRootTdfId) {
-        assignedConditionAccessCache.set(cacheKey, {
-          cachedAt: Date.now(),
-          rootTdfId: assignedRootTdfId,
-          experimentState: assignedState,
-        });
-      }
-    }
-
-    if (assignedRootTdfId && assignedRootTdfId !== tdfId) {
-      await validateExperimentStateMutation(
-        actingUserId,
-        assignedRootTdfId,
-        {
-          currentRootTdfId: assignedRootTdfId,
-          currentTdfId: tdfId,
-          conditionTdfId: tdfId,
-          experimentTarget:
-            deps.normalizeOptionalString((decompressedRecord as any).experimentTarget)
-            || deps.normalizeOptionalString((assignedState as any).experimentTarget),
-        },
-        'methods.insertHistory.assignedCondition'
-      );
-      return;
-    }
-
+    const assignedRoot = deps.normalizeCanonicalId(assignmentDoc?.TDFId);
+    const isCondition = assignedRoot !== null && assignedRoot !== tdfId;
     await validateExperimentStateMutation(
       actingUserId,
-      tdfId,
+      isCondition ? assignedRoot : tdfId,
       {
         currentTdfId: tdfId,
-        conditionTdfId: deps.normalizeCanonicalId((decompressedRecord as any).conditionTdfId),
-        experimentTarget: deps.normalizeOptionalString((decompressedRecord as any).experimentTarget),
+        conditionTdfId: isCondition ? tdfId : deps.normalizeCanonicalId(decompressedRecord.conditionTdfId),
+        experimentTarget: deps.normalizeOptionalString(decompressedRecord.experimentTarget)
+          || (isCondition ? deps.normalizeOptionalString(assignmentDoc?.experimentState?.experimentTarget) : null),
       },
-      'methods.insertHistory'
+      isCondition ? 'methods.insertHistory.assignedCondition' : 'methods.insertHistory',
+      tdfId,
     );
   }
 
@@ -1142,38 +1099,42 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
       ? await buildCourseLearningHistoryScopeMatch(userId, TDFId, levelUnit, options)
       : buildLearningHistoryScopeMatch(userId, TDFId, levelUnit, unitScopedOnly);
     if (studyLessonIds && options.courseAssignment) selector.TDFId = { $in: studyLessonIds };
-    return await deps.Histories.find(selector, {
-      fields: {
-        TDFId: 1,
-        time: 1,
-        problemStartTime: 1,
-        outcome: 1,
-        eventType: 1,
-        levelUnitType: 1,
-        modelEvidenceSource: 1,
-        stimuliSetId: 1,
-        stimulusKC: 1,
-        clusterKC: 1,
-        KCCluster: 1,
-        KCId: 1,
-        CFCorrectAnswer: 1,
-        responseKey: 1,
-        responseDuration: 1,
-        practiceDurationMs: 1,
-        CFEndLatency: 1,
-        CFFeedbackLatency: 1,
-        responseValue: 1,
-        sparc: 1,
-      },
-      sort: { time: 1 },
-    }).fetchAsync();
+    const fields = {
+      TDFId: 1, time: 1, problemStartTime: 1, outcome: 1, eventType: 1, levelUnitType: 1,
+      modelEvidenceSource: 1, stimuliSetId: 1, stimulusKC: 1, clusterKC: 1, KCCluster: 1, KCId: 1,
+      CFCorrectAnswer: 1, responseKey: 1, responseDuration: 1, practiceDurationMs: 1,
+      CFEndLatency: 1, CFFeedbackLatency: 1,
+    };
+    if (options.activeClusterKCs === undefined) {
+      return await deps.Histories.find(selector, {
+        fields: { ...fields, responseValue: 1, sparc: 1 }, sort: { time: 1 },
+      }).fetchAsync();
+    }
+    const active = options.activeClusterKCs;
+    if (!Array.isArray(active) || active.some(value => typeof value !== 'string'
+      && (typeof value !== 'number' || !Number.isFinite(value)))) {
+      throw new Meteor.Error(400, 'Invalid active model clusters');
+    }
+    if (!active.length) return [];
+    // Equal membership semantics for mixed-case, numeric and older alias keys.
+    // Stream through the existing authorized selector, never expand it from client IDs.
+    const inScope = activeHistoryClusterFilter(active);
+    const query = {
+      projection: { ...fields, 'sparc.practiceObservation.practiceDurationMs': 1 },
+      sort: { time: 1 }, batchSize: 500,
+    };
+    const rows = [];
+    for await (const row of deps.Histories.rawCollection().find(selector, query)) {
+      if (inScope(row)) rows.push(row);
+    }
+    return rows;
   }
 
   async function getSparcHistoryForUnit(
     userId: string,
     TDFId: string,
     levelUnit: number,
-    options: Pick<LearningHistoryReadOptions, 'courseAssignment'> & { worksheetPageKey?: string; worksheetCheckpointIndex?: number } = {}
+    options: SparcHistoryReadOptions = {}
   ) {
     await rejectMissingCourseAssignmentContextForAssignedTdf(
       userId,
@@ -1208,6 +1169,26 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
       else selector.courseAssignment = { $exists: false };
       selector['sparc.pageKey'] = options.worksheetPageKey;
       selector['sparc.worksheet.checkpointIndex'] = options.worksheetCheckpointIndex;
+    }
+    if (options.replayPageKey !== undefined) {
+      if (options.worksheetPageKey !== undefined || options.worksheetCheckpointIndex !== undefined
+        || typeof options.replayPageKey !== 'string' || !options.replayPageKey.trim()) {
+        throw new Meteor.Error(400, 'Invalid SPARC replay scope');
+      }
+      selector['sparc.pageKey'] = options.replayPageKey;
+      // Match the browser's retained records before identifying the last
+      // attempt. Active-learning duration events never choose a replay session.
+      selector['sparc.activeLearning'] = { $in: [null, false] };
+      const latest = await deps.Histories.findOneAsync(selector, {
+        fields: { sessionID: 1 }, sort: { time: -1, recordedServerTime: -1, eventId: -1 },
+      });
+      if (!latest) return [];
+      const sessionId = latest.sessionID;
+      if (sessionId !== undefined && sessionId !== null && typeof sessionId !== 'string' && typeof sessionId !== 'number') {
+        throw new Meteor.Error('invalid-state', 'SPARC replay requires a valid session identity');
+      }
+      selector = { ...selector, sessionID: sessionId === undefined ? { $exists: false }
+        : sessionId === null ? { $type: 'null' } : sessionId };
     }
     const records = await deps.Histories.find(selector, {
       ...(options.worksheetPageKey !== undefined ? { limit: 10001 } : {}),
@@ -1392,7 +1373,7 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
       userId: string,
       TDFId: string,
       levelUnit: number,
-      options: Pick<LearningHistoryReadOptions, 'courseAssignment'> & { worksheetPageKey?: string; worksheetCheckpointIndex?: number } = {}
+      options: SparcHistoryReadOptions = {}
     ) {
       const scopedUserId = progressReadPolicy.authorize(this, userId);
       return await getSparcHistoryForUnit(scopedUserId, await requireProgressTdfId(this, TDFId), levelUnit, options);
@@ -1429,13 +1410,20 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
           'methods.getAdaptiveOutcomeRows'
         );
       }
-      return await deps.Histories.find(
-        { userId: requestedUserId, TDFId: normalizedTdfId, ...operationalHistorySelector() },
-        {
-          fields: { _id: 0, stimulusKC: 1, outcome: 1, recordedServerTime: 1, time: 1 },
-          sort: { recordedServerTime: 1, time: 1 },
-        }
-      ).fetchAsync();
+      // Adaptive rules consume only the final outcome for each stimulus.
+      // Keep the original timestamp ordering, including mixed string/number
+      // identities, and leave rule interpretation in the learning component.
+      return await deps.Histories.rawCollection().aggregate([
+        { $match: { userId: requestedUserId, TDFId: normalizedTdfId, ...operationalHistorySelector(),
+          stimulusKC: { $type: ['string', 'number'], $ne: '' } } },
+        { $sort: { recordedServerTime: 1, time: 1 } },
+        { $group: {
+          _id: '$stimulusKC', outcome: { $last: '$outcome' },
+          recordedServerTime: { $last: '$recordedServerTime' }, time: { $last: '$time' },
+        } },
+        { $sort: { recordedServerTime: 1, time: 1 } },
+        { $project: { _id: 0, stimulusKC: '$_id', outcome: 1, recordedServerTime: 1, time: 1 } },
+      ]).toArray();
     },
     getExperimentState: async function(this: MethodContext, userId: string, TDFId: string) {
       const scopedUserId = progressReadPolicy.authorize(this, userId, 'Can only read experiment state for the current user');
@@ -1502,6 +1490,6 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
       getExperimentState: 'experiment-state',
     } as const)[verification.method],
   }));
-  return { methods, getHistoryByTDFID, appendMockHistory: persistHistory, methodBindings: Object.freeze([...conditionCounts.methodBindings, ...downloads.methodBindings, ...progressReadBindings,
+  return { methods, appendMockHistory: persistHistory, methodBindings: Object.freeze([...conditionCounts.methodBindings, ...downloads.methodBindings, ...progressReadBindings,
     { verification: CLASS_PERFORMANCE_VERIFICATION, handler: getClassPerformanceByTDF, policy: classPerformancePolicy, dataEgress: 'class-performance' as const }]) };
 }

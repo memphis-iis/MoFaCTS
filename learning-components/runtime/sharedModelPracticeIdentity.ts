@@ -40,6 +40,17 @@ export function normalizeClusterKC(value: unknown): string {
   return normalized;
 }
 
+/** Active model membership uses the same string, number, case and alias
+ * rules on both sides of the history read, including older KCCluster rows. */
+export function activeHistoryClusterFilter(clusterKCs: readonly (string | number)[]) {
+  const keys = new Set(clusterKCs.filter(value => String(value).trim()).map(normalizeClusterKC));
+  return (row: { clusterKC?: unknown; KCCluster?: unknown }) => {
+    const value = row.clusterKC ?? row.KCCluster;
+    return (typeof value === 'string' || typeof value === 'number') && !!String(value).trim()
+      && keys.has(normalizeClusterKC(value));
+  };
+}
+
 export function resolveModelPracticeEnvelope(params: {
   readonly stimuliSetId: unknown;
   readonly clusterKC: unknown;

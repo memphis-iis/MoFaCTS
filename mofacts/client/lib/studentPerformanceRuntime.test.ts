@@ -67,6 +67,27 @@ describe('student performance initialization for course launches', function() {
     });
   }
 
+  for (const unitScoped of [true, false]) {
+    it(`uses fresh ${unitScoped ? 'unit' : 'lesson'} history even when older lesson totals are published`, async function() {
+      const cached = sinon.stub(UserDashboardCache, 'findOne').returns({
+        tdfStats: { 'performance-lesson': { totalTimeMs: 600000 } },
+      });
+      historyRead.resolves({ totalPracticeDuration: unitScoped ? 90000 : 720000, allTimePracticeDuration: 720000 });
+
+      await setStudentPerformance('performance-regression-user', 'Learner', 'performance-lesson', 1, unitScoped);
+
+      expect(historyRead.calledOnceWithExactly(
+        'getStudentPerformanceForUnitFromHistory', 'performance-regression-user', 'performance-lesson', 1, unitScoped,
+      )).to.equal(true);
+      expect(Session.get('curStudentPerformance')).to.include({
+        totalTime: unitScoped ? 90000 : 720000,
+        totalTimeDisplay: unitScoped ? '1.5' : '12.0',
+        allTimePracticeDuration: 720000,
+      });
+      expect(cached.called).to.equal(false);
+    });
+  }
+
   it('preserves inline progressive stimulus counting', async function() {
     const doc = Session.get('currentTdfDoc');
     Session.set('currentTdfFile', { ...doc.content, rawStimuliFile: doc.rawStimuliFile });

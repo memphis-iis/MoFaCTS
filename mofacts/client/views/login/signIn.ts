@@ -894,7 +894,6 @@ async function resolveExperimentTargetForLogin() {
 
   return {
     foundExpTarget,
-    setspec,
     ignoreOutOfGrammarResponses,
     speechOutOfGrammarFeedback
   };
@@ -906,7 +905,6 @@ export async function completeExperimentSignIn(template?: any) {
   try {
     const {
       foundExpTarget,
-      setspec,
       ignoreOutOfGrammarResponses,
       speechOutOfGrammarFeedback
     } = await resolveExperimentTargetForLogin();
@@ -915,17 +913,15 @@ export async function completeExperimentSignIn(template?: any) {
     // This prevents auth race conditions where updateExperimentState runs with stale loginMode.
     await persistLoginDataAfterLogin('direct', Session.get('loginMode'));
 
-    await selectTdf(
-      foundExpTarget._id,
-      setspec.lessonname,
-      foundExpTarget.stimuliSetId,
+    await selectTdf({
+      currentTdfId: foundExpTarget._id,
+      currentStimuliSetId: foundExpTarget.stimuliSetId,
       ignoreOutOfGrammarResponses,
       speechOutOfGrammarFeedback,
-      'Auto-selected by experiment target',
-      foundExpTarget.content.isMultiTdf,
-      setspec,
-      true
-    );
+      how: 'Auto-selected by experiment target',
+      isMultiTdf: foundExpTarget.content.isMultiTdf,
+      isExperiment: true,
+    });
 
     // The study session is already established. Keep other clients and their credentials intact.
   } catch (error) {

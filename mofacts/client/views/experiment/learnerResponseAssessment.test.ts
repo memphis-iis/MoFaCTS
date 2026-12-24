@@ -28,6 +28,23 @@ function answerIsCorrect(
 }
 
 describe('learnerResponseAssessment', function() {
+  it('only reads the deck to check an eligible fuzzy response against other authored answers', async function() {
+    let reads = 0;
+    const check = (userInput: string, editDistanceThreshold: number, checkOtherAnswers: boolean) =>
+      assessAppLearnerResponse({
+        userInput, answer: 'Mars', originalAnswer: 'Mars', displayedAnswer: 'Mars',
+        branchingEnabled: false, allowPhoneticMatching: false, editDistanceThreshold, checkOtherAnswers,
+        get otherAnswers() { reads++; return ['Mare']; },
+      });
+    expect((await check('Mars', 0.7, true)).isCorrect).to.equal(true);
+    expect((await check('Mare', 0, true)).isCorrect).to.equal(false);
+    expect((await check('Mare', 0.7, false)).isCorrect).to.equal(true);
+    expect((await check('Venus', 0.7, true)).isCorrect).to.equal(false);
+    expect(reads).to.equal(0);
+    expect((await check('Mare', 0.7, true)).isCorrect).to.equal(false);
+    expect(reads).to.equal(1);
+  });
+
   it('accepts exact learner responses for every initial target language', async function() {
     const cases = [
       ['heart', 'heart'],

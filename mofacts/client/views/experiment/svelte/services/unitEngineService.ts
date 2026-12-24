@@ -590,16 +590,18 @@ export async function selectCardService(
       '[Unit Engine] Selected SPARC display',
     ), currentUserHasRole('admin'));
     if (sparcDisplay?.pageKey) {
+      const replayPageKey = sparcDisplay.instructionalController ? sparcDisplay.pageKey : undefined;
       const hydratedScopes = await ensureSparcRuntimeHistoryHydrated({
         userId: context.userId,
         TDFId: context.tdfId,
         levelUnit: context.unitId,
+        ...(replayPageKey ? { pageKey: replayPageKey } : {}),
       }, async () => await meteorCallAsync<CanonicalHistoryRecord[]>(
         'getSparcHistoryForUnit',
         context.userId,
         context.tdfId,
         Number(context.unitId),
-        { courseAssignment: getCourseAssignmentLaunchContext() },
+        { courseAssignment: getCourseAssignmentLaunchContext(), ...(replayPageKey ? { replayPageKey } : {}) },
       ));
       if (hydratedScopes.length > 0) {
         clientConsole(2, '[Unit Engine] Durable SPARC history hydrated');

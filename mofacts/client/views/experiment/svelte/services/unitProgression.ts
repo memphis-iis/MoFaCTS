@@ -30,6 +30,7 @@ import { getCourseAssignmentLaunchContext } from '../../../../lib/courseAssignme
 import { assertIdInvariants, logIdInvariantBreachOnce } from '../../../../lib/idContext';
 import { translatePlatformString } from '../../../../lib/interfaceI18n';
 import { getActiveUiLocale } from '../../../../lib/interfaceLocaleState';
+import { conditionCountIndex } from './conditionCounts';
 import { resolveRuntimeEngine } from './cardRuntimeState';
 import { resetQuestionIndex } from './trialProgressionState';
 import { buildActiveLessonRouteLocation } from '../../../../lib/activeLessonRoute';
@@ -83,45 +84,6 @@ type RootTdfBoxed = {
   conditionCounts: number[];
 };
 
-const Tdfs = (window as Window & {
-  Tdfs?: {
-    findOne: (query: { _id: unknown }) => RootTdfBoxed | null;
-  };
-}).Tdfs ?? null;
-
-function validateConditionCounts(
-  conditionCounts: unknown,
-  conditions: string[],
-  source: string
-): number[] {
-  if (!Array.isArray(conditionCounts)) {
-    throw new Error(`${source}: root TDF conditionCounts must be an array when loadbalancing is enabled.`);
-  }
-  if (conditionCounts.length !== conditions.length) {
-    throw new Error(
-      `${source}: root TDF conditionCounts length ${conditionCounts.length} does not match condition length ${conditions.length}.`
-    );
-  }
-  return conditionCounts.map((count, index) => {
-    if (!Number.isFinite(Number(count)) || Number(count) < 0) {
-      throw new Error(`${source}: invalid condition count at index ${index}.`);
-    }
-    return Number(count);
-  });
-}
-
-function getConditionIndexOrThrow(conditions: string[], conditionFileName: unknown, source: string) {
-  const normalizedConditionFileName = typeof conditionFileName === 'string' ? conditionFileName.trim() : '';
-  if (!normalizedConditionFileName) {
-    throw new Error(`${source}: current condition TDF fileName is missing.`);
-  }
-  const conditionIndex = conditions.indexOf(normalizedConditionFileName);
-  if (conditionIndex < 0) {
-    throw new Error(`${source}: condition "${normalizedConditionFileName}" is not listed in the root TDF condition array.`);
-  }
-  return conditionIndex;
-}
-
 export async function unitIsFinished(_reason: string): Promise<void> {
   if (participationSaveFailed()) return;
   assertIdInvariants('unitProgression.unitIsFinished.start', { requireCurrentTdfId: true, requireStimuliSetId: false });
@@ -149,7 +111,6 @@ export async function unitIsFinished(_reason: string): Promise<void> {
     Session.set('currentTdfFile', transition.tdfFile);
   }
 
-  const currentTdfFileState = Session.get('currentTdfFile') as TdfFileState | null | undefined;
   const curTdfUnit = curTdf.tdfs.tutor.unit[newUnitNum];
 
   resetQuestionIndex();
@@ -169,70 +130,37 @@ export async function unitIsFinished(_reason: string): Promise<void> {
   );
   let leaveTarget: string;
 
-  if (newUnitNum < curTdf.tdfs.tutor.unit.length) {
+  const hasNextUnit = newUnitNum < curTdf.tdfs.tutor.unit.length;
+  const rootTdfId = Session.get('currentRootTdfId');
+  const activeId = Session.get('currentTdfId');
+  if (!rootTdfId) {
+    logIdInvariantBreachOnce('unitProgression:missing-currentRootTdfId-before-condition-count-update');
+  } else if (rootTdfId !== activeId && !Session.get('ownerDashboardLaunch')) {
+    // Only a resolved condition has a separate root. Both completion paths
+    // need that root even when its preparation subscription no longer exists.
+    const courseAssignment = getCourseAssignmentLaunchContext();
+    const root = await meteorCallAsync<RootTdfBoxed | null>('getTdfById', rootTdfId, { courseAssignment });
+    if (!root) {
+      Session.set('uiMessage', { text: translatePlatformString(getActiveUiLocale(), 'lesson.rootTdfLoadFailed'), variant: 'danger' });
+      FlowRouter.go('/home');
+      return;
+    }
+    const setspec = root.content.tdfs.tutor.setspec;
+    const boundary = hasNextUnit ? newUnitNum : 'end';
+    if (setspec.loadbalancing && (setspec.countcompletion == boundary || (countCompletion && !setspec.countcompletion))) {
+      const source = hasNextUnit ? 'unitProgression.count-midflow' : 'unitProgression.count-end';
+      const index = conditionCountIndex(root, activeId, source);
+      await meteorCallAsync('incrementTdfConditionCount', rootTdfId, index, courseAssignment);
+    }
+  }
+
+  if (hasNextUnit) {
     clientConsole(2, 'UNIT FINISHED: show instructions for next unit', newUnitNum);
-
-    const rootTdfId = Session.get('currentRootTdfId');
-    if (!rootTdfId) {
-      logIdInvariantBreachOnce('unitProgression:missing-currentRootTdfId-before-condition-count-update');
-    }
-    let rootTDFBoxed = Tdfs ? Tdfs.findOne({ _id: rootTdfId }) : null;
-    if (!rootTDFBoxed) {
-      clientConsole(1, 'Root TDF not found in client collection, fetching from server');
-      rootTDFBoxed = (await meteorCallAsync('getTdfById', rootTdfId, {
-        courseAssignment: getCourseAssignmentLaunchContext(),
-      })) as RootTdfBoxed | null;
-      if (!rootTDFBoxed) {
-        clientConsole(1, 'Could not find root TDF');
-        alert(translatePlatformString(getActiveUiLocale(), 'lesson.rootTdfLoadFailed'));
-        FlowRouter.go('/home');
-        return;
-      }
-    }
-
-    const rootTDF = rootTDFBoxed.content;
-    const setspec = rootTDF.tdfs.tutor.setspec;
-
-    if (
-      (setspec.loadbalancing && setspec.countcompletion == newUnitNum) ||
-      (setspec.loadbalancing && countCompletion && !setspec.countcompletion)
-    ) {
-      const curConditionFileName = currentTdfFileState?.fileName || '';
-      validateConditionCounts(
-        rootTDFBoxed.conditionCounts,
-        setspec.condition,
-        'unitProgression.count-midflow'
-      );
-      const curConditionNumber = getConditionIndexOrThrow(setspec.condition, curConditionFileName, 'unitProgression.count-midflow');
-      await meteorCallAsync('incrementTdfConditionCount', rootTdfId, curConditionNumber, getCourseAssignmentLaunchContext());
-    }
-
     leaveTarget = (curTdfUnit?.gazecalibrationsession || curTdfUnit?.skeletondemosession) ? '/content' : resolveSessionSurfaceUnitEntryRoute(resolveSessionContentSurface(resolveSessionSurfaceState({
       currentTdfUnit: curTdfUnit,
     })));
   } else {
     clientConsole(2, 'UNIT FINISHED: No More Units');
-
-    const rootTdfId = Session.get('currentRootTdfId');
-    const rootTDFBoxed = Tdfs ? Tdfs.findOne({ _id: rootTdfId }) : null;
-    if (rootTDFBoxed) {
-      const rootTDF = rootTDFBoxed.content;
-      const setspec = rootTDF.tdfs.tutor.setspec;
-      if (
-        (setspec.countcompletion == 'end' && setspec.loadbalancing) ||
-        (setspec.loadbalancing && countCompletion && !setspec.countcompletion)
-      ) {
-        const curConditionFileName = currentTdfFileState?.fileName || '';
-        validateConditionCounts(
-          rootTDFBoxed.conditionCounts,
-          setspec.condition,
-          'unitProgression.count-end'
-        );
-        const curConditionNumber = getConditionIndexOrThrow(setspec.condition, curConditionFileName, 'unitProgression.count-end');
-        await meteorCallAsync('incrementTdfConditionCount', rootTdfId, curConditionNumber, getCourseAssignmentLaunchContext());
-      }
-    }
-
     leaveTarget = COMPLETED_LESSON_REDIRECT;
   }
 

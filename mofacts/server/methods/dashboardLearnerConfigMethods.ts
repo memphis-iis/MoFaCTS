@@ -3,6 +3,7 @@ import {
   type LearnerTdfConfig,
   type LearnerTdfOverrides
 } from '../../common/lib/learnerTdfConfig';
+import { normalizeTdfIdentity } from '../../common/lib/tdfIdentityContract';
 import {
   DASHBOARD_CACHE_VERSION,
   computeSummaryStats,
@@ -37,18 +38,19 @@ function getTdfConfigSource(tdf: any) {
   };
 }
 
+function requireConfigTdfId(deps: DashboardLearnerConfigDeps, value: unknown) {
+  const id = normalizeTdfIdentity(typeof value === 'string' ? value.trim() : value);
+  if (!id) throw new deps.Meteor.Error('invalid-args', 'A valid TDF ID is required');
+  return id;
+}
+
 async function getConfigurableTdfForUser(
   deps: DashboardLearnerConfigDeps,
   userId: string,
   tdfId: string,
   options: any
 ) {
-  const normalizedTdfId = typeof tdfId === 'string' ? tdfId.trim() : '';
-  if (!normalizedTdfId) {
-    throw new deps.Meteor.Error('invalid-args', 'TDF ID is required');
-  }
-
-  const tdf = await deps.getAccessibleTdf(userId, normalizedTdfId, options);
+  const tdf = await deps.getAccessibleTdf(userId, tdfId, options);
 
   if (!tdf) {
     throw new deps.Meteor.Error('not-found', 'TDF not found');
@@ -63,27 +65,19 @@ async function writeLearnerTdfConfig(
   tdfId: string,
   config: LearnerTdfConfig | null
 ) {
-  const cache = await deps.UserDashboardCache.findOneAsync({ userId });
-  const learnerTdfConfigs = {
-    ...(cache?.learnerTdfConfigs || {})
-  };
-
-  if (config && config.overrides && Object.keys(config.overrides).length > 0) {
-    learnerTdfConfigs[tdfId] = config;
-  } else {
-    delete learnerTdfConfigs[tdfId];
+  // Only history refresh owns the stats version and timestamp on an existing cache.
+  const path = `learnerTdfConfigs.${requireConfigTdfId(deps, tdfId)}`;
+  if (!config?.overrides || !Object.keys(config.overrides).length) {
+    await deps.UserDashboardCache.updateAsync({ userId }, { $unset: { [path]: 1 } });
+    return;
   }
 
   await deps.UserDashboardCache.upsertAsync(
     { userId },
     {
-      $set: {
-        userId,
-        learnerTdfConfigs,
-        lastUpdated: new Date(),
-        version: DASHBOARD_CACHE_VERSION
-      },
+      $set: { [path]: config },
       $setOnInsert: {
+        version: DASHBOARD_CACHE_VERSION,
         createdAt: new Date(),
         tdfStats: {},
         summary: computeSummaryStats({}),
@@ -97,15 +91,15 @@ export function createDashboardLearnerConfigMethods(deps: DashboardLearnerConfig
   return {
     getLearnerTdfConfig: async function(this: any, tdfId: string) {
       if (!this.userId) throw new deps.Meteor.Error('not-authorized', 'Must be logged in');
-      if (typeof tdfId !== 'string' || !tdfId.trim()) throw new deps.Meteor.Error('invalid-args', 'TDF ID is required');
-      await deps.requireSessionLesson(this, tdfId.trim());
+      const id = requireConfigTdfId(deps, tdfId);
+      await deps.requireSessionLesson(this, id);
       // Only the caller's settings are read; neither histories nor other users'
       // preferences are published. Lesson access is enforced on load/save.
       const cache = await deps.UserDashboardCache.findOneAsync(
-        { userId: this.userId }, { fields: { learnerTdfConfigs: 1 } },
+        { userId: this.userId }, { fields: { [`learnerTdfConfigs.${id}`]: 1 } },
       );
       const configs = cache?.learnerTdfConfigs;
-      return configs && Object.prototype.hasOwnProperty.call(configs, tdfId.trim()) ? configs[tdfId.trim()] : null;
+      return configs && Object.prototype.hasOwnProperty.call(configs, id) ? configs[id] : null;
     },
     saveLearnerTdfConfig: async function(this: any, tdfId: string, configPatch: LearnerTdfOverrides, options: any = {}) {
       if (!this.userId) {
@@ -115,9 +109,9 @@ export function createDashboardLearnerConfigMethods(deps: DashboardLearnerConfig
         throw new deps.Meteor.Error('invalid-args', 'Select at least one setting to save');
       }
 
-      if (typeof tdfId !== 'string' || !tdfId.trim()) throw new deps.Meteor.Error('invalid-args', 'TDF ID is required');
-      await deps.requireSessionLesson(this, tdfId.trim());
-      const tdf = await getConfigurableTdfForUser(deps, this.userId, tdfId, options);
+      const id = requireConfigTdfId(deps, tdfId);
+      await deps.requireSessionLesson(this, id);
+      const tdf = await getConfigurableTdfForUser(deps, this.userId, id, options);
       const tdfSource = getTdfConfigSource(tdf);
       const config = buildLearnerTdfConfig(tdfSource, tdf._id, configPatch);
 

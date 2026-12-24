@@ -285,11 +285,12 @@ export function hydrateSparcRuntimeHistory(
 }
 
 export async function ensureSparcRuntimeHistoryHydrated(
-  input: Omit<SparcDurableScopeInput, 'pageKey'>,
+  input: Omit<SparcDurableScopeInput, 'pageKey'> & { pageKey?: string },
   load: () => Promise<readonly CanonicalHistoryRecord[]>,
 ): Promise<readonly SparcRuntimeHydrationSummary[]> {
   const expectedScope = normalizeUnitScope(input);
-  const unitKey = createUnitScopeKey(expectedScope);
+  const unitKey = input.pageKey === undefined ? createUnitScopeKey(expectedScope)
+    : createScopeKey({ ...expectedScope, pageKey: input.pageKey });
   if (hydratedUnitScopes.has(unitKey)) {
     return [];
   }
@@ -303,7 +304,8 @@ export async function ensureSparcRuntimeHistoryHydrated(
       const recordScope = readHistoryScope(record);
       if (recordScope.userId !== expectedScope.userId
         || recordScope.TDFId !== expectedScope.TDFId
-        || recordScope.levelUnit !== expectedScope.levelUnit) {
+        || recordScope.levelUnit !== expectedScope.levelUnit
+        || (input.pageKey !== undefined && recordScope.pageKey !== input.pageKey)) {
         throw new Error('[SPARC] Runtime history loader returned a record outside the requested unit scope');
       }
     }

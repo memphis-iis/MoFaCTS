@@ -601,7 +601,7 @@ describe('SparcSessionUnitEngine document runtime boundary', function() {
     await engine.initializeLogisticModelState();
     await engine.loadResumeState();
 
-    assert.equal(requestedLearningHistoryOptions, undefined);
+    assert.deepEqual(requestedLearningHistoryOptions, { activeClusterKCs: ['fractions.lcd'] });
     const cardProbabilities = engine.getCardProbabilitiesNoCalc();
     assert.equal(cardProbabilities.cards[0].priorCorrect, 1);
     assert.equal(cardProbabilities.cards[0].stims[0].stimulusKC, 'sparc-local-item');

@@ -9,6 +9,7 @@ import {
   type LocaleResource,
   type PlatformStringKey,
 } from './interfaceI18nResources';
+import { SPARC_SIMULATOR_KEYS } from './sparcSimulatorStrings';
 import type { TargetUiLocale } from '../../common/lib/interfaceLocales';
 
 describe('interfaceI18n', function() {
@@ -590,6 +591,21 @@ describe('interfaceI18n', function() {
       const resource = PLATFORM_LOCALE_RESOURCES[locale];
       for (const key of adminTestsKeys) {
         expect(resource[key], `${locale} ${key}`).to.not.equal(english[key]);
+      }
+    }
+  });
+
+  it('keeps simulator fields and interpolation values available across all interface languages', function() {
+    const tokens = (message: string) => (message.match(/\{\w+\}/g) || []).sort();
+    for (const [locale, resource] of Object.entries(PLATFORM_LOCALE_RESOURCES)) {
+      for (const key of SPARC_SIMULATOR_KEYS) {
+        const value = resource[key];
+        expect(value, `${locale} ${key}`).to.be.a('string').and.not.to.equal('');
+        expect(tokens(value!), `${locale} ${key}`).to.deep.equal(tokens(PLATFORM_LOCALE_RESOURCES.en[key]!));
+      }
+      if (locale !== 'en') {
+        expect(resource['sparc.simulator.privacy']).not.to.equal(PLATFORM_LOCALE_RESOURCES.en['sparc.simulator.privacy']);
+        expect(resource['sparc.simulator.personaHelp']).not.to.equal(PLATFORM_LOCALE_RESOURCES.en['sparc.simulator.personaHelp']);
       }
     }
   });

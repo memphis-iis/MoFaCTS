@@ -78,7 +78,7 @@ describe('LearningSessionUnitEngine selection completion guard', function() {
       assert(error instanceof Error);
       assert.equal(
         error.message,
-        'Learning session selection produced no card before a completion rule was satisfied; refusing to advance unit.'
+        'Adaptive logistic session selection produced no card before a completion rule was satisfied; refusing to advance unit.'
       );
     }
 
@@ -257,7 +257,7 @@ describe('LearningSessionUnitEngine model practice updates', function() {
     await engine.loadResumeState();
 
     assert.equal(requestedUnitNumber, 2);
-    assert.equal(requestedLearningHistoryOptions, undefined);
+    assert.deepEqual(requestedLearningHistoryOptions, { activeClusterKCs: ['cluster-1'] });
     assert.deepEqual(reconstructionRows, [relevantHistoryRow]);
     const cardProbabilities = engine.getCardProbabilitiesNoCalc();
     assert.equal(cardProbabilities.cards[0].priorCorrect, 1);
@@ -408,7 +408,7 @@ describe('LearningSessionUnitEngine model practice updates', function() {
 
     await engine.loadResumeState();
 
-    assert.equal(requestedLearningHistoryOptions, undefined);
+    assert.deepEqual(requestedLearningHistoryOptions, { activeClusterKCs: ['fractions.lcd'] });
     assert.deepEqual(reconstructionOptions, { allowResponseLessSparcModelPractice: true });
     const cardProbabilities = engine.getCardProbabilitiesNoCalc();
     assert.equal(cardProbabilities.cards[0].priorCorrect, 1);
@@ -428,10 +428,12 @@ describe('LearningSessionUnitEngine model practice updates', function() {
         params: '0,0',
       }],
     };
+    const histories: Record<string, number[]> = { overallOutcomeHistory: [], overallStudyHistory: [] };
     const deps = createMinimalDeps({
       getSessionValue(key: UnitEngineSessionReadKey) {
+        if (key === 'overallOutcomeHistory' || key === 'overallStudyHistory') return [...histories[key]!];
         if (key === 'currentTdfUnit') {
-          return { learningsession: {} };
+          return { learningsession: { clusterlist: '0' } };
         }
         if (key === 'currentTdfId') {
           return 'tdf-1';
@@ -443,7 +445,7 @@ describe('LearningSessionUnitEngine model practice updates', function() {
           return {
             tdfs: {
               tutor: {
-                unit: [{}, {}, { learningsession: {} }],
+                unit: [{}, {}, { learningsession: { clusterlist: '0' } }],
               },
             },
           };
@@ -453,6 +455,13 @@ describe('LearningSessionUnitEngine model practice updates', function() {
         }
         return undefined;
       },
+      setSessionValue(key: string, value: number[]) {
+        if (key === 'overallOutcomeHistory' || key === 'overallStudyHistory') histories[key] = value;
+      },
+      extractDelimFields(source: string, fields: unknown[]) {
+        fields.push(source);
+      },
+      rangeVal: () => [],
       getStimCount: () => 1,
       getStimCluster: () => cluster,
       serverMethods: {
@@ -506,6 +515,7 @@ describe('LearningSessionUnitEngine model practice updates', function() {
     assert.equal(cardProbabilities.numCorrectAnswers, 1);
     assert.equal(cardProbabilities.cards[0].priorCorrect, 1);
     assert.equal(cardProbabilities.cards[0].stims[0].priorCorrect, 1);
+    assert.deepEqual(histories, { overallOutcomeHistory: [1], overallStudyHistory: [0] });
     assert.equal(result.record.levelUnitType, 'model');
     assert.equal(result.record.eventType, 'sparc');
     assert.equal(result.record.modelEvidenceSource, 'sparc');

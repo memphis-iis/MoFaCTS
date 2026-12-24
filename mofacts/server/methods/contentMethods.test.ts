@@ -2,7 +2,8 @@ import { strict as assert } from 'node:assert';
 import { Meteor } from 'meteor/meteor';
 import { MANUAL_DRAFT_VERIFICATIONS, PACKAGE_DELETION_VERIFICATION } from '../../common/securityAudit/verificationCatalog';
 import { registeredMeteorMethodSurfaces } from '../securitySurfaces/registerMeteorMethods';
-import { Mongo } from 'meteor/mongo';
+import { Mongo, MongoInternals } from 'meteor/mongo';
+import { createPackageDeletionService } from '../lib/packageDeletion';
 import { Random } from 'meteor/random';
 import { expect } from 'chai';
 import { createContentMethods } from './contentMethods';
@@ -107,7 +108,7 @@ function createContentDeps(overrides: Record<string, unknown> = {}) {
     extractSrcFromHtml: () => [],
     getStimuliSetIdCandidates: () => [],
     findDynamicAssetsScopedBatch: async () => [],
-    deleteTdfRuntimeData: async () => undefined,
+    deletePackage: async () => { throw new Error('Unexpected package deletion'); },
     getMethodAuthorizationDeps: () => ({})
   };
 
@@ -116,10 +117,22 @@ function createContentDeps(overrides: Record<string, unknown> = {}) {
 
 describe('contentMethods content upload summaries', function() {
   it('checks the archive owner before touching any family data', async function() {
+    const mongo = MongoInternals.defaultRemoteCollectionDriver().mongo;
     const inspected: string[] = [];
+    const store = createPackageDeletionService({
+      startSession: () => mongo.client.startSession(),
+      lessons: new Proxy({} as any, { get() { inspected.push('family'); throw Error('Unexpected family access'); } }),
+      jobs: { findOne: async () => null } as any,
+      assignments: {} as any,
+      assets: { findOne: async () => ({ _id: 'archive', userId: 'other' }) } as any,
+      removeAsset: async () => 0,
+      storage: { backend: 'local', deleteObject: async () => assert.fail('Unexpected object removal') },
+      invalidateDeletedAssignments: async () => {},
+      archiveTdfRuntimeData: async () => {},
+      scheduleRetry: () => {}, serverConsole: () => {},
+    });
     const methods = createContentMethods(createContentDeps({
-      DynamicAssets: { findOneAsync: async () => ({ _id: 'archive', userId: 'other' }) },
-      Tdfs: { find: () => { inspected.push('family'); throw Error('Unexpected family access'); } },
+      deletePackage: store.deletePackage,
       getMethodAuthorizationDeps: () => ({ userIsInRoleAsync: async () => false }),
     }));
     await assert.rejects(
@@ -266,17 +279,29 @@ describe('contentMethods content upload summaries', function() {
     assert.equal(binding?.verification, PACKAGE_DELETION_VERIFICATION);
     const tdfs = new Mongo.Collection<any>('packageDeletionLessons' + Random.id());
     const assets = new Mongo.Collection<any>('packageDeletionAssets' + Random.id());
+    const jobs = new Mongo.Collection<any>('packageDeletionJobs' + Random.id());
+    const assignments = new Mongo.Collection<any>('packageDeletionAssignments' + Random.id());
+    const service = createPackageDeletionService({
+      startSession: () => MongoInternals.defaultRemoteCollectionDriver().mongo.client.startSession(),
+      lessons: tdfs.rawCollection(), assets: assets.rawCollection(),
+      jobs: jobs.rawCollection(), assignments: assignments.rawCollection(),
+      removeAsset: selector => assets.removeAsync(selector),
+      storage: { backend: 'local', deleteObject: async () => assert.fail('Unexpected object removal') },
+      invalidateDeletedAssignments: async () => {}, archiveTdfRuntimeData: async () => {},
+      scheduleRetry: () => {}, serverConsole: () => {},
+    });
     const makeMedia = (id: string, name: string, target = 'lesson', setId: string | number = 88) => ({
       _id: id, name, userId: 'collaborator',
       meta: { uploadPurpose: 'content-media', tdfId: target, stimuliSetId: setId },
     });
     const methods = createContentMethods(createContentDeps({
-      Tdfs: tdfs, DynamicAssets: assets,
+      Tdfs: tdfs, DynamicAssets: assets, deletePackage: service.deletePackage,
       getMethodAuthorizationDeps: () => ({ userIsInRoleAsync: async () => false }),
     }));
 
     try {
       await tdfs.insertAsync({ _id: 'lesson', ownerId: 'owner', stimuliSetId: 88, packageAssetId: 'archive' });
+      await assignments.insertAsync({ _id: 'course-assignment', TDFId: 'lesson', courseId: 'course' });
       await tdfs.insertAsync({ _id: 'condition', ownerId: 'owner', stimuliSetId: 89, packageAssetId: 'archive' });
       await tdfs.insertAsync({ _id: 'neighbor-scope', ownerId: 'other', stimuliSetId: '89' });
       await tdfs.insertAsync({
@@ -294,6 +319,7 @@ describe('contentMethods content upload summaries', function() {
         makeMedia('mismatched-scope', 'scope.png', 'lesson', '88'),
         { _id: 'legacy-scope-only', name: 'other.png', meta: { stimuliSetId: 88 } },
       ]) await assets.insertAsync(asset);
+      await service.initialize();
 
       await assert.rejects(
         methods.deletePackageFile.call({ userId: 'owner' }, 'archive'),
@@ -307,12 +333,12 @@ describe('contentMethods content upload summaries', function() {
       assert.deepEqual(await methods.deletePackageFile.call({ userId: 'owner' }, 'archive', { wholeFamily: true }),
         { deletedCount: 2 });
       assert.equal(await tdfs.find({ packageAssetId: 'archive' }).countAsync(), 0);
+      assert.equal(await assignments.find({}).countAsync(), 0);
       assert.deepEqual((await assets.find({}).mapAsync(asset => asset._id)).sort(), [
         'legacy-scope-only', 'mismatched-scope', 'same-name', 'shared-id', 'sibling-scope', 'unrelated-id',
       ]);
     } finally {
-      await tdfs.removeAsync({});
-      await assets.removeAsync({});
+      for (const collection of [tdfs, assets, assignments, jobs]) await collection.rawCollection().drop();
     }
   });
 });

@@ -6,11 +6,40 @@ import {
   resolveSelectedQuestionIndex,
   storePreparedIncomingTrial,
 } from './preparedAdvanceMachine';
-import { commitPreparedTrialToActiveContext } from './trialContextMachine';
+import { commitPreparedTrialToActiveContext, loadSelectedTrialIntoActiveContext } from './trialContextMachine';
 import { initialContext } from './contentRuntimeMachineTypes';
 import type { ContentRuntimeMachineContext, CardSelectionDoneArgs } from './contentRuntimeMachineTypes';
 
 describe('prepared advance machine helpers', function() {
+  it('keeps multi-blank scoring with the displayed question until the next trial is committed', function() {
+    const actor = createActor(createMachine({
+      context: { ...initialContext },
+      on: {
+        SELECT: { actions: loadSelectedTrialIntoActiveContext },
+        PREPARED: { actions: storePreparedIncomingTrial },
+        COMMIT: { actions: commitPreparedTrialToActiveContext },
+      },
+    }));
+    actor.start();
+    try {
+      const multi = { currentDisplay: { clozeText: '___ and ___' }, hasMultipleClozeBlanks: true };
+      const single = { currentDisplay: { clozeText: 'One ___' } };
+      actor.send({ type: 'SELECT', output: multi });
+      actor.send({ type: 'PREPARED', output: single });
+      expect(actor.getSnapshot().context.hasMultipleClozeBlanks).to.equal(true);
+      actor.send({ type: 'COMMIT' });
+      expect(actor.getSnapshot().context.hasMultipleClozeBlanks).to.equal(false);
+      actor.send({ type: 'PREPARED', output: multi });
+      expect(actor.getSnapshot().context.hasMultipleClozeBlanks).to.equal(false);
+      actor.send({ type: 'COMMIT' });
+      expect(actor.getSnapshot().context.hasMultipleClozeBlanks).to.equal(true);
+      actor.send({ type: 'SELECT', output: single });
+      expect(actor.getSnapshot().context.hasMultipleClozeBlanks).to.equal(false);
+    } finally {
+      actor.stop();
+    }
+  });
+
   it('keeps the active answer-list identity until the prepared trial is committed', function() {
     const activeButtons = [{ buttonName: 'A', buttonValue: 'A', verbalChoice: 'a', isImage: false }];
     const incomingButtons = activeButtons.map(button => ({ ...button }));

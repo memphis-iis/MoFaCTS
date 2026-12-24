@@ -1182,6 +1182,87 @@ describe('analyticsMethods', function() {
     expect(insertedHistory).to.have.length(1);
   });
 
+  it('skips enrollment discovery only while the live Practice grant is present', async function() {
+    let publicLesson = true;
+    let discoveries = 0;
+    const { deps, insertedHistory } = createAssignedRootDeps({
+      canViewDashboardTdf: () => publicLesson,
+      resolveAssignedRootTdfIdsForUser: async () => { discoveries++; return ['root-tdf']; },
+    });
+    const methods = createAnalyticsMethods(deps as any);
+    const write = () => methods.insertHistory.call({ userId: 'learner-1' }, createHistoryRecord({ TDFId: 'root-tdf' }));
+    await write();
+    expect(discoveries).to.equal(0);
+    publicLesson = false;
+    await assert.rejects(write(), { error: 403, reason: 'Course-assigned history requires courseAssignment context' });
+    expect(discoveries).to.equal(1);
+    expect(insertedHistory).to.have.length(1);
+  });
+
+  it('reads current condition identity without retaining a stale learner state', async function() {
+    let root = 'root-tdf';
+    let reads = 0;
+    const { deps, insertedHistory } = createAssignedRootDeps({
+      canViewDashboardTdf: () => true,
+      GlobalExperimentStates: { findOneAsync: async (selector: any, options: any) => {
+        expect(selector.tdfDeletedAt).to.deep.equal({ $exists: false });
+        expect(options.fields).to.deep.equal({ TDFId: 1, 'experimentState.experimentTarget': 1 });
+        reads++;
+        return { TDFId: root };
+      } },
+    });
+    const methods = createAnalyticsMethods(deps as any);
+    const write = () => methods.insertHistory.call({ userId: 'learner-1' }, createHistoryRecord({ TDFId: 'child-tdf' }));
+    await write();
+    root = 'deleted-root';
+    await assert.rejects(write(), { error: 404 });
+    expect(reads).to.equal(2);
+    expect(insertedHistory).to.have.length(1);
+  });
+
+  it('selects the last SPARC attempt inside the requested page without limiting its transitions', async function() {
+    const { deps } = createAnalyticsDeps({ Histories: {
+      findOneAsync: async (selector: any, options: any) => {
+        expect(selector).to.include({ userId: 'learner-1', TDFId: 'tdf-1', 'sparc.pageKey': 'second', levelUnit: 2 });
+        expect(selector['sparc.activeLearning']).to.deep.equal({ $in: [null, false] });
+        expect(options.sort).to.deep.equal({ time: -1, recordedServerTime: -1, eventId: -1 });
+        return { sessionID: 'latest' };
+      },
+      find: (selector: any, options: any) => {
+        expect(selector).to.include({ 'sparc.pageKey': 'second', sessionID: 'latest', userId: 'learner-1', TDFId: 'tdf-1' });
+        expect(options).not.to.have.property('limit');
+        expect(options.sort).to.deep.equal({ time: 1, recordedServerTime: 1, eventId: 1 });
+        return { fetchAsync: async () => [{ sessionID: 'latest' }] };
+      },
+    } });
+    const methods = createAnalyticsMethods(deps as any);
+    const read = (options: any) => methods.getSparcHistoryForUnit.call({ userId: 'learner-1' }, 'learner-1', 'tdf-1', 2, options);
+    expect(await read({ replayPageKey: 'second' })).to.deep.equal([{ sessionID: 'latest' }]);
+    await assert.rejects(read({ replayPageKey: 'second', worksheetPageKey: 'first', worksheetCheckpointIndex: 1 }), { error: 400 });
+  });
+
+  it('streams all active observations in order, including aliases, within the authorized model scope', async function() {
+    const { deps } = createAnalyticsDeps({ Histories: { rawCollection: () => ({
+      async *find(selector: any, options: any) {
+        expect(selector).to.include({ userId: 'learner-1', TDFId: 'tdf-1', levelUnit: 2 });
+        expect(options.sort).to.deep.equal({ time: 1 });
+        expect(options.projection).not.to.have.property('responseValue');
+        expect(options.projection).not.to.have.property('sparc');
+        expect(options.projection['sparc.practiceObservation.practiceDurationMs']).to.equal(1);
+        yield { clusterKC: ' Übung ', time: 1 };
+        yield { clusterKC: 'inactive', time: 2 };
+        yield { KCCluster: 3, time: 3 };
+        yield { clusterKC: 'übung', time: 4 };
+      },
+    }) } });
+    const methods = createAnalyticsMethods(deps as any);
+    const read = (activeClusterKCs: any) => methods.getLearningHistoryForUnit.call(
+      { userId: 'learner-1' }, 'learner-1', 'tdf-1', 2, true, { activeClusterKCs });
+    expect((await read(['übung', '3'])).map(row => row.time)).to.deep.equal([1, 3, 4]);
+    expect(await read([])).to.deep.equal([]);
+    await assert.rejects(read([{ $ne: 'inactive' }]), { error: 400 });
+  });
+
   it('allows Practice history for an independently accessible lesson that is also assigned', async function() {
     const { deps, insertedHistory } = createAssignedRootDeps({ canViewDashboardTdf: () => true });
     const methods = createAnalyticsMethods(deps as any);

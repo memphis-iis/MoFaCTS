@@ -161,7 +161,7 @@ const MANAGEMENT_ROUTE_PRESENTATION_POLICIES = [
     load: () => import('../../views/experimentSetup/classEdit') },
   { routeName: 'client.courses', path: '/courses', template: 'courses', titleKey: 'home.courses', chromeMode: 'app', requiresAuth: true,
     serverSurfaceIds: [
-      'method:ensureDashboardCacheCurrent', 'method:getLearnerCoursesSnapshot', 'method:getTdfById',
+      'method:getLearnerCoursesSnapshot', 'method:getTdfById',
       'method:getProgressiveAssignmentLaunch', 'method:addUserToTeachersClass', 'method:setUserLoginData',
     ],
     load: () => import('../../views/home/courses') },

@@ -22,15 +22,18 @@ function collection(initialRows: Row[] = []) {
   const rows = initialRows.map((row) => ({ ...row }));
   const writes: Row[] = [];
   let findCount = 0;
+  const projections: Row[] = [];
   return {
     rows,
     writes,
     findCount: () => findCount,
+    projections,
     find(selector: Row = {}) {
       findCount += 1;
       return { fetchAsync: async () => rows.filter((row) => matches(row, selector)) };
     },
-    async findOneAsync(selector: Row) {
+    async findOneAsync(selector: Row, options: Row = {}) {
+      if (options.fields) projections.push(options.fields);
       return rows.find((row) => matches(row, selector)) || null;
     },
     async updateAsync(selector: Row, modifier: Row, options: Row = {}) {
@@ -74,6 +77,7 @@ function fixture(options: {
     title: 'Lesson', order: 0, releaseAt: null, dueAt: null, required: true, ...options.assignment,
   }]);
   const cache = collection(options.cache);
+  const dashboard = collection([{ userId, tdfStats: {} }]);
   const log: unknown[][] = [];
   const helpers = createCourseLearnerSnapshotCacheHelpers({
     Courses: courses,
@@ -82,7 +86,7 @@ function fixture(options: {
     Assignments: assignments,
     Tdfs: collection(),
     usersCollection: collection([{ _id: 'teacher', username: 'Teacher' }]),
-    UserDashboardCache: collection(),
+    UserDashboardCache: dashboard,
     CourseLearnerSnapshotCache: cache,
     serverConsole: (...args) => { log.push(args); },
     now: () => now,
@@ -107,11 +111,43 @@ function fixture(options: {
       TDFId: id, title: 'Lesson', displayName: 'Lesson', fileName: 'lesson.json', tags: [], currentStimuliSetId: 'stimuli',
     }])),
   });
-  return { courses, assignments, cache, log, setTime: (time: number) => { now = time; },
+  return { courses, assignments, cache, dashboard, log, setTime: (time: number) => { now = time; },
     read: () => helpers.ensureLearnerCoursesSnapshot(userId) };
 }
 
 describe('course learner snapshot temporal validity', function() {
+  it('joins updated and reset metrics without rebuilding metadata or persisting over an invalidation', async function() {
+    const test = fixture();
+    await test.read();
+    const snapshot = test.cache.rows[0]!.snapshot;
+    const member = { TDFId: 'lesson' };
+    snapshot.publicCourses.push({ assignments: [{
+      assignmentType: 'progressive', memberTdfIds: ['lesson', 'other'], members: [member, { TDFId: 'other' }],
+    }] });
+    const dashboard = test.dashboard.rows[0]!;
+    dashboard.lastUpdated = new Date(START + 1000);
+    dashboard.tdfStats = { lesson: { totalTrials: 4, totalTimeMs: 90000, totalTimeMinutes: 1.5, totalSessions: 1 } };
+    for (const attempts of [4, 0]) {
+      if (!attempts) dashboard.tdfStats = {};
+      const result = await test.read();
+      expect(result.source).to.equal('cache');
+      const lesson = result.assignedCourses[0]!.assignments[0]!;
+      const progressive = result.publicCourses[0]!.assignments[0]!;
+      if (lesson.assignmentType !== 'lesson' || progressive.assignmentType !== 'progressive') throw new Error('Missing assignments');
+      expect(lesson.progress.attempts).to.equal(attempts);
+      expect(progressive.members[0]!.progress.attempts).to.equal(attempts);
+      expect(progressive.members[1]!.progress.attempts).to.equal(0);
+    }
+    expect(test.courses.findCount()).to.equal(1);
+    expect(test.cache.writes).to.have.length(1);
+    expect(member).not.to.have.property('progress');
+    const progressFields = Object.keys(test.dashboard.projections.at(-1)!);
+    expect(progressFields).to.include('tdfStats.lesson.totalTimeMs');
+    expect(progressFields).not.to.include('tdfStats.lesson');
+    expect(progressFields).not.to.include('tdfStats.lesson.practicedItemKeys');
+    expect(progressFields).not.to.include('tdfStats.lesson.sessionDateKeys');
+  });
+
   it('keeps lessons needing identity repair unavailable for enrolled learners and staff previews', async function() {
     for (const options of [{}, { userId: 'teacher', enrolled: false, roles: ['teacher'] }, { enrolled: false, roles: ['admin'] }]) {
       const snapshot = await fixture({ ...options, repairRequired: true }).read();

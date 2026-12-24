@@ -16,13 +16,17 @@ import type {
 } from '../../common/learnerAnalytics.contracts';
 import { validateConditionFamilyTutor } from '../../common/lib/tdfIdentityContract';
 
+import { practiceLessonSelector } from '../lib/contentAccessPolicy';
+import type { HistorySourceCheckpoint } from '../lib/historyCommitStorage';
+
 const ANALYTICS_HISTORY_PAGE_SIZE = 1000;
-const HISTORY_CURSOR_VERSION = 2;
+const HISTORY_CURSOR_VERSION = 3;
 
 type LearnerAnalyticsDeps = {
   Meteor: any;
   Tdfs: any;
   Histories: any;
+  readHistorySource: (userId: string) => Promise<HistorySourceCheckpoint>;
   StimulusCrowdStats: any;
   getPracticeDashboardSnapshot: (context: any) => Promise<any>;
   getStimuliSetById: (stimuliSetId: string | number) => Promise<Record<string, unknown>[]>;
@@ -36,11 +40,10 @@ type AuthorizedLessonContext = {
   tdfIds: string[];
 };
 
-type HistoryCursor = {
+type HistoryCursor = HistorySourceCheckpoint & {
   version: typeof HISTORY_CURSOR_VERSION;
   rootTdfId: string;
   familyDigest: string;
-  upperId: string;
   afterId: string;
 };
 
@@ -112,8 +115,10 @@ function decodeCursor(value: unknown): HistoryCursor {
     throw new Error('Learner analytics history cursor is invalid.');
   }
   const cursor = parsed as Partial<HistoryCursor>;
-  if (cursor.version !== HISTORY_CURSOR_VERSION || typeof cursor.rootTdfId !== 'string'
-    || typeof cursor.familyDigest !== 'string' || typeof cursor.upperId !== 'string' || typeof cursor.afterId !== 'string') {
+  if (!cursor || cursor.version !== HISTORY_CURSOR_VERSION || typeof cursor.rootTdfId !== 'string'
+    || typeof cursor.familyDigest !== 'string' || typeof cursor.afterId !== 'string' || !cursor.afterId
+    || !Number.isSafeInteger(cursor.sequence) || Number(cursor.sequence) < 0
+    || !Number.isSafeInteger(cursor.repairRevision) || Number(cursor.repairRevision) < 0) {
     throw new Error('Learner analytics history cursor has an invalid shape.');
   }
   return cursor as HistoryCursor;
@@ -136,14 +141,29 @@ const FAMILY_FIELDS = {
 async function authorizeLesson(
   deps: LearnerAnalyticsDeps, context: any, rootTdfId: string, read: 'source' | 'history',
 ): Promise<AuthorizedLessonContext> {
-  const practiceSnapshot = await deps.getPracticeDashboardSnapshot(context);
-  const practiceLesson = (practiceSnapshot?.lessons || []).find((lesson: any) => String(lesson.TDFId) === rootTdfId);
-  if (!practiceLesson) throw new deps.Meteor.Error('not-authorized', 'The selected study set is not available to this learner');
+  // Only the initial response needs the Practice summary and learner settings.
+  // Later pages use the same independent grants and valid-parent exclusion.
+  const visibility = practiceLessonSelector(context.userId);
+  let practiceLesson;
+  if (read === 'source') {
+    const snapshot = await deps.getPracticeDashboardSnapshot(context);
+    practiceLesson = snapshot?.lessons?.find((lesson: any) => String(lesson.TDFId) === rootTdfId);
+    if (!practiceLesson) throw new deps.Meteor.Error('not-authorized', 'The selected study set is not available to this learner');
+  }
   const rootTdfDoc = await deps.Tdfs.findOneAsync(
-    { _id: rootTdfId },
+    { _id: rootTdfId, ...visibility },
     { fields: read === 'source' ? { ...FAMILY_FIELDS, ...MODEL_TDF_FIELDS } : FAMILY_FIELDS },
   );
-  if (!rootTdfDoc) throw new deps.Meteor.Error('not-found', 'The selected study set no longer exists');
+  if (!rootTdfDoc) throw new deps.Meteor.Error('not-authorized', 'The selected study set is not available to this learner');
+  if (read === 'history') {
+    const parents = await deps.Tdfs.find(
+      { ...visibility, 'content.tdfs.tutor.setspec.conditionTdfIds': rootTdfId }, { fields: FAMILY_FIELDS },
+    ).fetchAsync();
+    if (parents.some((parent: any) => {
+      const family = validateConditionFamilyTutor(parent?.content?.tdfs?.tutor, { requireCanonicalIds: true });
+      return !family.errors.length && family.conditionTdfIds.includes(rootTdfId);
+    })) throw new deps.Meteor.Error('not-authorized', 'The selected study set is not available to this learner');
+  }
   const family = validateConditionFamilyTutor(rootTdfDoc?.content?.tdfs?.tutor, { requireCanonicalIds: true });
   if (family.errors.length > 0) {
     throw new deps.Meteor.Error('invalid-state', 'The selected study set has an invalid condition-family identity contract');
@@ -151,35 +171,29 @@ async function authorizeLesson(
   return { practiceLesson, rootTdfDoc, tdfIds: [rootTdfId, ...family.conditionTdfIds] };
 }
 
-async function historySnapshotBounds(
-  deps: LearnerAnalyticsDeps,
-  userId: string,
-  tdfIds: string[],
-): Promise<{ upperId: string | null; rowCount: number }> {
-  const latest = (await deps.Histories.find(
-    { userId, TDFId: { $in: tdfIds }, ...operationalHistorySelector() },
-    { fields: { _id: 1 }, sort: { _id: -1 }, limit: 1 },
-  ).fetchAsync())[0];
-  const upperId = latest ? requireStringId(latest._id, 'upper history') : null;
-  const rowCount = upperId === null ? 0 : await deps.Histories.find({
-    userId,
-    TDFId: { $in: tdfIds },
-    _id: { $lte: upperId },
-    ...operationalHistorySelector(),
-  }).countAsync();
-  return { upperId, rowCount };
+// Random row IDs provide deterministic traversal only. The committed sequence
+// freezes membership. Unsequenced rows are part of the original baseline.
+function historySelector(userId: string, tdfIds: string[], source: HistorySourceCheckpoint) {
+  return {
+    userId, TDFId: { $in: tdfIds }, ...operationalHistorySelector(),
+    $or: [{ historySequence: { $exists: false } }, { historySequence: { $lte: source.sequence } }],
+  };
+}
+
+async function requireUnrepairedHistory(deps: LearnerAnalyticsDeps, userId: string, source: HistorySourceCheckpoint) {
+  const current = await deps.readHistorySource(userId);
+  if (source.repairRevision !== current.repairRevision || source.sequence > current.sequence) {
+    throw new deps.Meteor.Error('invalid-state', 'History changed. Reload the report.');
+  }
 }
 
 async function readHistoryPage(params: {
   deps: LearnerAnalyticsDeps; userId: string; rootTdfId: string; tdfIds: string[];
-  upperId: string | null; afterId?: string;
+  source: HistorySourceCheckpoint; afterId?: string;
 }): Promise<LearnerAnalyticsHistoryPage> {
-  if (!params.upperId) return { version: 1, rows: [], nextCursor: null };
   const rows = await params.deps.Histories.find({
-    userId: params.userId,
-    TDFId: { $in: params.tdfIds },
-    ...operationalHistorySelector(),
-    _id: { $lte: params.upperId, ...(params.afterId ? { $gt: params.afterId } : {}) },
+    ...historySelector(params.userId, params.tdfIds, params.source),
+    ...(params.afterId ? { _id: { $gt: params.afterId } } : {}),
   }, { fields: HISTORY_FIELDS, sort: { _id: 1 }, limit: ANALYTICS_HISTORY_PAGE_SIZE + 1 }).fetchAsync();
   const hasMore = rows.length > ANALYTICS_HISTORY_PAGE_SIZE;
   const pageRows = (hasMore ? rows.slice(0, ANALYTICS_HISTORY_PAGE_SIZE) : rows).map((row: Record<string, unknown>) => ({
@@ -195,18 +209,19 @@ async function readHistoryPage(params: {
       version: HISTORY_CURSOR_VERSION,
       rootTdfId: params.rootTdfId,
       familyDigest: familyDigest(params.tdfIds),
-      upperId: params.upperId,
+      sequence: params.source.sequence,
+      repairRevision: params.source.repairRevision,
       afterId: lastId as string,
     }) : null,
   };
 }
 
 async function resolveModelInput(params: {
-  deps: LearnerAnalyticsDeps; userId: string; authorized: AuthorizedLessonContext; upperId: string | null;
+  deps: LearnerAnalyticsDeps; userId: string; authorized: AuthorizedLessonContext; source: HistorySourceCheckpoint;
 }): Promise<LearnerAnalyticsModelInput | undefined> {
   const conditionIds = params.authorized.tdfIds.slice(1);
-  const latestCondition = conditionIds.length === 0 || !params.upperId ? null : (await params.deps.Histories.find(
-    { userId: params.userId, TDFId: { $in: conditionIds }, _id: { $lte: params.upperId }, ...operationalHistorySelector() },
+  const latestCondition = conditionIds.length === 0 ? null : (await params.deps.Histories.find(
+    historySelector(params.userId, conditionIds, params.source),
     { fields: { TDFId: 1 }, sort: { recordedServerTime: -1, _id: -1 }, limit: 1 },
   ).fetchAsync())[0];
   // A family root without a practiced condition has no runnable model.
@@ -251,11 +266,13 @@ export function createLearnerAnalyticsMethods(deps: LearnerAnalyticsDeps) {
       const rootTdfId = requireRootTdfId(request?.rootTdfId, deps.Meteor);
       const userId = String(this.userId);
       const authorized = await authorizeLesson(deps, this, rootTdfId, 'source');
-      const { upperId, rowCount } = await historySnapshotBounds(deps, userId, authorized.tdfIds);
-      const [historyPage, modelInput] = await Promise.all([
-        readHistoryPage({ deps, userId, rootTdfId, tdfIds: authorized.tdfIds, upperId }),
-        resolveModelInput({ deps, userId, authorized, upperId }),
+      const source = await deps.readHistorySource(userId);
+      const [rowCount, historyPage, modelInput] = await Promise.all([
+        deps.Histories.find(historySelector(userId, authorized.tdfIds, source)).countAsync(),
+        readHistoryPage({ deps, userId, rootTdfId, tdfIds: authorized.tdfIds, source }),
+        resolveModelInput({ deps, userId, authorized, source }),
       ]);
+      await requireUnrepairedHistory(deps, userId, source);
       return {
         version: 1,
         lesson: lessonSummary(authorized.practiceLesson),
@@ -279,17 +296,16 @@ export function createLearnerAnalyticsMethods(deps: LearnerAnalyticsDeps) {
         throw new deps.Meteor.Error('invalid-args', error instanceof Error ? error.message : 'Invalid history cursor');
       }
       const authorized = await authorizeLesson(deps, this, rootTdfId, 'history');
-      if (cursor.rootTdfId !== rootTdfId || cursor.familyDigest !== familyDigest(authorized.tdfIds) || cursor.afterId > cursor.upperId) {
+      if (cursor.rootTdfId !== rootTdfId || cursor.familyDigest !== familyDigest(authorized.tdfIds)) {
         throw new deps.Meteor.Error('invalid-args', 'The history cursor does not match the selected study set');
       }
-      return readHistoryPage({
-        deps,
-        userId: String(this.userId),
-        rootTdfId,
-        tdfIds: authorized.tdfIds,
-        upperId: cursor.upperId,
-        afterId: cursor.afterId,
+      const userId = String(this.userId);
+      await requireUnrepairedHistory(deps, userId, cursor);
+      const page = await readHistoryPage({
+        deps, userId, rootTdfId, tdfIds: authorized.tdfIds, source: cursor, afterId: cursor.afterId,
       });
+      await requireUnrepairedHistory(deps, userId, cursor);
+      return page;
     },
   };
 }

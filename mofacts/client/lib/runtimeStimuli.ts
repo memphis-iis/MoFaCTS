@@ -71,6 +71,9 @@ const currentMapping = createReactiveSnapshot(() => ({
   validatedClusters: null as RuntimeStimulusCluster[] | null,
 }));
 
+const currentAnswers = createReactiveSnapshot(() =>
+  Object.freeze(collectCurrentStimulusAnswers(Session.get('currentStimuliSet'))));
+
 const currentClusters = createReactiveSnapshot(
   () => getNestedStimulusClustersFromTdfFile({
     tdfFile: Session.get('currentTdfFile'),
@@ -83,6 +86,7 @@ const currentClusters = createReactiveSnapshot(
 );
 
 export function clearRuntimeStimulusCache(): void {
+  currentAnswers.clear();
   currentClusters.clear();
   currentMapping.clear();
 }
@@ -132,14 +136,13 @@ export function createStimClusterMapping(
   return createStimClusterMappingCore(stimCount, shuffleClusters, swapClusters, startMapping);
 }
 
-export function getAllCurrentStimAnswers(removeExcludedPhraseHints = false): string[] {
-  let answers = collectCurrentStimulusAnswers(Session.get('currentStimuliSet'));
+export function getAllCurrentStimAnswers(removeExcludedPhraseHints = false): readonly string[] {
+  const answers = currentAnswers.get();
   if (!removeExcludedPhraseHints) return answers;
   const currentCluster = getStimCluster(Number(Session.get('clusterIndex')) || 0);
   const currentStim = currentCluster.stims[Number(Session.get('whichStim')) || 0];
-  const exclusions = String(currentStim?.speechHintExclusionList || '').split(',');
-  answers = answers.filter((answer) => !exclusions.includes(answer));
-  return answers;
+  const exclusions = new Set(String(currentStim?.speechHintExclusionList || '').toLowerCase().split(','));
+  return answers.filter(answer => !exclusions.has(answer.toLowerCase()));
 }
 
 export function getStimAnswerDisplayCase(userAnswer: string): string {

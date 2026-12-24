@@ -37,6 +37,8 @@ export function createMethodFixture(rowCount = 0) {
   const historyQueries: Array<{ selector: any; options: any }> = [];
   let authorizationChecks = 0;
   let authorized = true;
+  const checkpoint = { sequence: 0, repairRevision: 0 };
+  let historyRead: (() => void) | undefined;
   const lesson = {
     TDFId: 'lesson',
     displayName: 'Lesson',
@@ -58,6 +60,7 @@ export function createMethodFixture(rowCount = 0) {
       let selected = rows.filter((row) => (
         row.userId === selector.userId
         && selector.TDFId.$in.includes(row.TDFId)
+        && (row.historySequence === undefined || row.historySequence <= selector.$or[1].historySequence.$lte)
         && (!selector._id?.$lte || row._id <= selector._id.$lte)
         && (!selector._id?.$gt || row._id > selector._id.$gt)
         && !(selector.$nor || []).some((clause: Record<string, unknown>) => Object.entries(clause).every(([key, value]) => row[key] === value))
@@ -74,7 +77,7 @@ export function createMethodFixture(rowCount = 0) {
         selected = selected.map(row => projectFixture(row, Object.keys(options.fields)));
       }
       return {
-        fetchAsync: async () => selected,
+        fetchAsync: async () => { historyRead?.(); return selected; },
         countAsync: async () => selected.length,
       };
     },
@@ -82,12 +85,19 @@ export function createMethodFixture(rowCount = 0) {
   const methods = createLearnerAnalyticsMethods({
     Meteor: { Error: MeteorError },
     Tdfs: {
-      findOneAsync: async ({ _id }: any, { fields }: any) => {
+      findOneAsync: async ({ _id, $or }: any, { fields }: any) => {
         tdfQueries.push({ _id, fields });
+        if ($or && !authorized) return null;
         return projectFixture(tdfs.get(_id), Object.keys(fields));
       },
+      find: (selector: any, { fields }: any) => ({ fetchAsync: async () => {
+        expect(selector.$or).to.deep.include({ ownerId: 'learner' });
+        return [...tdfs.values()].filter(tdf => tdf.content?.tdfs?.tutor?.setspec?.conditionTdfIds
+          ?.includes(selector['content.tdfs.tutor.setspec.conditionTdfIds'])).map(tdf => projectFixture(tdf, Object.keys(fields)));
+      } }),
     },
     Histories,
+    readHistorySource: async () => ({ ...checkpoint }),
     StimulusCrowdStats: { find: () => ({ fetchAsync: async () => [] }) },
     getPracticeDashboardSnapshot: async () => {
       authorizationChecks += 1;
@@ -105,6 +115,8 @@ export function createMethodFixture(rowCount = 0) {
     flatStimuli,
     methods,
     historyQueries,
+    checkpoint,
+    onHistoryRead(callback: () => void) { historyRead = callback; },
     get authorizationChecks() { return authorizationChecks; },
     revokeAuthorization() { authorized = false; },
   };
@@ -285,9 +297,10 @@ describe('learnerAnalyticsMethods', function() {
     if (!source.historyPage.nextCursor) throw new Error('Expected another history page');
 
     fixture.rows.push({
-      _id: '999999', userId: 'learner', TDFId: 'lesson', levelUnit: 0,
+      _id: '001000-extra', userId: 'learner', TDFId: 'lesson', levelUnit: 0, historySequence: 1,
       levelUnitType: 'model', outcome: 'correct', recordedServerTime: new Date().toISOString(),
     });
+    fixture.checkpoint.sequence = 1;
     const secondPage = await fixture.methods.getLearnerLessonAnalyticsHistoryPage.call(
       { userId: 'learner' },
       { rootTdfId: 'lesson', cursor: source.historyPage.nextCursor },
@@ -299,11 +312,43 @@ describe('learnerAnalyticsMethods', function() {
       expect(JSON.stringify(page)).not.to.contain('private-marker');
     }
     expect(secondPage.nextCursor).to.equal(null);
-    expect(fixture.authorizationChecks).to.equal(2);
+    expect(fixture.authorizationChecks).to.equal(1);
     expect(Object.keys(fixture.tdfQueries[1]!.fields).some(key => key.startsWith('rawStimuliFile'))).to.equal(false);
     expect(fixture.historyQueries.every(({ selector }) => selector.userId === 'learner')).to.equal(true);
     const pageQuery = fixture.historyQueries.find(({ options }) => options.limit === 1001);
     expect(pageQuery?.options.fields).to.not.have.property('userId');
+  });
+
+  for (const timing of ['before', 'during']) {
+    it(`rejects a repair ${timing} a continuation read, preserving the unsequenced baseline`, async function() {
+      const f = createMethodFixture(1001);
+      f.rows[1000]!.historySequence = 1;
+      f.checkpoint.sequence = 1;
+      const context = { userId: 'learner' };
+      const source = await f.methods.getLearnerLessonAnalyticsSource.call(context, { rootTdfId: 'lesson' });
+      expect(source.historyRowCount).to.equal(1001);
+      const cursor = source.historyPage.nextCursor!;
+      if (timing === 'before') f.checkpoint.repairRevision++;
+      else f.onHistoryRead(() => f.checkpoint.repairRevision++);
+      let error: any;
+      try { await f.methods.getLearnerLessonAnalyticsHistoryPage.call(context, { rootTdfId: 'lesson', cursor }); }
+      catch (caught) { error = caught; }
+      expect(error?.error).to.equal('invalid-state');
+    });
+  }
+
+  it('refuses further pages if a formerly independent lesson becomes a hidden child', async function() {
+    const f = createMethodFixture(1001);
+    const context = { userId: 'learner' };
+    const source = await f.methods.getLearnerLessonAnalyticsSource.call(context, { rootTdfId: 'lesson' });
+    const parent = familyRoot();
+    parent.content.tdfs.tutor.setspec.conditionTdfIds[0] = 'lesson';
+    f.tdfs.set('parent', { ...parent, _id: 'parent' });
+    let error: any;
+    try {
+      await f.methods.getLearnerLessonAnalyticsHistoryPage.call(context, { rootTdfId: 'lesson', cursor: source.historyPage.nextCursor! });
+    } catch (caught) { error = caught; }
+    expect(error?.error).to.equal('not-authorized');
   });
 
   it('rejects invalid cursors before reading another history page', async function() {
@@ -332,7 +377,7 @@ describe('learnerAnalyticsMethods', function() {
     const cursor = source.historyPage.nextCursor;
     if (!cursor) throw new Error('Expected another history page');
     const decoded = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
-    expect(decoded).to.have.keys(['version', 'rootTdfId', 'familyDigest', 'upperId', 'afterId']);
+    expect(decoded).to.have.keys(['version', 'rootTdfId', 'familyDigest', 'sequence', 'repairRevision', 'afterId']);
     expect(Object.values(decoded)).not.to.include('first');
     const request = { rootTdfId: 'lesson', cursor };
     const next = await fixture.methods.getLearnerLessonAnalyticsHistoryPage.call(context, request);

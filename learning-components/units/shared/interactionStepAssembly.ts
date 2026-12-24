@@ -2,6 +2,11 @@ import { applyDisplayFieldSubset } from '../../content/display/displayFieldSubse
 import type { UnitEngineSessionWriteKey } from '../UnitEngineSessionKeys';
 
 const blank = '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';
+const questionBlank = /_+/g;
+
+export function hasMultipleClozeBlanks(prompt: string): boolean {
+  return (prompt.match(questionBlank)?.length ?? 0) > 1;
+}
 
 export interface BuildPreparedInteractionStepOptions {
   readonly alternateDisplayIndex?: number;
@@ -112,9 +117,8 @@ export async function buildPreparedInteractionStepState(
   newExperimentState.originalQuestion = currentQuestion;
   newExperimentState.originalQuestion2 = currentQuestionPart2;
 
-  const regex = /([_])+/g;
   const formattedQuestion = currentQuestion
-    ? currentQuestion.replaceAll(regex, `<u>${blank + blank}</u>`)
+    ? currentQuestion.replaceAll(questionBlank, `<u>${blank + blank}</u>`)
     : '';
 
   dependencies.log('setUpCardQuestionAndAnswerGlobals2:', formattedQuestion, currentQuestionPart2);

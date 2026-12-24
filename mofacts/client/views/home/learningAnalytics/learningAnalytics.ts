@@ -23,16 +23,12 @@ type LearningAnalyticsTemplateInstance = {
 };
 
 async function continuePractice(launch: LearnerAnalyticsLaunchDescriptor): Promise<void> {
-  await selectTdf(
-    launch.rootTdfId,
-    launch.lessonName,
-    launch.currentStimuliSetId,
-    null,
-    null,
-    'learningAnalytics',
-    launch.isMultiTdf,
-    {},
-  );
+  await selectTdf({
+    currentTdfId: launch.rootTdfId,
+    currentStimuliSetId: launch.currentStimuliSetId,
+    how: 'learningAnalytics',
+    isMultiTdf: launch.isMultiTdf,
+  });
 }
 
 async function loadLessonAnalytics(

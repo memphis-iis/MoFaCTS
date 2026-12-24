@@ -131,6 +131,9 @@ function createDeps(overrides: Record<string, any> = {}) {
     Sections: collection,
     SectionUserMap: collection,
     Assignments: collection,
+    ensureDashboardCacheCurrent: async () => undefined,
+    withAssignmentTransaction: async (_ids: string[], _scope: unknown, work: (writes: any) => Promise<Set<string>>) =>
+      work(overrides.Assignments ?? collection),
     Tdfs: collection,
     DynamicAssets: collection,
     Histories: {
@@ -644,7 +647,9 @@ describe('course assignment metadata methods', function() {
   it('shows public courses as joinable but unavailable until section membership exists', async function() {
     const sectionUserMap = createMemoryCollection();
     const courseSnapshotCache = createMemoryCollection();
+    const prepared: unknown[] = [];
     const { methods } = createCourseService(createDeps({
+      ensureDashboardCacheCurrent: async (context: any) => { prepared.push(context.userId); },
       Courses: createMemoryCollection([
         { _id: 'course-public', courseName: 'Public Course', teacherUserId: 'teacher-1', semester: 'current', visibility: 'public', timezone: 'America/Chicago' },
       ]),
@@ -686,6 +691,7 @@ describe('course assignment metadata methods', function() {
 
     await methods.addUserToTeachersClass.call({ userId: 'student-user' }, 'teacher-1', 'section-a');
     const afterJoin = await methods.getLearnerCoursesSnapshot.call({ userId: 'student-user' });
+    expect(prepared).to.deep.equal(['student-user', 'student-user']);
     expect(afterJoin.publicCourses).to.deep.equal([]);
     expect(afterJoin.assignedCourses).to.have.length(1);
     const assignedCourse = afterJoin.assignedCourses[0];

@@ -114,7 +114,7 @@ async function conditionStimSetIdsForRefs(
 export function createTdfPublicationAccessResolver(deps: TdfPublicationAccessResolverDeps) {
     const lessonFamilies = createLessonFamilyResolver({ tdfs: deps.tdfs });
 
-    async function resolveAssetStimuliSetIds(userId: string) {
+    async function assetRootAccess(userId: string) {
         const [isAdmin, isTeacher, user] = await Promise.all([
             deps.roles.userIsInRoleAsync(userId, ['admin']),
             deps.roles.userIsInRoleAsync(userId, ['teacher']),
@@ -142,6 +142,20 @@ export function createTdfPublicationAccessResolver(deps: TdfPublicationAccessRes
             tdfQuery = { $or: visibilityTerms };
         }
 
+        return { tdfQuery, user };
+    }
+
+    async function findAccessibleAssetRoot(userId: string, rootTdfId: string) {
+        const { tdfQuery } = await assetRootAccess(userId);
+        return await deps.tdfs.findOneAsync(
+            { ...tdfQuery, _id: rootTdfId, tdfAvailability: { $ne: 'repair-required' } },
+            { fields: { _id: 1, stimuliSetId: 1, 'content.tdfs.tutor.setspec.condition': 1,
+                'content.tdfs.tutor.setspec.conditionTdfIds': 1 } },
+        );
+    }
+
+    async function resolveAssetStimuliSetIds(userId: string) {
+        const { tdfQuery, user } = await assetRootAccess(userId);
         const accessibleTdfs = await deps.tdfs.find(
             { ...tdfQuery, tdfAvailability: { $ne: 'repair-required' } },
             {
@@ -191,5 +205,5 @@ export function createTdfPublicationAccessResolver(deps: TdfPublicationAccessRes
         );
     }
 
-    return { resolveAssetStimuliSetIds };
+    return { resolveAssetStimuliSetIds, findAccessibleAssetRoot };
 }

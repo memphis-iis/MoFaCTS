@@ -8,7 +8,6 @@ import {
 export interface InitializeLearningModelStateParams {
   readonly numQuestions: number;
   readonly currentTdfId: any;
-  readonly currentTdfUnit: any;
   readonly currentUnitNumber: any;
   readonly stimClusters: any[];
   readonly getResponseKCMapForTdf: (tdfId: any) => Promise<Record<string, unknown>>;
@@ -18,7 +17,6 @@ export interface InitializeLearningModelStateParams {
   readonly normalizeResponseText: (rawResponse: unknown) => string;
   readonly setUpClusterList: (cards: any[]) => void;
   readonly initCardProbs: (overrideData: any) => void;
-  readonly resolveRuntimeConfig: (unit: any) => Record<string, unknown> | null;
   readonly unitLabel: string;
   readonly alertUser: (message: string) => void;
   readonly log: (level: number, ...args: unknown[]) => void;
@@ -48,7 +46,6 @@ export async function initializeLearningModelState(
   });
   const initCards = initialModelState.cards;
   const initResponses = initialModelState.responses;
-  const initProbs = initialModelState.probabilities;
 
   params.setUpClusterList(initCards);
   applyStimulusCrowdStatsToCards({
@@ -61,16 +58,11 @@ export async function initializeLearningModelState(
     responses: initResponses,
   });
 
-  params.log(2, 'initCards:', initCards, initProbs);
+  params.log(2, 'Initial card count', initCards?.length);
 
   if (!initCards || initCards.length === 0) {
-    const session = params.resolveRuntimeConfig(params.currentTdfUnit) || {};
-    const errorMsg = `${params.unitLabel} in unit "${params.currentTdfUnit.unitname}" (unit ${params.currentUnitNumber}) has no cards. ` +
-      `Check clusterlist configuration. ` +
-      `Clusterlist: "${session.clusterlist || 'MISSING'}", ` +
-      `NumQuestions: ${params.numQuestions}, ` +
-      `InitCards length: ${initCards ? initCards.length : 'null'}`;
-    params.log(1, '[Unit Engine] EMPTY MODEL ERROR:', errorMsg);
+    const errorMsg = `${params.unitLabel} in unit ${params.currentUnitNumber} has no cards. Check the cluster list.`;
+    params.log(1, '[Unit Engine]', errorMsg);
     params.alertUser(`${params.unitLabel} has no cards - check TDF clusterlist configuration`);
     throw new Error(errorMsg);
   }

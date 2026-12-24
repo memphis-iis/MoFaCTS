@@ -68,7 +68,14 @@ export function resolveDashboardTdfFileName(tdf: any) {
     || undefined;
 }
 
-export function buildDashboardStatsProjection(stats: DashboardTdfStats | undefined, totalPracticeItems: number | null) {
+// Listings need scalar progress only. Item and date key sets stay in the dashboard refresh owner.
+export const DASHBOARD_PROGRESS_FIELDS = [
+  'totalTrials', 'totalTimeMs', 'totalTimeMinutes', 'timeRecorded', 'lastPracticeTimestamp', 'lastPracticeDate',
+  'itemsPracticedApplies', 'itemsRecorded', 'itemsPracticedCount', 'accuracyApplies', 'overallAccuracy', 'totalSessions',
+] as const satisfies readonly (keyof DashboardTdfStats)[];
+export type DashboardProgress = Pick<DashboardTdfStats, typeof DASHBOARD_PROGRESS_FIELDS[number]>;
+
+export function buildDashboardStatsProjection(stats: DashboardProgress | undefined, totalPracticeItems: number | null) {
   if (!stats || (Number(stats.totalTrials || 0) <= 0 && stats.totalTimeMs <= 0)) {
     return {
       isUsed: false,

@@ -647,12 +647,12 @@ declare module 'meteor/ostrio:files' {
      * @param fileRef - The file object.
      * @param version - Optional file version.
      */
-    unlinkAsync(fileRef: FileObj, version?: string): Promise<FilesCollection>;
+    unlinkAsync(fileRef: FileObj, version?: string, requireUnlink?: boolean): Promise<FilesCollection>;
 
     /**
      * Asynchronously removes files/documents from the collection.
      * (Server override.)
      */
-    removeAsync<S>(selector: MeteorFilesSelector<S>): Promise<number>;
+    removeAsync<S>(selector: MeteorFilesSelector<S>, options?: { requireUnlink?: boolean }): Promise<number>;
   }
 }

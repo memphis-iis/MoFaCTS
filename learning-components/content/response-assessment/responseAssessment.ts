@@ -7,6 +7,7 @@ export type ResponseMatchKind = 'exact' | 'close' | 'phonetic' | 'incorrect' | '
 
 export interface ResponseAssessmentPolicy {
   readonly branchingEnabled: boolean;
+  readonly allowRepeatedClozeAnswer?: boolean;
   readonly allowPhoneticMatching: boolean;
   readonly checkOtherAnswers: boolean;
   readonly editDistanceThreshold: number;
@@ -27,6 +28,7 @@ export interface ResponseAssessmentResult {
   readonly isCorrect: boolean;
   readonly matchKind: ResponseMatchKind;
   readonly displayAnswer: string;
+  readonly repeatedClozeAnswer?: true;
   readonly authoredFeedback?: string;
   readonly branchWasClose?: boolean;
 }
@@ -69,11 +71,9 @@ export function buildClozeStudy(question: string, answer: string, branchingEnabl
   return question.replace(/___+/g, displayResponseAnswer(answer, branchingEnabled));
 }
 
-function matchesOtherAnswer(userAnswer: string, correctAnswer: string, policy: ResponseAssessmentPolicy): boolean {
-  const normalizedUser = normalizeLearnerResponseText(userAnswer, policy.normalization);
+function matchesOtherAnswer(normalizedUser: string, correctAnswer: string, policy: ResponseAssessmentPolicy): boolean {
   return (policy.otherAnswers ?? [])
-    .filter((answer) => answer !== correctAnswer)
-    .some((answer) => (answer.trim().split(';')[0] ?? '').trim().split('|')
+    .some((answer) => answer !== correctAnswer && (answer.trim().split(';')[0] ?? '').trim().split('|')
       .filter(Boolean)
       .some((alternative) => normalizeLearnerResponseText(alternative, policy.normalization) === normalizedUser));
 }
@@ -83,12 +83,12 @@ function matchLiteral(userAnswer: string, candidate: string, fullAnswer: string,
   const normalizedCandidate = normalizeLearnerResponseText(candidate, policy.normalization);
   if (normalizedUser === normalizedCandidate) return 'exact';
   if (!(policy.editDistanceThreshold > 0)) return 'incorrect';
-  if (policy.checkOtherAnswers && matchesOtherAnswer(normalizedUser, fullAnswer, policy)) return 'incorrect';
   const denominator = Math.max(normalizedUser.length, normalizedCandidate.length);
   const score = denominator === 0 ? 1 : 1 - editDistance(normalizedUser, normalizedCandidate) / denominator;
-  if (score >= policy.editDistanceThreshold) return 'close';
-  if (policy.allowPhoneticMatching && policy.phoneticMatch?.(normalizedUser, normalizedCandidate)) return 'phonetic';
-  return 'incorrect';
+  const close = score >= policy.editDistanceThreshold;
+  if (!close && !(policy.allowPhoneticMatching && policy.phoneticMatch?.(normalizedUser, normalizedCandidate))) return 'incorrect';
+  if (policy.checkOtherAnswers && matchesOtherAnswer(normalizedUser, fullAnswer, policy)) return 'incorrect';
+  return close ? 'close' : 'phonetic';
 }
 
 function matchExpression(expression: string, userAnswer: string, fullAnswer: string, policy: ResponseAssessmentPolicy): ResponseMatchKind {
@@ -132,21 +132,33 @@ function assessSingle(userAnswer: string, answer: string, originalAnswer: string
   return { isCorrect: false, matchKind: 'incorrect', displayAnswer };
 }
 
-export function assessLearnerResponse(input: ResponseAssessmentInput): ResponseAssessmentResult {
-  let primary = assessSingle(input.userInput.trim(), input.answer, input.originalAnswer, input.policy);
-  if (!primary.isCorrect && !isBranched(input.answer, input.policy)) {
-    const answerWordCount = input.answer.split(' ').length;
-    const userWords = input.userInput.split(' ');
-    for (const candidate of [
-      userWords.slice(0, answerWordCount).join(' '),
-      userWords.slice(answerWordCount).join(' '),
-    ]) {
-      const repeatedPart = assessSingle(candidate, input.originalAnswer, input.originalAnswer, input.policy);
-      if (repeatedPart.isCorrect) {
-        primary = repeatedPart;
-        break;
-      }
+function assessRepeatedClozeAnswer(input: ResponseAssessmentInput): ResponseAssessmentResult | undefined {
+  const { originalAnswer, policy } = input;
+  const words = normalizeLearnerResponseText(input.userInput, policy.normalization).split(/\s+/);
+  // Each blank represents the same complete answer, which can itself be a phrase.
+  for (const candidate of originalAnswer.split('|')) {
+    if (!candidate.trim()) continue;
+    const size = candidate.trim().split(/\s+/).length;
+    if (words.length < 2 * size || words.length % size !== 0) continue;
+    if (!words.every((word, index) => word === words[index % size])) continue;
+    const matchKind = matchLiteral(words.slice(0, size).join(' '), candidate, originalAnswer, policy);
+    if (matchKind !== 'incorrect') {
+      return {
+        isCorrect: true,
+        matchKind,
+        displayAnswer: displayResponseAnswer(originalAnswer, policy.branchingEnabled),
+        repeatedClozeAnswer: true,
+      };
     }
+  }
+  return undefined;
+}
+
+export function assessLearnerResponse(input: ResponseAssessmentInput): ResponseAssessmentResult {
+  const primary = assessSingle(input.userInput.trim(), input.answer, input.originalAnswer, input.policy);
+  if (input.policy.allowRepeatedClozeAnswer && primary.matchKind !== 'exact' && primary.matchKind !== 'branch') {
+    const repeated = assessRepeatedClozeAnswer(input);
+    if (repeated) return repeated;
   }
   if (primary.isCorrect || !input.originalAnswer) return primary;
 

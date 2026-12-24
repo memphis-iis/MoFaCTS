@@ -55,6 +55,9 @@ import { registerServerRuntime } from './runtime/serverRuntime';
 import { getResponseKCAnswerKey } from '../common/lib/responseKCAnswerKey';
 import { createServerUtilityHelpers } from './lib/serverUtilities';
 import { createTdfRuntimeLifecycleHelpers } from './lib/tdfRuntimeLifecycle';
+import { createPackageDeletionService } from './lib/packageDeletion';
+import { createAssignmentTransaction } from './lib/lessonReferences';
+import { MongoInternals } from 'meteor/mongo';
 import { createStimulusLookupHelpers, prepareStimuliSetForRuntime } from './lib/stimulusLookup';
 import { DEFAULT_AUDIO_SETTINGS } from '../common/personalAudioSettings';
 import { accountDiagnosticsPolicy } from './lib/participantSession';
@@ -168,7 +171,7 @@ const AssetsAny = Assets as unknown as { getTextAsync: (path: string) => Promise
 
 
 
-export { getTdfById, getHistoryByTDFID, getStimuliSetById, serverConsole, decryptData };
+export { getTdfById, getStimuliSetById, serverConsole, decryptData };
 
 /* jshint sub:true*/
 
@@ -374,8 +377,18 @@ const updateActiveThemeDocument = createUpdateActiveThemeDocument({
   usersCollection: MeteorAny.users,
 });
 
+const lessonCollections = {
+  startSession: () => MongoInternals.defaultRemoteCollectionDriver().mongo.client.startSession(),
+  lessons: Tdfs.rawCollection(),
+  assignments: Assignments.rawCollection(),
+  jobs: TdfMutationJobs.rawCollection(),
+};
 const { methods: publicCourseMethods, methodBindings: courseReadBindings, resolveAssignedRootTdfIdsForUser,
   invalidateCourseSnapshotsForCourse, invalidateCourseSnapshotsForAssignment } = createCourseService({
+  withAssignmentTransaction: createAssignmentTransaction({
+    ...lessonCollections, newId: () => Random.id(),
+    changed: () => new Meteor.Error(409, 'An assigned lesson changed. Reload before editing.'),
+  }),
   Roles,
   DynamicAssets,
   serverConsole,
@@ -385,6 +398,7 @@ const { methods: publicCourseMethods, methodBindings: courseReadBindings, resolv
   Assignments,
   Tdfs,
   UserDashboardCache,
+  ensureDashboardCacheCurrent: (context) => dashboardCacheMethods.ensureDashboardCacheCurrent.call(context),
   CourseLearnerSnapshotCache,
   Histories,
   itemSourceSentences,
@@ -398,10 +412,7 @@ const { methods: publicCourseMethods, methodBindings: courseReadBindings, resolv
   removeRuntimeTdfSecrets,
 });
 
-const {
-  deleteTdfRuntimeData,
-} = createTdfRuntimeLifecycleHelpers({
-  Assignments,
+const tdfRuntimeLifecycle = createTdfRuntimeLifecycleHelpers({
   archiveHistory: tdfId => archiveDashboardHistory(tdfId, {
     histories: Histories.rawCollection() as any,
     mutate: historyCommitStorage.mutate,
@@ -452,6 +463,16 @@ const {
   canonicalizeStimDisplayMediaRefs,
   canonicalizeFlatStimuliMediaRefs,
 } = mediaReferenceHelpers;
+
+const packageDeletion = createPackageDeletionService({
+  ...tdfRuntimeLifecycle,
+  ...lessonCollections,
+  assets: DynamicAssets.collection.rawCollection(),
+  removeAsset: selector => DynamicAssets.removeAsync(selector, { requireUnlink: true }),
+  storage: storageBoundary,
+  serverConsole,
+  scheduleRetry: (retry, delay) => Meteor.setTimeout(retry, delay),
+});
 
 const packageService = createPackageService({
   storageRoot: getLocalStoragePaths(Meteor.settings, process.env).dynamicAssetsPath,
@@ -532,6 +553,7 @@ const learnerAnalyticsMethods = createLearnerAnalyticsMethods({
   Meteor,
   Tdfs,
   Histories,
+  readHistorySource: historyCommitStorage.readSource,
   StimulusCrowdStats,
   getPracticeDashboardSnapshot: async (context) => (
     await dashboardCacheMethods.getPracticeDashboardSnapshot.call(context)
@@ -573,8 +595,6 @@ const analyticsRegistration = createAnalyticsMethodRegistration({
   getClassPerformanceByTdfWorkflow,
 
 });
-
-const { getHistoryByTDFID } = analyticsRegistration;
 
 const speechMethods = createSpeechMethods({
   serverConsole,
@@ -831,7 +851,7 @@ export const methods: any = {
     extractSrcFromHtml,
     getStimuliSetIdCandidates,
     findDynamicAssetsScopedBatch,
-    deleteTdfRuntimeData,
+    deletePackage: packageDeletion.deletePackage,
     getMethodAuthorizationDeps,
   }),
 
@@ -1399,6 +1419,7 @@ Meteor.startup(async function() {
     serverConsole(0, `[Backups] Marked ${interruptedBackupCount} interrupted backup job(s) as failed after server startup.`);
   }
   await runServerStartup({
+    initializePackageDeletion: packageDeletion.initialize,
     AuditLog,
     serverConsole,
     DynamicSettings,

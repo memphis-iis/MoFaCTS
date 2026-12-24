@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { lessonMediaIndex } from './lessonMediaIndex';
 
 import { PACKAGE_WRITE_OWNERSHIP, reconcileInterruptedTdfMutationJobs } from './tdfMutationRecovery';
 
@@ -102,7 +103,7 @@ describe('TDF mutation recovery', function() {
     });
     const tdfRestore = state.updates.find((entry) => entry.selector?._id === 'tdf-a');
     assert.deepEqual(tdfRestore.selector, { _id: 'tdf-a', packageWriteJobId: job._id, tdfRevision: 5 });
-    assert.deepEqual(tdfRestore.modifier.$set, { tdfRevision: 4, ...beforeImage });
+    assert.deepEqual(tdfRestore.modifier.$set, { tdfRevision: 4, ...beforeImage, mediaReferenceKeys: lessonMediaIndex(beforeImage) });
   });
 
   it('preserves an interrupted legacy job for review without touching content', async function() {

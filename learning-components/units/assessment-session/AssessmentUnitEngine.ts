@@ -63,7 +63,7 @@ export function createAssessmentUnitEngine(deps: CreateAssessmentUnitEngineDeps)
         throw new Error(`Schedule engine initImpl: unit at index ${curUnitNum} is null/undefined`);
       }
 
-      deps.log(2, 'creating schedule with params:', setSpec, curUnitNum, currUnit);
+      deps.log(2, 'Creating assessment schedule for unit', curUnitNum);
       const existingExperimentState = deps.getExperimentState();
       const hasPersistedSchedule = deps.hasScheduleArtifactForUnit(existingExperimentState, curUnitNum);
       const shouldReusePersistedSchedule = hasPersistedSchedule && !deps.getSessionValue('resetSchedule');
@@ -83,10 +83,8 @@ export function createAssessmentUnitEngine(deps: CreateAssessmentUnitEngineDeps)
       }
 
       if (!schedule.q || schedule.q.length === 0) {
-        const errorMsg = `Assessment session in unit "${currUnit.unitname}" (unit ${curUnitNum}) has no cards/questions. ` +
-          `Check clusterlist configuration in assessmentsession. ` +
-          `Schedule structure: ${JSON.stringify(schedule, null, 2)}`;
-        deps.log(1, '[Unit Engine] EMPTY SCHEDULE ERROR:', errorMsg);
+        const errorMsg = `Assessment unit ${curUnitNum} has no questions. Check the assessment cluster list.`;
+        deps.log(1, '[Unit Engine]', errorMsg);
         deps.alertUser('Assessment session has no questions - check TDF configuration');
         throw new Error(errorMsg);
       }
@@ -190,7 +188,7 @@ export function createAssessmentUnitEngine(deps: CreateAssessmentUnitEngineDeps)
 
     selectNextCard: async function(_indices: any, _curExperimentState: any) {
       const selection = await this.prepareNextScheduledCard();
-      deps.log(1, 'schedule selectNextCard', scheduleCursor, selection);
+      deps.log(1, 'schedule selectNextCard', scheduleCursor, Boolean(selection));
       if (!selection) {
         return;
       }

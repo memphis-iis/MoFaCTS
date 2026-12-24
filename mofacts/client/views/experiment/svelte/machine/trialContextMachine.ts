@@ -38,6 +38,7 @@ function resetTrialResponseState() {
 export const loadSelectedTrialIntoActiveContext = assign({
   currentDisplay: ({ context, event }: CardSelectionDoneArgs) => event.output?.currentDisplay || context.currentDisplay,
   questionDisplay: ({ context, event }: CardSelectionDoneArgs) => event.output?.currentDisplay || context.questionDisplay,
+  hasMultipleClozeBlanks: ({ event }: CardSelectionDoneArgs) => event.output?.hasMultipleClozeBlanks === true,
   currentAnswer: ({ context, event }: CardSelectionDoneArgs) => event.output?.currentAnswer || context.currentAnswer,
   originalAnswer: ({ context, event }: CardSelectionDoneArgs) => event.output?.originalAnswer || context.originalAnswer,
   buttonTrial: ({ context, event }: CardSelectionDoneArgs) => event.output?.buttonTrial ?? context.buttonTrial,
@@ -64,6 +65,7 @@ export const loadSelectedTrialIntoActiveContext = assign({
 export const commitPreparedTrialToActiveContext = assign({
   currentDisplay: ({ context }: MachineArgs) => getPreparedTrial(context)?.currentDisplay || context.currentDisplay,
   questionDisplay: ({ context }: MachineArgs) => getPreparedTrial(context)?.currentDisplay || context.questionDisplay,
+  hasMultipleClozeBlanks: ({ context }: MachineArgs) => getPreparedTrial(context)?.hasMultipleClozeBlanks === true,
   currentAnswer: ({ context }: MachineArgs) => String(getPreparedTrial(context)?.currentAnswer || context.currentAnswer || ''),
   originalAnswer: ({ context }: MachineArgs) => String(getPreparedTrial(context)?.originalAnswer || context.originalAnswer || ''),
   buttonTrial: ({ context }: MachineArgs) => getPreparedTrial(context)?.buttonTrial ?? context.buttonTrial,

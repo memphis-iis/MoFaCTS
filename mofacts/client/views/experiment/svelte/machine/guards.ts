@@ -6,7 +6,7 @@
 import { resolveLessonAudioPromptMode } from '../../../../lib/lessonAudioSettings';
 import { Meteor } from 'meteor/meteor';
 import { Session } from 'meteor/session';
-import { TRIAL_TYPES, SUPPORTED_TRIAL_TYPES, THRESHOLDS, ERROR_SEVERITY_MAP, ERROR_SEVERITY } from './constants';
+import { TRIAL_TYPES, SUPPORTED_TRIAL_TYPES, THRESHOLDS, ERROR_SEVERITY_MAP, ERROR_SEVERITY, isDrillTrialType } from './constants';
 import { hasAnswerFeedback } from '../utils/timeoutUtils';
 import { evaluateSrAvailability } from '../../../../lib/audioAvailability';
 import { getAudioPromptMode } from '../../../../lib/state/audioState';
@@ -115,7 +115,7 @@ export function isStudyTrial({ context }: ContentRuntimeMachineActorArgs): boole
  * @returns {boolean}
  */
 export function isDrillTrial({ context }: ContentRuntimeMachineActorArgs): boolean {
-  return [TRIAL_TYPES.DRILL, TRIAL_TYPES.FORCE_CORRECT, TRIAL_TYPES.TIMED_PROMPT].includes(context.testType || '');
+  return isDrillTrialType(context.testType);
 }
 
 /**

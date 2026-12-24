@@ -33,6 +33,36 @@ identity matches. A surviving lesson that uses the same stimulus set or refers
 to the file keeps it. Files with missing or conflicting upload information
 remain available for individual review.
 
+## Recovering an interrupted deletion
+
+The application verifies the entire selection before committing. A conflict
+leaves all lessons and assignments intact. Reload Content and review the
+current selection. A successful commit removes every member and any assignment
+that includes one, including a progressive assignment with other members.
+
+If cleanup is pending, the family has already been removed. The server retries
+automatically, starting after 30 seconds and increasing the delay up to 15
+minutes. Startup also resumes pending deletions. The server records the last
+completed step in a server-only `package-delete` job. It invalidates the
+affected course snapshots, archives histories in batches of up to 1,000 per
+learner, archives resume state and then removes eligible files. Retried steps
+preserve recorded archive times. A new installation receives new lesson IDs.
+
+Check `[Package deletion]` progress messages for the interrupted stage and
+pending count. If a failure persists, correct the storage or database issue
+and let the server retry. Keep the pending job intact. A completed job drops
+its plan and keeps a receipt for seven days. An unfinished job has no expiry.
+The automatically expiring `lesson-reference` records coordinate assignments,
+copies and deletion. They contain no lesson content or learner histories.
+
+The server indexes media references in tutor content, source stimuli and
+formatted stimuli. Uploads, editor saves, copies and upload rollbacks maintain
+the keys with the corresponding lesson write. Startup indexes older lessons in
+batches of 32 and skips completed documents on restart. Deletion uses these
+indexes and the stimulus-set index. Missing or incomplete keys, ambiguous
+filename matches and changes to the file identity protect the file. A failed
+filesystem or object-storage removal leaves the record available for retry.
+
 ## Existing uploads
 
 Normal application startup invokes `repairContentMediaIdentity` after interrupted

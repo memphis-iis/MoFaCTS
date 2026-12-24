@@ -1,3 +1,4 @@
+import type { createAssignmentTransaction } from '../lib/lessonReferences';
 import { commitCourseEdit } from '../lib/courseSectionEdit';
 import { COURSE_DELETE_VERIFICATION, COURSE_JOIN_VERIFICATION, COURSE_CREATE_VERIFICATION, COURSE_EDIT_VERIFICATION, COURSE_EXCEPTION_VERIFICATIONS, COURSE_ASSIGNMENT_SAVE_VERIFICATION, COURSE_READ_VERIFICATIONS } from '../../common/securityAudit/verificationCatalog';
 import type { MeteorMethodBinding } from '../securitySurfaces/registerMeteorMethods';
@@ -66,9 +67,11 @@ type CourseMethodsDeps = {
   Sections: CollectionLike;
   SectionUserMap: CollectionLike;
   Assignments: CollectionLike;
+  withAssignmentTransaction: ReturnType<typeof createAssignmentTransaction>;
   Tdfs: CollectionLike;
   DynamicAssets: Pick<CollectionLike, 'findOneAsync'>;
   UserDashboardCache?: CollectionLike;
+  ensureDashboardCacheCurrent: (context: MethodContext) => Promise<unknown>;
   CourseLearnerSnapshotCache?: CollectionLike;
   Histories: {
     findOneAsync: (selector: UnknownRecord, options?: UnknownRecord) => Promise<any>;
@@ -819,64 +822,43 @@ export function createCourseService(deps: CourseMethodsDeps) {
         throw new Meteor.Error(400, `${lessonTitle} cannot be used in a progressive assignment: ${reasons.join(' ')}`);
       }
     }
-    const keepIds = new Set<string>();
-    const now = new Date();
-    const changedAssignmentIds = new Set<string>();
-
-    for (const row of normalizedRows) {
-      const existing = row.assignmentId ? existingById.get(row.assignmentId) : undefined;
-      if (existing) {
-        keepIds.add(String(existing._id));
-        changedAssignmentIds.add(String(existing._id));
-        const assignmentFields = row.assignmentType === 'lesson'
-          ? { assignmentType: 'lesson', TDFId: row.TDFId }
-          : { assignmentType: 'progressive', title: row.title, memberTdfIds: row.memberTdfIds };
-        const previousMembers = existing.assignmentType === 'progressive'
-          ? { memberTdfIds: existing.memberTdfIds } : { TDFId: existing.TDFId };
-        const changed = await deps.Assignments.updateAsync(
-          { _id: existing._id, courseId: String(course._id), assignmentType: existing.assignmentType, ...previousMembers },
-          {
-            $set: {
-              ...assignmentFields,
-              order: row.order,
-              releaseAt: row.releaseAt,
-              dueAt: row.dueAt,
-              required: row.required,
-              updatedAt: now,
+    const changedAssignmentIds = await deps.withAssignmentTransaction(allTdfIds, scope, async assignments => {
+      const keepIds = new Set<string>();
+      const changedIds = new Set<string>();
+      const now = new Date();
+      for (const row of normalizedRows) {
+        const existing = row.assignmentId ? existingById.get(row.assignmentId) : undefined;
+        const fields = {
+          ...(row.assignmentType === 'lesson'
+            ? { assignmentType: 'lesson', TDFId: row.TDFId }
+            : { assignmentType: 'progressive', title: row.title, memberTdfIds: row.memberTdfIds }),
+          order: row.order, releaseAt: row.releaseAt, dueAt: row.dueAt, required: row.required, updatedAt: now,
+        };
+        if (existing) {
+          keepIds.add(String(existing._id));
+          changedIds.add(String(existing._id));
+          const previousMembers = existing.assignmentType === 'progressive'
+            ? { memberTdfIds: existing.memberTdfIds } : { TDFId: existing.TDFId };
+          const changed = await assignments.updateAsync(
+            { _id: existing._id, courseId: String(course._id), assignmentType: existing.assignmentType, ...previousMembers },
+            {
+              $set: fields,
+              $unset: row.assignmentType === 'lesson' ? { title: '', memberTdfIds: '' } : { TDFId: '' },
             },
-            $setOnInsert: {
-              createdAt: now,
-            },
-            $unset: row.assignmentType === 'lesson'
-              ? { title: '', memberTdfIds: '' }
-              : { TDFId: '' },
-          }
-        );
-        if (changed !== 1) throw new Meteor.Error(409, 'Course assignment changed during save. Reload before editing.');
-      } else {
-        const assignmentFields = row.assignmentType === 'lesson'
-          ? { assignmentType: 'lesson', TDFId: row.TDFId }
-          : { assignmentType: 'progressive', title: row.title, memberTdfIds: row.memberTdfIds };
-        const insertedId = await deps.Assignments.insertAsync({
-          courseId: String(course._id),
-          ...assignmentFields,
-          order: row.order,
-          releaseAt: row.releaseAt,
-          dueAt: row.dueAt,
-          required: row.required,
-          createdAt: now,
-          updatedAt: now,
-        });
-        if (insertedId) changedAssignmentIds.add(String(insertedId));
+          );
+          if (changed !== 1) throw new Meteor.Error(409, 'Course assignment changed during save. Reload before editing.');
+        } else {
+          changedIds.add(await assignments.insertAsync({ courseId: String(course._id), ...fields, createdAt: now }));
+        }
       }
-    }
-
-    for (const existing of existingRows) {
-      if (!keepIds.has(String(existing._id))) {
-        changedAssignmentIds.add(String(existing._id));
-        await deps.Assignments.removeAsync({ _id: existing._id, courseId: String(course._id) });
+      for (const existing of existingRows) {
+        if (!keepIds.has(String(existing._id))) {
+          changedIds.add(String(existing._id));
+          await assignments.removeAsync({ _id: existing._id, courseId: String(course._id) });
+        }
       }
-    }
+      return changedIds;
+    });
 
     await invalidateCourseSnapshotsForCourse(String(course._id), 'assignment-updated');
     for (const assignmentId of changedAssignmentIds) {
@@ -966,6 +948,7 @@ export function createCourseService(deps: CourseMethodsDeps) {
 
   async function getLearnerCoursesSnapshot(this: MethodContext): Promise<LearnerCoursesSnapshot> {
     const userId = snapshotPolicy.authorize(this);
+    await deps.ensureDashboardCacheCurrent(this);
     return await getCourseSnapshotCache().ensureLearnerCoursesSnapshot(userId);
   }
 
@@ -982,7 +965,7 @@ export function createCourseService(deps: CourseMethodsDeps) {
     if (!normalizedAssignmentId || !normalizedEndpointId) {
       throw new Meteor.Error(400, 'Progressive assignment and endpoint lesson are required');
     }
-    const snapshot = await getCourseSnapshotCache().ensureLearnerCoursesSnapshot(userId);
+    const snapshot = await getCourseSnapshotCache().ensureLearnerCoursesSnapshot(userId, 'launch');
     const visibleAssignments = [...snapshot.assignedCourses, ...snapshot.publicCourses]
       .flatMap((course) => course.assignments);
     const visibleAssignment = visibleAssignments.find((assignment) => assignment.assignmentId === normalizedAssignmentId);

@@ -13,6 +13,8 @@ import type { UploadedPackageFile } from '../lib/packageParser';
 import { processPackageUploadWorkflow } from '../lib/packageUpload';
 import { assertPackageConditionOwnership } from '../lib/packageTdfIdentity';
 import { PACKAGE_WRITE_OWNERSHIP } from '../lib/tdfMutationRecovery';
+import { lessonMediaIndex, mediaReferenceKeys } from '../lib/lessonMediaIndex';
+import { serializeLessonReferences } from '../lib/lessonReferences';
 import type { PackageUploadIntegrity, ProcessPackageUploadDeps } from '../lib/packageUploadShared';
 import type { createStorageBoundary } from '../lib/storageBoundary';
 import { validateAutoTutorContent } from '../../common/lib/autoTutorContract';
@@ -613,6 +615,7 @@ export function createPackageService(deps: PackageMethodsDeps) {
           stimuliSetId,
           rawStimuliFile: stimJSON,
           stimuli: formattedStims,
+          'mediaReferenceKeys.stimuli': mediaReferenceKeys(stimJSON, formattedStims),
         },
         $inc: { tdfRevision: 1 },
       },
@@ -733,6 +736,7 @@ export function createPackageService(deps: PackageMethodsDeps) {
     const setFields: UnknownRecord = {
       tdfFileName: packageJSON.fileName,
       content: tdfJSONtoUpsert,
+      mediaReferenceKeys: lessonMediaIndex({ content: tdfJSONtoUpsert, rawStimuliFile: stimJSON, stimuli: formattedStims }),
       ownerId: persistedOwnerId,
       packageFile: packageFile,
       packageAssetId: packageAssetId,
@@ -843,14 +847,18 @@ export function createPackageService(deps: PackageMethodsDeps) {
         tdfIdentityState: { status: 'valid', checkedAt: new Date() },
         tdfAvailability: 'available',
       };
+      const indexedFields = {
+        ...fields,
+        mediaReferenceKeys: lessonMediaIndex({ ...entry.previous, content: fields.content }),
+      };
       if (entry.previous) {
         const selector = previousRevision === 0
           ? { _id: entry.tdfId, $or: [{ tdfRevision: 0 }, { tdfRevision: { $exists: false } }] }
           : { _id: entry.tdfId, tdfRevision: previousRevision };
-        const updated = await deps.Tdfs.updateAsync(selector, { $set: fields, $inc: { tdfRevision: 1 } });
+        const updated = await deps.Tdfs.updateAsync(selector, { $set: indexedFields, $inc: { tdfRevision: 1 } });
         if (updated !== 1) throw new Meteor.Error('tdf-revision-conflict', `Private repository TDF ${entry.record.sourceFileName} changed during import.`);
       } else {
-        await deps.Tdfs.insertAsync({ _id: entry.tdfId, ...fields, tdfRevision: 1 });
+        await deps.Tdfs.insertAsync({ _id: entry.tdfId, ...indexedFields, tdfRevision: 1 });
       }
       results.push({ tdfId: entry.tdfId, stimuliSetId });
     }
@@ -942,7 +950,8 @@ export function createPackageService(deps: PackageMethodsDeps) {
     const updated = await deps.Tdfs.updateAsync(editorRevisionSelector(tdf), {
       $set: {
         rawStimuliFile: updatedRawStimuliFile,
-        stimuli: stimuliToSave
+        stimuli: stimuliToSave,
+        'mediaReferenceKeys.stimuli': mediaReferenceKeys(updatedRawStimuliFile, stimuliToSave),
       },
       $inc: { tdfRevision: 1 },
     });
@@ -1068,7 +1077,8 @@ export function createPackageService(deps: PackageMethodsDeps) {
 
     const updated = await deps.Tdfs.updateAsync(editorRevisionSelector(tdf), {
       $set: {
-        content: tdfContentToSave
+        content: tdfContentToSave,
+        'mediaReferenceKeys.content': mediaReferenceKeys(tdfContentToSave),
       },
       $inc: { tdfRevision: 1 },
     });
@@ -1129,6 +1139,7 @@ export function createPackageService(deps: PackageMethodsDeps) {
 
         const newName = `${baseName} (${nextNum})`;
         const members = [source, ...children];
+        await serializeLessonReferences(deps.TdfMutationJobs.rawCollection(), members.map(lesson => lesson._id), session);
         const newIds = new Map<string, string>(members.map(lesson => [lesson._id, `tdf_${randomBytes(12).toString('hex')}`]));
         const newTdfId = newIds.get(sourceTdfId)!;
         const ownerMayKeepKeys = source.ownerId === userId;
@@ -1164,6 +1175,7 @@ export function createPackageService(deps: PackageMethodsDeps) {
           rootSettings.conditionTdfIds = family.conditionTdfIds.map(id => newIds.get(id)!);
           source.conditionCounts = family.conditionTdfIds.map(() => 0);
         }
+        for (const member of members) member.mediaReferenceKeys = lessonMediaIndex(member);
         await collection.insertMany(members, { session });
         return { newTdfId, newName };
       }, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });

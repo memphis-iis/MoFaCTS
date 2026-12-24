@@ -1,3 +1,4 @@
+import { activeHistoryClusterFilter } from '../../runtime/sharedModelPracticeIdentity';
 import { applyResumeModelState } from './resumeModelState';
 import type { LearningHistoryReadOptions } from '../../units/UnitEngineServerMethods';
 
@@ -53,29 +54,6 @@ function getResumeClusterKCs(cardProbabilities: any, stimClusters: any[]): Array
   return clusterKCs;
 }
 
-function normalizeClusterKey(value: unknown): string | null {
-  if (typeof value !== 'string' && typeof value !== 'number') {
-    return null;
-  }
-  const normalized = String(value).trim().toLowerCase();
-  return normalized ? normalized : null;
-}
-
-function filterHistoryRowsForActiveClusters(historyRows: any[], clusterKCs: Array<string | number>): any[] {
-  const activeClusterKeys = new Set(
-    clusterKCs
-      .map((clusterKC) => normalizeClusterKey(clusterKC))
-      .filter((clusterKC): clusterKC is string => clusterKC !== null),
-  );
-  if (activeClusterKeys.size === 0) {
-    return [];
-  }
-  return historyRows.filter((row) => {
-    const clusterKey = normalizeClusterKey(row?.clusterKC ?? row?.KCCluster);
-    return clusterKey !== null && activeClusterKeys.has(clusterKey);
-  });
-}
-
 export async function hydrateLearningSessionModelState(
   params: HydrateLearningSessionModelStateParams,
 ): Promise<void> {
@@ -87,8 +65,9 @@ export async function hydrateLearningSessionModelState(
     params.tdfId,
     params.currentUnitNumber,
     params.resetStudentPerformance,
+    { activeClusterKCs },
   );
-  const activeHistoryRows = filterHistoryRowsForActiveClusters(historyRows || [], activeClusterKCs);
+  const activeHistoryRows = historyRows.filter(activeHistoryClusterFilter(activeClusterKCs));
   const reconstructed = params.reconstructLearningStateFromHistory(activeHistoryRows, {
     allowResponseLessSparcModelPractice: params.allowResponseLessSparcModelPractice === true,
   });

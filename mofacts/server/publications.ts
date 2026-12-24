@@ -20,6 +20,7 @@ import {
 } from './lib/experimentTargetFamilyResolver';
 import { collectionMongoName } from '../common/collectionOwnership';
 import { courseLessonIdsForUser } from './lib/enrolledCourseLessons';
+import { resolveLessonAssetAccess } from './lib/lessonAssetAccess';
 import { DynamicSettings } from '../common/Collections';
 import { CLIENT_VERBOSITY_SETTING } from '../common/loggingSettings';
 import { themeRegistry } from './lib/themeRegistry';
@@ -94,6 +95,7 @@ export const DYNAMIC_ASSET_PUBLICATION_FIELDS = {
 };
 
 export const TDF_RUNTIME_SECRET_EXCLUSION_FIELDS = {
+    mediaReferenceKeys: 0,
     conditionAllocation: 0,
     'content.tdfs.tutor.setspec.speechAPIKey': 0,
     'content.tdfs.tutor.setspec.textToSpeechAPIKey': 0,
@@ -216,8 +218,26 @@ registerNamedPublication(Meteor, 'dashboardCache', {
 registerNamedPublication(Meteor, 'files.assets.all', {
     policy: { kind: 'authenticated', delivery: 'async' }, dataEgress: 'accessible-asset-metadata',
     verification: NAMED_PUBLICATION_VERIFICATIONS['files.assets.all'],
-}, async function() {
+}, async function(lessonScope?: unknown) {
+    if (lessonScope !== undefined) {
+        const { live, setIds } = await resolveLessonAssetAccess({
+            SectionUserMap, Sections, Courses, Assignments, Tdfs,
+            normalizeCanonicalId: normalizeOptionalStringId,
+            getMethodAuthorizationDeps: () => ({ userIsInRoleAsync: (userId, roles) => Roles.userIsInRoleAsync(userId, roles) }),
+            findAccessibleAssetRoot: tdfPublicationAccess.findAccessibleAssetRoot,
+        }, this.userId as string, lessonScope);
+        if (!setIds.length) return this.ready();
+        const files = DynamicAssets.collection.find(
+            { 'meta.stimuliSetId': { $in: setIds } }, { fields: DYNAMIC_ASSET_PUBLICATION_FIELDS },
+        );
+        if (live) return files;
+        for (const { _id, ...metadata } of await files.fetchAsync()) {
+            this.added(collectionMongoName('DynamicAssets'), _id, metadata);
+        }
+        return this.ready();
+    }
 
+    // Editors browse multiple packages. Learner routes always supply the exact lesson scope.
     const accessibleStimSetIds = await tdfPublicationAccess.resolveAssetStimuliSetIds(this.userId as string);
     // Course-only metadata is delivered once per subscription. A later file
     // change must not be streamed under a grant that may already have ended.

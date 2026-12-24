@@ -241,7 +241,6 @@ export async function createAdaptiveLogisticUnitEngine(
       await initializeLearningModelState({
         numQuestions: deps.getStimCount(),
         currentTdfId: deps.getSessionValue('currentTdfId'),
-        currentTdfUnit: deps.getSessionValue('currentTdfUnit'),
         currentUnitNumber: deps.getSessionValue('currentUnitNumber'),
         stimClusters,
         getResponseKCMapForTdf: deps.serverMethods.getResponseKCMapForTdf,
@@ -251,7 +250,6 @@ export async function createAdaptiveLogisticUnitEngine(
         normalizeResponseText: (rawResponse) => stripSpacesAndLowerCase(deps.getDisplayAnswerText(rawResponse as string)),
         setUpClusterList: (cards) => this.setUpClusterList(cards),
         initCardProbs,
-        resolveRuntimeConfig: config.resolveRuntimeConfig,
         unitLabel: config.unitLabel,
         alertUser: deps.alertUser,
         log: deps.log,

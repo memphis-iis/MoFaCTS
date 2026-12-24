@@ -9,6 +9,7 @@ import {
   evaluateAnswerService,
 } from './services';
 import { getMainTimeoutMs } from '../utils/timeoutUtils';
+import { buildFeedbackContent } from '../utils/feedbackTextBuilder';
 import {
   clearSparcRuntimeState,
   rememberSparcRuntimeHistoryRecord,
@@ -75,6 +76,37 @@ describe('machine services contracts', function() {
       isCorrect: false,
       matchText: 'Incorrect.',
     });
+  });
+
+  it('reminds learners only when they type the same answer repeatedly during multi-blank cloze practice', async function() {
+    const trial = {
+      currentAnswer: 'Paris',
+      originalAnswer: 'Paris',
+      userAnswer: 'Paris Paris Paris',
+      hasMultipleClozeBlanks: true,
+      source: 'keypress',
+      testType: 'd',
+      setspec: { lfparameter: 0 },
+    };
+    for (const testType of ['d', 'm', 'n']) {
+      const result = await evaluateAnswerService({ ...trial, testType });
+      expect(result).to.deep.equal({ isCorrect: true, matchText: 'Correct. You only need to type it once.' });
+      const rendered = buildFeedbackContent({
+        message: result.matchText, isCorrectAnswer: result.isCorrect,
+        correctLabelText: 'Right', incorrectLabelText: 'Wrong',
+      });
+      expect(rendered.feedbackText).to.equal('Right. You only need to type it once.');
+      expect(rendered.feedbackHtml).to.include('You only need to type it once.');
+    }
+    expect(await evaluateAnswerService({ ...trial, userAnswer: 'Paris' }))
+      .to.deep.equal({ isCorrect: true, matchText: 'Correct.' });
+    for (const change of [
+      { hasMultipleClozeBlanks: false }, { source: 'voice' }, { source: 'buttonClick' },
+      { buttonTrial: true }, { testType: 't' }, { testType: 's' }, { userAnswer: 'Paris London' },
+    ]) {
+      expect(await evaluateAnswerService({ ...trial, ...change }))
+        .to.deep.equal({ isCorrect: false, matchText: 'Incorrect.' });
+    }
   });
 
   it('delegates SPARC intent evaluation and preserves the machine payload shape', async function() {

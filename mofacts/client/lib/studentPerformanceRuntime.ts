@@ -1,4 +1,3 @@
-import { Meteor } from 'meteor/meteor';
 import { Session } from 'meteor/session';
 import { clientConsole } from './userSessionHelpers';
 import { meteorCallAsync } from './meteorAsync';
@@ -10,11 +9,6 @@ import { getNestedStimulusClustersFromTdfFile } from './runtimeStimuli';
 import { extractDelimFields, rangeVal } from './runtimeValueHelpers';
 import { applyAnswerToStudentPerformance } from '../../../learning-components/models/adaptive-logistic/studentPerformance';
 
-declare const UserDashboardCache: {
-  findOne: (query: { userId: string }) =>
-    | { tdfStats?: Record<string, { totalTimeMs?: unknown; totalTimeMinutes?: unknown }> }
-    | undefined;
-};
 type CurrentStudentPerformance = {
   count: number;
   numCorrect: number;
@@ -52,30 +46,6 @@ export function updateCurStudentPerformance(isCorrect: boolean, practiceTime: nu
   const updated = applyAnswerToStudentPerformance(curUserPerformance, isCorrect, practiceTime, testType);
   Session.set('constantTotalTime', updated.totalTimeDisplay);
   Session.set('curStudentPerformance', updated);
-}
-
-function getDashboardCacheTotalTimeMs(tdfId: string | null | undefined) {
-  if (typeof UserDashboardCache === 'undefined') {
-    return null;
-  }
-  const userId = Meteor.userId();
-  if (!userId || !tdfId) {
-    return null;
-  }
-  const cache = UserDashboardCache.findOne({ userId });
-  const stats = cache?.tdfStats?.[tdfId];
-  if (!stats) {
-    return null;
-  }
-  const totalTimeMs = Number(stats.totalTimeMs);
-  if (Number.isFinite(totalTimeMs)) {
-    return totalTimeMs;
-  }
-  const totalTimeMinutes = Number(stats.totalTimeMinutes);
-  if (Number.isFinite(totalTimeMinutes)) {
-    return totalTimeMinutes * 60000;
-  }
-  return null;
 }
 
 function addActiveClusterIndex(value: unknown, activeClusterIndexes: Set<number>) {
@@ -221,12 +191,8 @@ export async function setStudentPerformance(
     studentPerformance.stimsIntroduced = Number(historyPerformance.stimsIntroduced) || 0;
     studentPerformance.count = Number(historyPerformance.count) || 0;
   }
-  const divisor = studentPerformance.numCorrect + studentPerformance.numIncorrect
-  studentPerformance.percentCorrect = (divisor > 0) ? ((studentPerformance.numCorrect / divisor)*100).toFixed(2) + '%' : 'N/A';;
-  const cachedTotalTimeMs = getDashboardCacheTotalTimeMs(tdfId);
-  if (cachedTotalTimeMs !== null) {
-    studentPerformance.totalTime = cachedTotalTimeMs;
-  }
+  const divisor = studentPerformance.numCorrect + studentPerformance.numIncorrect;
+  studentPerformance.percentCorrect = divisor > 0 ? ((studentPerformance.numCorrect / divisor) * 100).toFixed(2) + '%' : 'N/A';
   studentPerformance.totalTimeDisplay = (studentPerformance.totalTime / (1000*60)).toFixed(1);
   Session.set('curStudentPerformance', studentPerformance);
   clientConsole(2, 'setStudentPerformance,output:', 'correct:', studentPerformance.numCorrect,

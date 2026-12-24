@@ -43,6 +43,13 @@ import { getActiveUiLocale } from '../../lib/interfaceLocaleState';
 export { UNIT_ENGINE_SESSION_READ_KEYS, UNIT_ENGINE_SESSION_WRITE_KEYS };
 export type { UnitEngineSessionReadKey, UnitEngineSessionWriteKey };
 
+function reportUnitBuildFailure(): void {
+  Session.set('uiMessage', {
+    text: translatePlatformString(getActiveUiLocale(), 'lesson.unitBuildFailed'),
+    variant: 'danger',
+  });
+}
+
 export interface AppUnitEngineRuntimeContext extends CreateUnitEngineDeps {
   readonly session: CreateUnitEngineDeps['session'] & {
     readonly allowedReadKeys: ReadonlySet<UnitEngineSessionReadKey>;
@@ -132,7 +139,7 @@ export function createAppUnitEngineRuntimeContext(): AppUnitEngineRuntimeContext
         ),
         getCurrentStimuliSet: () => Session.get('currentStimuliSet'),
         kcMultiple: KC_MULTIPLE,
-        reportUnitBuildFailure: () => alert(translatePlatformString(getActiveUiLocale(), 'lesson.unitBuildFailed')),
+        reportUnitBuildFailure,
         log: (level, ...args) => clientConsole(level, ...args),
       }),
       getHiddenItems,
@@ -164,7 +171,7 @@ export function createAppUnitEngineRuntimeContext(): AppUnitEngineRuntimeContext
       createExperimentState,
     },
     uiAlerts: {
-      alertUser: (message) => alert(message),
+      alertUser: reportUnitBuildFailure,
     },
     logging: {
       log: (level, ...args) => clientConsole(level, ...args),

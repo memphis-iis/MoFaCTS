@@ -1,6 +1,7 @@
 import { prepareEditorProviderKeyChanges } from '../../common/lessonProviderKeys';
 import assert from 'node:assert/strict';
 import { createPackageService } from './packageMethods';
+import { mediaReferenceKeys } from '../lib/lessonMediaIndex';
 
 function setup() {
   const doc: any = { _id: 'synthetic-lesson', tdfRevision: 7, stimuliSetId: 'synthetic-set',
@@ -105,6 +106,14 @@ describe('editor structural update confirmation', function() {
       assert.equal((await save({ expectedRevision: review.expectedRevision, confirmed: true })).success, true);
       assert.equal(h.doc.tdfRevision, 8);
       assert.equal(h.writes.length, 1);
+      const fields = h.writes[0].$set;
+      if (method === 'saveTdfContent') {
+        assert.deepEqual(fields['mediaReferenceKeys.content'], mediaReferenceKeys(fields.content));
+        assert.equal(fields['mediaReferenceKeys.stimuli'], undefined);
+      } else {
+        assert.deepEqual(fields['mediaReferenceKeys.stimuli'], mediaReferenceKeys(fields.rawStimuliFile, fields.stimuli));
+        assert.equal(fields['mediaReferenceKeys.content'], undefined);
+      }
     });
     it(`${method}: stale review and revoked authorization cannot write`, async function() {
       const h = setup();
