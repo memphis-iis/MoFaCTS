@@ -73,7 +73,7 @@ services:
       - mofacts
 
   mongodb:
-    image: ppavlikmemphis/mofacts-mini@sha256:d2c0f5885761fc3a073f0a36ab6b7d0a3feb3430af081d1114ed7f06a4c68e56
+    image: ppavlikmemphis/mofacts-mini@sha256:95151f99d448925e4005e5eefb4f5eb99447d9c8d7891c6795034b06d66a45f9
     restart: unless-stopped
     entrypoint:
       - /bin/bash
@@ -116,7 +116,7 @@ services:
       - mofacts
 
   mongodb-replica-init:
-    image: ppavlikmemphis/mofacts-mini@sha256:d2c0f5885761fc3a073f0a36ab6b7d0a3feb3430af081d1114ed7f06a4c68e56
+    image: ppavlikmemphis/mofacts-mini@sha256:95151f99d448925e4005e5eefb4f5eb99447d9c8d7891c6795034b06d66a45f9
     restart: "no"
     depends_on:
       mongodb:
