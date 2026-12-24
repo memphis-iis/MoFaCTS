@@ -26,9 +26,12 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
           cache: npm
           cache-dependency-path: mofacts/package-lock.json
+
+      - name: Match Meteor npm
+        run: npm install --global npm@11.20.0 --ignore-scripts --no-audit --no-fund
 
       - name: Verify dependency lockfile coverage before source capture
         working-directory: .
@@ -62,20 +65,20 @@ jobs:
           node mofacts/scripts/security-audit/qualification/sealCapture.mjs seal \
             '${{ steps.capture.outputs.workspace }}' "$GITHUB_WORKSPACE"
 
-      - name: Install Meteor 3.6.2
+      - name: Install Meteor 3.6.4
         working-directory: ${{ steps.capture.outputs.test_app }}
-        run: curl https://install.meteor.com/?release=3.6.2 | sh
+        run: curl https://install.meteor.com/?release=3.6.4 | sh
 
       - name: Assert framework toolchain
         working-directory: ${{ steps.capture.outputs.test_app }}
         run: |
-          test "$(meteor --version)" = "Meteor 3.6.2"
-          test "$(meteor node --version)" = "v26.13.1"
+          test "$(meteor --version)" = "Meteor 3.6.4"
+          test "$(meteor node --version)" = "v26.15.1"
           test "$(meteor npm --version)" = "11.20.0"
-          test "$(meteor node -p 'process.versions.undici')" = "8.12.4"
-          test "$(node --version)" = "v26.13.1"
+          test "$(meteor node -p 'process.versions.undici')" = "8.14.1"
+          test "$(node --version)" = "v26.15.1"
           test "$(npm --version)" = "11.20.0"
-          test "$(node -p 'process.versions.undici')" = "8.12.4"
+          test "$(node -p 'process.versions.undici')" = "8.14.1"
 
       - name: Install application dependencies
         working-directory: ${{ steps.capture.outputs.test_app }}
@@ -273,7 +276,7 @@ jobs:
           docker run --rm \
             --entrypoint /bin/sh \
             '${{ steps.image_build.outputs.image_reference }}' \
-            -c 'test "$(cat /opt/bundle/bundle/.node_version.txt)" = v26.13.1 && test "$(node --version)" = v26.13.1 && test "$(node -p process.versions.undici)" = 8.12.4 && ! command -v npm && ! command -v npx'
+            -c 'test "$(cat /opt/bundle/bundle/.node_version.txt)" = v26.15.1 && test "$(node --version)" = v26.15.1 && test "$(node -p process.versions.undici)" = 8.14.1 && ! command -v npm && ! command -v npx'
 
       - name: Reject standalone MongoDB topology
         working-directory: .

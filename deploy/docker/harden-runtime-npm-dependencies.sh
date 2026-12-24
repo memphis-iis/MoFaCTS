@@ -58,7 +58,7 @@ node -e '
 echo '[Function] Verify Meteor bundle versions before replacing runtime packages'
 assert_package_version "$EMAIL_NPM_ROOT/openpgp/package.json" '5.11.1'
 assert_package_version "$EMAIL_NPM_ROOT/nodemailer/package.json" '10.6.1'
-assert_package_version "$WEBAPP_NPM_ROOT/tmp/package.json" '0.2.3'
+assert_package_version "$WEBAPP_NPM_ROOT/tmp/package.json" '0.2.7'
 assert_package_version "$MINIFIER_CSS_NPM_ROOT/postcss/package.json" '8.5.1'
 assert_package_version "$MINIFIER_CSS_NPM_ROOT/nanoid/package.json" '3.3.15'
 assert_package_version "$MINIFIER_CSS_NPM_ROOT/source-map-js/package.json" '1.2.1'
@@ -75,14 +75,14 @@ assert_package_version "$DDP_NPM_ROOT/websocket-driver/package.json" '0.8.3'
 assert_package_version "$SOCKJS_NPM_ROOT/websocket-driver/package.json" '0.7.5'
 assert_package_version "$ACCOUNTS_NPM_ROOT/cross-spawn/package.json" '7.1.2'
 for owner in logging ecmascript ecmascript-runtime; do
-  assert_package_version "$SERVER_NPM_ROOT/$owner/node_modules/@babel/runtime/package.json" '7.20.7'
+  assert_package_version "$SERVER_NPM_ROOT/$owner/node_modules/@babel/runtime/package.json" '7.29.10'
 done
-for owner in ddp-server inter-process-messaging; do
-  assert_package_version "$SERVER_NPM_ROOT/$owner/node_modules/uuid/package.json" '11.1.1'
-done
+assert_package_version "$DDP_NPM_ROOT/uuid/package.json" '11.1.1'
 assert_package_version "$MINIFIER_CSS_NPM_ROOT/colord/package.json" '2.9.3'
 assert_package_version "$MINIFIER_CSS_NPM_ROOT/postcss-selector-parser/package.json" '6.1.4'
-assert_package_version "$WEBAPP_NPM_ROOT/cookie/package.json" '0.4.1'
+assert_package_version "$WEBAPP_NPM_ROOT/cookie/package.json" '0.7.2'
+assert_package_version "$SERVER_NPM_ROOT/react-fast-refresh/node_modules/semver/package.json" '7.5.4'
+assert_package_version "$SERVER_NPM_ROOT/modules/node_modules/semver/package.json" '7.6.3'
 
 echo '[Function] Install the locked runtime replacements with their own dependencies'
 cp -- "$REPLACEMENT_MANIFEST/package.json" "$REPLACEMENT_MANIFEST/package-lock.json" "$HARDENING_WORKDIR/"
@@ -90,10 +90,11 @@ npm ci --prefix "$HARDENING_WORKDIR" --install-strategy=nested --omit=dev \
   --ignore-scripts --no-audit --no-fund
 
 replace_package "$EMAIL_NPM_ROOT" openpgp
-replace_package "$WEBAPP_NPM_ROOT" tmp
 replace_package "$SOCKJS_NPM_ROOT" websocket-driver
-replace_package "$WEBAPP_NPM_ROOT" cookie
 replace_package "$MONGO_NPM_ROOT" mongodb
+for owner in react-fast-refresh modules; do
+  replace_package "$SERVER_NPM_ROOT/$owner/node_modules" semver
+done
 # Meteor installs the selector stack as siblings of SVGO. Replace those
 # actual files as well as the consumer, leaving one shared patched version.
 replace_package "$MINIFIER_CSS_NPM_ROOT" css-select

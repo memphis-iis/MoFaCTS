@@ -20,9 +20,8 @@ const carryVerification = 'RUN --mount=type=secret,id=mofacts_verification_bundl
 
 // Only previously declared, read-only stage inputs are admitted for the
 // two Meteor packages whose compiled loaders bind physical UUID paths.
-const compilerUuidMounts = ['ddp-server/3.6.2', 'inter-process-messaging/0.1.4'].map(owner =>
-  `--mount=type=bind,from=compiler_npm,source=/compiler-npm/node_modules/uuid,target=/root/.meteor/packages/${owner}/npm/node_modules/uuid`);
-const compilerUuidPrefix = `RUN ${compilerUuidMounts.join(' ')} cd $APP_SOURCE_FOLDER && `;
+const compilerUuidMount = '--mount=type=bind,from=compiler_npm,source=/compiler-npm/node_modules/uuid,target=/root/.meteor/packages/ddp-server/3.6.3/npm/node_modules/uuid';
+const compilerUuidPrefix = `RUN ${compilerUuidMount} cd $APP_SOURCE_FOLDER && `;
 
 /** Bounded relative-path metadata only; never source contents or absolute paths. */
 export function capturedSourceDifferences(before, after) {

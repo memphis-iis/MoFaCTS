@@ -24,13 +24,11 @@ audits its installed server bundle at the high threshold.
 
 ## Current maintenance findings
 
-The current source baseline is Meteor `3.6.1`, Node `26.13.1` and npm
-`11.20.0`. Node's bundled Undici is `8.12.4`, which fixes
-[`GHSA-xjj6-f33q-929c`](https://github.com/nodejs/undici/security/advisories/GHSA-xjj6-f33q-929c)
-in server `fetch()`. An npm override does not replace that built-in copy:
-verify `process.versions.undici` as well as the ordinary dependency tree.
-The builder and final image assert the supported runtime versions. These are
-source and verification contracts, not a claim about the deployed image.
+The source baseline is Meteor `3.6.4`, Node `26.15.1`, and npm `11.20.0`.
+Node `26.15.1` fixes the critical JSON parser vulnerability
+[CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability).
+The builder and release verification check Node's built-in Undici `8.14.1`
+through `process.versions.undici` and audit the application dependency tree.
 
 ### Historical audit snapshot
 
@@ -47,7 +45,7 @@ The underlying [braces advisory](https://github.com/advisories/GHSA-vfj7-8cjw-p6
 and [node-forge advisory](https://github.com/advisories/GHSA-86w9-cpqp-85rv)
 list no patched releases. At that time, forcing Rspack 2 or incompatible
 transitive majors into Meteor 3.5 would not have been a maintainable repair.
-The current supported Meteor 3.6.1 release owns Rspack 2 and is qualified through
+The supported Meteor 3.6 release line owns Rspack 2 and is qualified through
 the normal build, browser, and watcher gates.
 
 That audit snapshot also included bundled `pbkdf2` and the `sprintf-js` paths

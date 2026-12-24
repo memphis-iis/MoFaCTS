@@ -19,10 +19,10 @@ fi
 
 cd "$APP_DIR"
 
-test "$(meteor --version)" = "Meteor 3.6.2"
-test "$(meteor node --version)" = "v26.13.1"
+test "$(meteor --version)" = "Meteor 3.6.4"
+test "$(meteor node --version)" = "v26.15.1"
 test "$(meteor npm --version)" = "11.20.0"
-test "$(meteor node -p 'process.versions.undici')" = "8.12.4"
+test "$(meteor node -p 'process.versions.undici')" = "8.14.1"
 
 CURRENT_LOCK_HASH="$(sha256sum "$LOCKFILE" | awk '{print $1}')"
 INSTALLED_LOCK_HASH=""

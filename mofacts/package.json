@@ -184,7 +184,7 @@
     ]
   },
   "engines": {
-    "node": "26.13.1",
+    "node": "26.15.1",
     "npm": "11.20.0"
   },
   "packageManager": "npm@11.20.0",

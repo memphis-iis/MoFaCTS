@@ -2,7 +2,7 @@
 # Preserve the existing UID/GID, database layout and complete database tool set.
 # MoFaCTS owns this container integration; see the complete-system release guide.
 FROM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS go
-FROM node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS yaml
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS yaml
 WORKDIR /yaml
 RUN npm pack js-yaml@3.15.2 \
     && tar -xzf js-yaml-3.15.2.tgz
@@ -28,8 +28,10 @@ RUN go mod edit -require=golang.org/x/crypto@v0.59.0 -require=golang.org/x/net@v
     && go mod vendor \
     && ./make build
 
-FROM cgr.dev/chainguard/wolfi-base@sha256:2e22ccbdda930c47e6b315a6a41a7480c595fc0a0ddfadda0fad58b1edb86e54
-RUN apk update && apk upgrade && apk add --no-cache bash coreutils findutils jq curl libgcc numactl openssl dpkg procps \
+FROM cgr.dev/chainguard/wolfi-base@sha256:0832f44406b8c9adac5783a829e2cae1daa7a7f32f56e61135f13151995385fc
+# The official MongoDB binaries link OpenSSL 3. Wolfi also offers OpenSSL 4.
+RUN apk update && apk upgrade && apk add --no-cache bash coreutils findutils jq curl libgcc numactl \
+    openssl-3.6 openssl-3.6-libssl openssl-3.6-libcrypto dpkg procps \
     && mkdir -p /data/db /data/configdb /docker-entrypoint-initdb.d \
     && addgroup -g 999 mongodb && adduser -D -u 999 -G mongodb -h /data/db -s /bin/bash mongodb \
     && chown -R mongodb:mongodb /data/db /data/configdb

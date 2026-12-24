@@ -35,7 +35,9 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
+      - name: Match Meteor npm
+        run: npm install --global npm@11.20.0 --ignore-scripts --no-audit --no-fund
       - name: Verify source and prepare private workspace
         shell: bash
         run: |

@@ -1,4 +1,4 @@
-name: Meteor 3.6.2 Change Streams qualification
+name: Meteor 3.6.4 Change Streams qualification
 
 on:
   workflow_dispatch:
@@ -17,22 +17,25 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
           cache: npm
           cache-dependency-path: mofacts/package-lock.json
 
-      - name: Install stable Meteor 3.6.2
-        run: curl https://install.meteor.com/?release=3.6.2 | sh
+      - name: Match Meteor npm
+        run: npm install --global npm@11.20.0 --ignore-scripts --no-audit --no-fund
+
+      - name: Install stable Meteor 3.6.4
+        run: curl https://install.meteor.com/?release=3.6.4 | sh
 
       - name: Assert stable framework toolchain
         run: |
-          test "$(meteor --version)" = "Meteor 3.6.2"
-          test "$(meteor node --version)" = "v26.13.1"
+          test "$(meteor --version)" = "Meteor 3.6.4"
+          test "$(meteor node --version)" = "v26.15.1"
           test "$(meteor npm --version)" = "11.20.0"
-          test "$(meteor node -p 'process.versions.undici')" = "8.12.4"
-          test "$(node --version)" = "v26.13.1"
+          test "$(meteor node -p 'process.versions.undici')" = "8.14.1"
+          test "$(node --version)" = "v26.15.1"
           test "$(npm --version)" = "11.20.0"
-          test "$(node -p 'process.versions.undici')" = "8.12.4"
+          test "$(node -p 'process.versions.undici')" = "8.14.1"
 
       - name: Install dependencies and browser
         run: |

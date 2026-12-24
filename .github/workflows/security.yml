@@ -35,9 +35,12 @@ jobs:
       - name: Use pinned Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
           cache: npm
           cache-dependency-path: mofacts/package-lock.json
+
+      - name: Match Meteor npm
+        run: npm install --global npm@11.20.0 --ignore-scripts --no-audit --no-fund
 
       - name: Install source-test dependencies
         working-directory: mofacts
@@ -73,7 +76,10 @@ jobs:
       - name: Use pinned Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
+
+      - name: Match Meteor npm
+        run: npm install --global npm@11.20.0 --ignore-scripts --no-audit --no-fund
 
       - name: Audit locked dependencies
         run: node deploy/security-audit/run-security-checks.mjs --audit-job '${{ matrix.job }}'

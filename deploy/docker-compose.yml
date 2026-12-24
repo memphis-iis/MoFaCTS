@@ -140,7 +140,7 @@ services:
       - mofacts
 
   redis:
-    image: ppavlikmemphis/mofacts-mini@sha256:4c4a68661f6d715fdea91fbfe5c0f9db10fdb408689bb8097dd259bdcfae9685
+    image: ppavlikmemphis/mofacts-mini@sha256:1269aba16b12201f32218ed92fea8e790db8f7b5ff41a995a584e4fa5cbc327a
     restart: unless-stopped
     environment:
       MOFACTS_REDIS_PASSWORD: ${MOFACTS_REDIS_PASSWORD:?MOFACTS_REDIS_PASSWORD is required}

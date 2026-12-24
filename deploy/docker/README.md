@@ -41,10 +41,16 @@ build. Recheck the override against upstream requirements when changing SVGO.
 The [operator dependency checks](../security-audit/operator-security-checks.md#dependency-coverage)
 audit this lock independently from the application lock and the server bundle.
 
-Meteor 3.6.2 supplies WebSocket driver 0.8.3 to Faye and ships another
+Meteor 3.6.4 supplies WebSocket driver 0.8.3 to Faye and ships another
 copy under SockJS. The hardener verifies both upstream versions, replaces
 the 0.7.5 nested copy and checks module resolution from each consumer.
 An upstream layout or version change stops the build for review.
+
+The release supplies patched `cookie` and `tmp` in WebApp. The hardener checks
+those upstream copies and keeps the bundle's three affected `semver` 7 copies
+on the fixed `7.8.6` release. The server bundle install applies the pin to its
+own dependency tree. The hardener updates the copies bundled by Meteor Modules
+and React Fast Refresh.
 
 `ostrio:files@3.0.1` depends only on `eventemitter3` through npm; its obsolete
 `lodash` replacement was removed. Do not recreate that dependency or skip

@@ -4,9 +4,9 @@ MoFaCTS is actively used and stable enough for evaluation, research collaboratio
 
 ## Runtime Baseline
 
-- Node.js: `26.13.1` (bundled Undici `8.12.4`)
+- Node.js: `26.15.1` (bundled Undici `8.14.1`)
 - npm: `11.20.0`
-- Meteor: `3.6.2`
+- Meteor: `3.6.4`
 
 These versions are the contributor and CI baseline.
 

@@ -11,7 +11,7 @@ FROM source_inputs AS source_capture
 
 # Observe exact inputs before any npm/Meteor transformation. The existing pinned
 # Node image is also used by dependency/runtime stages. No tests run here.
-FROM node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS source_observation
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS source_observation
 ARG MOFACTS_SOURCE_SNAPSHOT_DIGEST_SHA256=
 ARG MOFACTS_SOURCE_REVISION=unknown
 ARG MOFACTS_SOURCE_INCLUDED_UNCOMMITTED_LOCAL_CHANGES=
@@ -28,10 +28,11 @@ RUN --mount=type=secret,id=mofacts_verification_bundle node /captured-source/mof
 # Meteor records physical npm entry points while compiling server packages.
 # Supply the locked UUID package at compilation so the emitted loader and
 # the packaged module use the same entry point.
-FROM node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS compiler_npm
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS compiler_npm
 WORKDIR /compiler-npm
 COPY --from=source_observation /captured-source/deploy/docker/runtime-npm/ ./
-RUN npm ci --install-strategy=nested --omit=dev --ignore-scripts --no-audit --no-fund
+RUN npm install --global npm@11.20.0 --ignore-scripts --no-audit --no-fund && \
+    npm ci --install-strategy=nested --omit=dev --ignore-scripts --no-audit --no-fund
 
 # This digest-pinned image bootstraps the Meteor CLI. From the application
 # directory, the CLI springboards to the exact release in .meteor/release;
@@ -69,14 +70,14 @@ RUN echo "[Function] Clean Meteor local cache" && \
 RUN cd $APP_SOURCE_FOLDER && \
     echo "[Function] Select project Meteor toolchain" && \
     sha256sum .meteor/release .meteor/packages .meteor/versions package.json package-lock.json > /tmp/mofacts-toolchain.sha256 && \
-    test "$(tr -d '\r' < .meteor/release)" = "METEOR@3.6.2" && \
-    test "$(meteor --version)" = "Meteor 3.6.2" && \
-    test "$(meteor node --version)" = "v26.13.1" && \
+    test "$(tr -d '\r' < .meteor/release)" = "METEOR@3.6.4" && \
+    test "$(meteor --version)" = "Meteor 3.6.4" && \
+    test "$(meteor node --version)" = "v26.15.1" && \
     test "$(meteor npm --version)" = "11.20.0" && \
-    test "$(meteor node -p 'process.versions.undici')" = "8.12.4" && \
+    test "$(meteor node -p 'process.versions.undici')" = "8.14.1" && \
     NODE_BIN="$(meteor node -p 'process.execPath')" && \
     echo "[Function] Link Meteor node binary for /usr/bin/env node" && \
-    test "$("$NODE_BIN" --version)" = "v26.13.1" && \
+    test "$("$NODE_BIN" --version)" = "v26.15.1" && \
     ln -sf "$NODE_BIN" /usr/local/bin/node
 
 # Function: install app npm dependencies used by Meteor build.
@@ -87,11 +88,10 @@ RUN cd $APP_SOURCE_FOLDER && \
     sha256sum --check /tmp/mofacts-toolchain.sha256
 
 # Review the Meteor-owned versions if an upstream package layout changes.
-RUN node -e 'for (const owner of ["ddp-server/3.6.2", "inter-process-messaging/0.1.4"]) { if (require("/root/.meteor/packages/" + owner + "/npm/node_modules/uuid/package.json").version !== "8.3.2") throw Error("Review Meteor UUID package " + owner) }'
+RUN node -e 'if (require("/root/.meteor/packages/ddp-server/3.6.3/npm/node_modules/uuid/package.json").version !== "8.3.2") throw Error("Review Meteor DDP UUID package")'
 
 # The read-only compiler inputs last only for this build instruction.
-RUN --mount=type=bind,from=compiler_npm,source=/compiler-npm/node_modules/uuid,target=/root/.meteor/packages/ddp-server/3.6.2/npm/node_modules/uuid \
-    --mount=type=bind,from=compiler_npm,source=/compiler-npm/node_modules/uuid,target=/root/.meteor/packages/inter-process-messaging/0.1.4/npm/node_modules/uuid \
+RUN --mount=type=bind,from=compiler_npm,source=/compiler-npm/node_modules/uuid,target=/root/.meteor/packages/ddp-server/3.6.3/npm/node_modules/uuid \
     cd $APP_SOURCE_FOLDER && \
     mkdir -p $APP_BUNDLE_FOLDER && \
     BUILD_LOG=/tmp/meteor-build.log && \
@@ -117,17 +117,18 @@ RUN --mount=type=bind,from=compiler_npm,source=/compiler-npm/node_modules/uuid,t
     exit 1
 
 
-# Use the exact Node release bundled by Meteor 3.6.2.
-FROM node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS bundle_deps_builder
+# Use the exact Node release bundled by Meteor 3.6.4.
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS bundle_deps_builder
 
 ENV APP_BUNDLE_FOLDER /opt/bundle
 ENV SCRIPTS_FOLDER /docker
 ARG ALPINE_PRIMARY_MIRROR=https://dl-cdn.alpinelinux.org/alpine
 ARG ALPINE_FALLBACK_MIRROR=https://dl-2.alpinelinux.org/alpine
 
-RUN test "$(node --version)" = "v26.13.1" && \
+RUN npm install --global npm@11.20.0 --ignore-scripts --no-audit --no-fund && \
+    test "$(node --version)" = "v26.15.1" && \
     test "$(npm --version)" = "11.20.0" && \
-    test "$(node -p 'process.versions.undici')" = "8.12.4"
+    test "$(node -p 'process.versions.undici')" = "8.14.1"
 
 # Function: install OS build dependencies for native module compilation.
 # These stay in this intermediate image and are excluded from final runtime image.
@@ -154,7 +155,7 @@ RUN cd $APP_BUNDLE_FOLDER/bundle/programs/server && \
     node -e 'const { dependencies: d } = require("./package.json"); if (d["node-gyp"] !== "10.2.0" || d["@mapbox/node-pre-gyp"] !== "2.0.3") throw Error("Review native rebuild dependency ownership")' && \
     npm pkg set "devDependencies.node-gyp=12.2.0" "devDependencies.@mapbox/node-pre-gyp=2.0.3" && \
     npm pkg delete "dependencies.node-gyp" "dependencies.@mapbox/node-pre-gyp" && \
-    npm pkg set "dependencies.underscore=1.13.8"
+    npm pkg set "dependencies.underscore=1.13.8" "dependencies.semver=7.8.6" 'overrides.semver@7=$semver'
 
 # Function: install server npm deps and run high-severity npm audit.
 # Do not force native modules to rebuild from source here; packages like argon2
@@ -172,7 +173,7 @@ RUN bash $SCRIPTS_FOLDER/build-meteor-npm-dependencies.sh && \
 
 # Start another Docker stage, so that the final image doesn't contain the layer with the build dependencies
 # See previous FROM line; this must match
-FROM node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS runtime
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS runtime
 
 ARG MOFACTS_SOURCE_REVISION=unknown
 LABEL org.opencontainers.image.revision=$MOFACTS_SOURCE_REVISION
@@ -202,11 +203,10 @@ COPY --from=bundle_deps_builder $SCRIPTS_FOLDER $SCRIPTS_FOLDER/
 # Function: copy app bundle with built dependencies from dependency builder stage.
 COPY --from=bundle_deps_builder $APP_BUNDLE_FOLDER/bundle $APP_BUNDLE_FOLDER/bundle/
 
-# Function: verify the bundle/runtime toolchain before removing npm.
-RUN test "$(cat "$APP_BUNDLE_FOLDER/bundle/.node_version.txt")" = "v26.13.1" && \
-    test "$(node --version)" = "v26.13.1" && \
-    test "$(npm --version)" = "11.20.0" && \
-    test "$(node -p 'process.versions.undici')" = "8.12.4"
+# Function: verify the exact Node runtime expected by the compiled bundle.
+RUN test "$(cat "$APP_BUNDLE_FOLDER/bundle/.node_version.txt")" = "v26.15.1" && \
+    test "$(node --version)" = "v26.15.1" && \
+    test "$(node -p 'process.versions.undici')" = "8.14.1"
 
 # Function: remove platform-specific binaries not needed in linux container runtime.
 RUN rm -rf $APP_BUNDLE_FOLDER/bundle/programs/server/npm/node_modules/@swc/core-darwin* \
