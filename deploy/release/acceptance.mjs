@@ -26,6 +26,10 @@ export function verifyPersonalExport(bytes, headers, expected) {
   if (!Buffer.isBuffer(bytes) || bytes.length === 0 || bytes.length > 16 * 1024 ** 2 || !expected
     || typeof expected.identity !== 'string' || !expected.identity || !Number.isSafeInteger(expected.minimumRows)
     || expected.minimumRows < 1 || !Array.isArray(expected.requiredEvents) || !expected.requiredEvents.length) throw Error('Private export expectation required');
+  if (expected.sparcPseudonym !== undefined && (typeof expected.sparcPseudonym !== 'string'
+    || !/^[a-f0-9]{55}$/.test(expected.sparcPseudonym) || expected.sparcPseudonym === expected.identity)) {
+    throw Error('Invalid bound SPARC export pseudonym');
+  }
   // Match the personal-history download contract. Hash the original bytes.
   if (bytes.length < 2 || bytes.length % 2 !== 0 || bytes[0] !== 0xff || bytes[1] !== 0xfe) {
     throw Error('Personal export must be BOM-marked UTF-16 little-endian TSV');
@@ -37,7 +41,10 @@ export function verifyPersonalExport(bytes, headers, expected) {
   const column = name => {
     const index = headers.indexOf(name); if (index < 0) throw Error('Required export column missing'); return index;
   };
-  if (rows.some(row => row[column('Anon Student Id')] !== expected.identity)) throw Error('Personal export account scope differs');
+  const identityColumn = column('Anon Student Id');
+  if (rows.some(row => row[identityColumn] !== expected.identity && row[identityColumn] !== expected.sparcPseudonym)) {
+    throw Error('Personal export account scope differs');
+  }
   for (const event of expected.requiredEvents) {
     if (!event || !Number.isFinite(Date.parse(event.atOrAfter)) || !['CORRECT', 'INCORRECT'].includes(event.outcome)
       || typeof event.input !== 'string') throw Error('Invalid observed trial expectation');

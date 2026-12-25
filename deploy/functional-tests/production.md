@@ -143,7 +143,12 @@ save/return/reload/resume and the normal personal-history download. The existing
 release policy selects saved-math restoration and actual video playback when
 required by the exact change inventory; the runner does not repeat those feature
 checks for an operation whose policy omits them. It checks the released UTF-16LE TSV schema,
-every account label, and the newly observed response. Public results contain
+every account label, and the newly observed response. The production runner binds
+SPARC rows to the authenticated test student's ordinary SPARC pseudonym. It
+derives that single label inside the exact running app container over the
+existing approved SSH route. The production key stays in the container. An
+unrelated label fails verification even if it has the same pseudonym format.
+Public results contain
 only check outcomes, timestamps, counts and hashes. Downloads and screenshots
 remain private. A successful download without parsed verification is not a pass.
 

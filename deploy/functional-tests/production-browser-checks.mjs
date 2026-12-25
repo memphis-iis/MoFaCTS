@@ -24,7 +24,7 @@ export function validateStudentBinding(binding, fixtures, input, requiredChecks 
 
 /** Real UI actions only. Fixture provisioning is a separate, explicit setup. */
 export async function checkProductionStudent({ browser, binding, fixtures, input, directory, revision, repository, requiredChecks,
-  preflight = false, progress = console.log }) {
+  resolveSparcPseudonym, preflight = false, progress = console.log }) {
   validateStudentBinding(binding, fixtures, input, requiredChecks);
   assert.match(revision, /^[a-f0-9]{40}$/);
   assert.ok(Array.isArray(requiredChecks), 'Release policy must supply required checks');
@@ -142,11 +142,13 @@ export async function checkProductionStudent({ browser, binding, fixtures, input
 
     phase = 'personal-history-export';
     await page.goto(PRODUCTION_ORIGIN + '/dataDownload', { waitUntil: 'domcontentloaded' });
+    const userId = await page.evaluate(() => globalThis.Meteor.userId());
+    const sparcPseudonym = await resolveSparcPseudonym(userId);
     const pending = page.waitForEvent('download', { timeout: 30000 });
     await page.locator('#ownHistoryDownloadButton').click();
     const download = await pending;
     const file = path.join(directory, 'personal-history.tsv'); await download.saveAs(file);
-    const expected = { identity: binding.username, minimumRows: 1, requiredEvents: [event] };
+    const expected = { identity: binding.username, sparcPseudonym, minimumRows: 1, requiredEvents: [event] };
     const exported = verifyPersonalExport(await fs.readFile(file), exportHeaders(repository, revision), expected);
     await retain('export-expectation.json', expected); await retain('export-verification.json', exported);
     await pass('personal-history-export');

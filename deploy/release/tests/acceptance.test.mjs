@@ -21,6 +21,17 @@ test('export verification checks the downloaded records and account without emit
   assert.throws(() => verifyPersonalExport(bytes, headers, { ...expected, requiredEvents: [{ ...expected.requiredEvents[0], input: 'absent' }] }));
 });
 
+test('export scope accepts the bound student SPARC label and rejects another pseudonym', () => {
+  const headers = ['Anon Student Id', 'Outcome', 'Input', 'Time'];
+  const label = 'a'.repeat(55);
+  const rows = '\ufeff' + headers.join('\t') + `\nstudent\tCORRECT\tred\t1000\n${label}\tCORRECT\tblue\t2000\n`;
+  const expected = { identity: 'student', sparcPseudonym: label, minimumRows: 2,
+    requiredEvents: [{ outcome: 'CORRECT', input: 'red', atOrAfter: '1970-01-01T00:00:00.500Z' }] };
+  assert.equal(verifyPersonalExport(Buffer.from(rows, 'utf16le'), headers, expected).records, 2);
+  assert.throws(() => verifyPersonalExport(Buffer.from(rows.replace(label, 'b'.repeat(55)), 'utf16le'), headers, expected), /scope/);
+  assert.throws(() => verifyPersonalExport(Buffer.from(rows, 'utf16le'), headers, { ...expected, sparcPseudonym: 'student' }), /pseudonym/);
+});
+
 test('health alone, stale browser checks and unverified exports cannot close acceptance', () => {
   const context = { target: 'production', revision: 'a'.repeat(40), deployedAt: '2026-01-01T00:00:00Z',
     fingerprint: 'b'.repeat(64), exportResult: { state: 'personal-export-verified', sha256: 'c'.repeat(64) },

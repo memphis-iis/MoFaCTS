@@ -6,6 +6,7 @@ import { checkProductionStudent, validateStudentBinding } from './production-bro
 import { checkProductionSparcFeatures } from './production-sparc-features.mjs';
 import { parseManifest, sha256 } from '../release/manifest.mjs';
 import { readPolicySnapshot } from '../release/policy-store.mjs';
+import { observeProductionSparcPseudonym } from './production-export-scope.mjs';
 const require = createRequire(new URL('../../mofacts/package.json', import.meta.url));
 const { chromium } = require('playwright');
 const repository = fileURLToPath(new URL('../../', import.meta.url));
@@ -37,7 +38,8 @@ try {
     ? await checkProductionSparcFeatures({ browser, binding, fixtures, input, directory: runDirectory,
       revision: operation.manifest.application.revision })
     : await checkProductionStudent({ browser, binding, fixtures, input, directory: runDirectory,
-      revision: operation.manifest.application.revision, repository, requiredChecks: policy.acceptanceChecks, preflight: mode === 'preflight' });
+      revision: operation.manifest.application.revision, repository, requiredChecks: policy.acceptanceChecks,
+      resolveSparcPseudonym: userId => observeProductionSparcPseudonym(operation.manifest, userId), preflight: mode === 'preflight' });
   input.password = '';
   await fs.writeFile(path.join(directory, 'latest-' + mode + '.json'), JSON.stringify({ runDirectory, result }) + '\n');
   console.log(JSON.stringify(result));
