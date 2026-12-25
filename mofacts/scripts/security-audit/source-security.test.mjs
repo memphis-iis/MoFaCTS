@@ -671,10 +671,15 @@ test('production hardening assets preserve reviewed findings and remove unnecess
   assert.match(runtimeNpmHardening, /assert_package_version "\$ACCOUNTS_NPM_ROOT\/node-gyp-build\/package\.json" '4\.8\.4'/);
   assert.doesNotMatch(runtimeNpmHardening, /rm -rf "\$ACCOUNTS_NPM_ROOT"/);
   assert.deepEqual(Object.keys(replacementManifest.dependencies).sort(), [
-    '@babel/runtime', 'baseline-browser-mapping', 'browserslist', 'caniuse-lite', 'colord', 'cookie', 'css-select', 'css-what', 'domutils',
+    '@babel/runtime', 'baseline-browser-mapping', 'browserslist', 'caniuse-lite', 'colord', 'css-select', 'css-what', 'domutils',
     'electron-to-chromium', 'mongodb', 'nanoid', 'node-releases', 'openpgp', 'postcss', 'postcss-selector-parser',
-    'source-map-js', 'svgo', 'tmp', 'update-browserslist-db', 'uuid', 'websocket-driver',
+    'semver', 'source-map-js', 'svgo', 'update-browserslist-db', 'uuid', 'websocket-driver',
   ]);
+  assert.match(runtimeNpmHardening, /assert_package_version "\$WEBAPP_NPM_ROOT\/cookie\/package\.json" '0\.7\.2'/);
+  assert.match(runtimeNpmHardening, /assert_package_version "\$WEBAPP_NPM_ROOT\/tmp\/package\.json" '0\.2\.7'/);
+  assert.doesNotMatch(runtimeNpmHardening, /replace_package "\$WEBAPP_NPM_ROOT" (?:cookie|tmp)/);
+  assert.equal(replacementManifest.dependencies.semver, '7.8.6');
+  assert.match(dockerfile, /"dependencies\.semver=7\.8\.6" 'overrides\.semver@7=\$semver'/);
   assert.deepEqual(replacementLock.packages[''].dependencies, replacementManifest.dependencies);
   for (const [name, version] of Object.entries(replacementManifest.dependencies)) {
     assert.match(version, /^\d+\.\d+\.\d+$/);
