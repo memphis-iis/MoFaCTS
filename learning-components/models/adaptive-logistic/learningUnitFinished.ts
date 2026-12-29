@@ -2,6 +2,7 @@ export interface LearningUnitFinishedParams {
   readonly session: any;
   readonly deliverySettings: any;
   readonly numQuestionsAnsweredCurrentSession: any;
+  readonly nowMs?: number;
   readonly unitStartTimestamp: number;
   readonly getCurrentStudentPerformance: () => any;
   readonly log: (level: number, ...args: unknown[]) => void;
@@ -33,7 +34,7 @@ export function learningUnitFinished(params: LearningUnitFinishedParams): boolea
   if (practicetimer === 'clock-based') {
     unitElapsedTime = params.getCurrentStudentPerformance().totalTime / 1000.0;
   } else {
-    unitElapsedTime = (Date.now() - params.unitStartTimestamp) / 1000.0;
+    unitElapsedTime = ((params.nowMs ?? Date.now()) - params.unitStartTimestamp) / 1000.0;
   }
   params.log(2, 'Model practice check', unitElapsedTime, '>', practiceSeconds);
   return unitElapsedTime > practiceSeconds;

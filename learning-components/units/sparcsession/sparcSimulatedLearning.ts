@@ -7,9 +7,9 @@ export function studentLearningGain(action: unknown, correct: boolean, model: Sp
 }
 
 /** Simulated learner time for a completed turn, independent of playback and tracer updates. */
-export function modeledTurnSeconds(instruction: readonly Record<string, unknown>[], hasTable: (text: string) => boolean, correct: boolean) {
-  const costs = SPARC_TIME_COSTS_SECONDS;
+export function modeledTurnSeconds(instruction: readonly Record<string, unknown>[], hasTable: (text: string) => boolean, correct: boolean,
+  costs: { question: number; instruction: number; visual: number; review: number; feedback?: number } = SPARC_TIME_COSTS_SECONDS) {
   const visual = instruction.some(node => node.figure || node.video || (typeof node.value === 'string' && hasTable(node.value)));
   return costs.question + (instruction.length ? costs.instruction : 0) + (visual ? costs.visual : 0)
-    + (correct ? 0 : costs.review);
+    + (correct ? costs.feedback ?? 0 : costs.review);
 }

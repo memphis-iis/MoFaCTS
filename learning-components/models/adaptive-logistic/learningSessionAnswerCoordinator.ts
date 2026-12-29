@@ -11,6 +11,7 @@ export async function applyLearningSessionAnswer(params: {
   readonly practiceTime: any;
   readonly timestamp: number;
   readonly testType: string;
+  readonly format?: import('../../runtime/practiceEvidence').PracticeEvidence['format'];
   readonly getDisplayAnswerText: (answer: any) => string;
   readonly updateCurStudentPerformance: (wasCorrect: any, practiceTime: any, testType: any) => void;
   readonly displayify: (value: any) => any;
@@ -40,6 +41,7 @@ export async function applyLearningSessionAnswer(params: {
     timestamp: params.timestamp,
     wasCorrect: params.wasCorrect,
     testType: params.testType,
+    format: params.format,
     answerText,
     updatePerformance: () => params.updateCurStudentPerformance(params.wasCorrect, params.practiceTime, params.testType),
     onMissingResponseMetrics: () => params.log(1, 'COULD NOT STORE RESPONSE METRICS',

@@ -8,6 +8,7 @@ export interface ApplyAnswerUpdateParams {
   readonly timestamp: number;
   readonly wasCorrect: boolean;
   readonly testType: string;
+  readonly format?: import('../../runtime/practiceEvidence').PracticeEvidence['format'];
   readonly answerText: string;
   readonly onMissingResponseMetrics: () => void;
   readonly updatePerformance?: () => void;
@@ -30,7 +31,7 @@ class AnswerChanges {
     });
   }
 
-  append(values: number[], value: number): void {
+  append<T>(values: T[], value: T): void {
     const length = values.length;
     values.push(value);
     this.undo.push(() => { values.length = length; });
@@ -137,6 +138,9 @@ function applyObservation(params: ApplyAnswerUpdateParams, changes: AnswerChange
   }
   changes.set(stim, 'crowdStimTotalTests', Number(stim.crowdStimTotalTests || 0) + 1);
 
+  if (!card.practiceHistory) changes.set(card, 'practiceHistory', []);
+  changes.append(card.practiceHistory, { correct: params.wasCorrect, format: params.format,
+    time: params.timestamp, instructionAssistance: 0, unit: 'model' });
   changes.append(card.outcomeStack, params.wasCorrect ? 1 : 0);
   changes.append(stim.outcomeStack, params.wasCorrect ? 1 : 0);
 

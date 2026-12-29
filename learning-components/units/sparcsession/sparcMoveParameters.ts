@@ -20,7 +20,7 @@ export function fixedMoveParameters(action: unknown, assistanceDiscount: number)
   const base = SPARC_FIXED_GAINS[move.responseFormat];
   const divisor = 1 + assistanceDiscount * move.moveAssistance;
   return {
-    format: move.responseFormat, assistance: move.assistance, components: move.components, supportKind: move.supportKind,
+    format: move.responseFormat, moveAssistance: move.moveAssistance, assistance: move.assistance, components: move.components, supportKind: move.supportKind,
     correct: base.correct / divisor, incorrect: base.incorrect / divisor,
   };
 }

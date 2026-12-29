@@ -1,3 +1,4 @@
+import { flashcardFormat } from '../../../../../../learning-components/runtime/practiceEvidence';
 import { Session } from 'meteor/session';
 import { getCurrentDeliverySettings } from '../../../../lib/currentDeliverySettings';
 import { getStimCluster } from '../../../../lib/runtimeStimuli';
@@ -230,16 +231,6 @@ export function getStimIncorrectResponses(stim: Record<string, unknown> | null |
   return [];
 }
 
-function hasIncorrectResponses(value: unknown): boolean {
-  if (Array.isArray(value)) {
-    return value.length > 0;
-  }
-  if (typeof value === 'string') {
-    return value.trim().length > 0;
-  }
-  return false;
-}
-
 function shuffleArray<T>(values: T[]): T[] {
   const arr = values.slice();
   for (let i = arr.length - 1; i > 0; i -= 1) {
@@ -363,41 +354,8 @@ export function buildCardDataFromResolvedTrial(params: {
   const cluster = getStimCluster(resolvedClusterIndex) as StimClusterLike;
   const stim = cluster.stims[whichStim] as StimLike;
   const curUnit = Session.get('currentTdfUnit') as TdfUnitLike | null | undefined;
-  let buttonTrial = false;
-
-  if (typeof curUnit?.isButtonTrial === 'string' ||
-      typeof curUnit?.buttonTrial === 'string' ||
-      typeof curUnit?.buttontrial === 'string') {
-    buttonTrial = (
-      curUnit.isButtonTrial === 'true' ||
-      curUnit.buttonTrial === 'true' ||
-      curUnit.buttontrial === 'true'
-    );
-  } else if (typeof curUnit?.isButtonTrial === 'undefined' &&
-             typeof curUnit?.buttonTrial === 'undefined' &&
-             typeof curUnit?.buttontrial === 'undefined') {
-    buttonTrial = false;
-  } else {
-    buttonTrial = Boolean(curUnit?.isButtonTrial || curUnit?.buttonTrial || curUnit?.buttontrial);
-  }
-
-  if (forceButtonTrial) {
-    buttonTrial = true;
-  } else if (
-    hasIncorrectResponses(stim.incorrectResponses) ||
-    (typeof stim.response === 'object' &&
-      stim.response !== null &&
-      hasIncorrectResponses((stim.response as StimResponseLike).incorrectResponses))
-  ) {
-    buttonTrial = true;
-  } else {
-    if (shouldUseScheduleButtonTrial({
-      currentUnit: curUnit,
-      schedule: Session.get('schedule') as ScheduleButtonTrialArtifact | null | undefined,
-    })) {
-      buttonTrial = true;
-    }
-  }
+  const buttonTrial = flashcardFormat(curUnit ?? undefined, stim, Boolean(forceButtonTrial),
+    shouldUseScheduleButtonTrial({ currentUnit: curUnit, schedule: Session.get('schedule') })) === 'multiple-choice';
 
   const baseDeliverySettings = getCurrentDeliverySettings() as RuntimeDeliverySettings;
   const existingDeliverySettings = (deliverySettingsStore.get() || {}) as RuntimeDeliverySettings;

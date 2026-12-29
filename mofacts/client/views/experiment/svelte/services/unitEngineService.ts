@@ -40,6 +40,7 @@ import {
 import {
   setButtonList,
   setButtonTrial,
+  isButtonTrial,
 } from './activeTrialDisplayRuntimeState';
 import {
   setQuestionIndex,
@@ -694,7 +695,7 @@ export async function updateEngineService(
       );
     const practiceTime = computePracticeTimeMs(timings.endLatency, timings.feedbackLatency);
     await context.pendingTrial.advance(timestamp => engine.advanceAfterAnswer(
-      [{ correct: isCorrect, timestamp }],
+      [{ correct: isCorrect, timestamp, format: isButtonTrial() ? 'multiple-choice' : 'text' }],
       practiceTime,
       testType,
     ));

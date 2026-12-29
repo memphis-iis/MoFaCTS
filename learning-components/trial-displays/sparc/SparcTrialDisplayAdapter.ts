@@ -77,6 +77,8 @@ export interface SparcTrialDisplay {
     policyId?: string;
     policyVersion?: number;
     learningPreview?: boolean;
+    calculateProbability?: string | undefined;
+    simulateProbability?: string | undefined;
     parameters?: Record<string, unknown>;
   };
   layout?: {

@@ -1974,19 +1974,10 @@ body.sparc-tools-math {
 }
 .sparc-student-menu-column button:disabled { cursor: default; }
 
-.sparc-mock-launcher, .sparc-mock-setup {
+.sparc-mock-setup {
   align-self: center;
   inline-size: min(48rem, 100%);
-}
-@media (max-width: 34rem) {
-  /* Stack the simulator control below Progress when translated labels need the row. */
-  .sparc-tools-route .sparc-mock-launcher { margin-block-start: var(--lesson-tools-clearance); }
-  .sparc-auto-tutor-progress-popout:not([open]):has(~ .sparc-mock-launcher) {
-    position: static;
-    flex-shrink: 0;
-  }
-}
-.sparc-mock-setup {
+  margin-block-start: calc(var(--lesson-tools-clearance, 0px) + var(--app-space-2));
   flex: 1 1 auto;
   min-block-size: 0;
   box-sizing: border-box;

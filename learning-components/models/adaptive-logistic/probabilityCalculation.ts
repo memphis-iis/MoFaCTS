@@ -1,3 +1,4 @@
+import { flashcardFormat, PRACTICE_FORMATS } from '../../runtime/practiceEvidence';
 import { createProbabilityFunctionHelpers } from './probabilityFunctions';
 import { readExpectationLogitHistory, type ExpectationHistoryScope } from '../../runtime/expectationLogitHistory';
 import type { CanonicalHistoryRecord } from '../../runtime/historyEnvelope';
@@ -37,6 +38,7 @@ export interface CalculateSingleProbabilityParams {
   readonly normalizeResponseText: (answer: string) => string;
   readonly legacyFloat: (value: any) => number;
   readonly log: (...args: unknown[]) => void;
+  readonly unit?: Record<string, unknown>;
   readonly nowMs: number;
 }
 
@@ -57,7 +59,10 @@ export function calculateSingleProbability(params: CalculateSingleProbabilityPar
   // Store parameters in an object for easy logging/debugging.
   const p: any = {};
 
-  const pFunc = createProbabilityFunctionHelpers(params.log);
+  const pFunc = createProbabilityFunctionHelpers(params.log, card.practiceHistory ?? []);
+  p.instructionAssistance = 0;
+  p.formatAssistance = 0;
+  p.initialLogit = Math.log(.2 / .8);
 
   p.i = params.sequenceIndex;
 
@@ -92,6 +97,9 @@ export function calculateSingleProbability(params: CalculateSingleProbabilityPar
     throw new Error(`Probability source stim not found for card ${params.cardIndex}, stim ${params.stimIndex}`);
   }
   p.stim = sourceStim;
+  const format = flashcardFormat(params.unit, sourceStim);
+  p.responseFormat = PRACTICE_FORMATS[format];
+  p.formatAssistance = format === 'multiple-choice' ? .5 : 0;
 
   p.stimSuccessCount = stim.priorCorrect;
   p.stimFailureCount = stim.priorIncorrect;
@@ -150,6 +158,7 @@ export interface CalculateCardProbabilitiesParams {
   readonly normalizeResponseText: (answer: string) => string;
   readonly legacyFloat: (value: any) => number;
   readonly log: (...args: unknown[]) => void;
+  readonly unit?: Record<string, unknown>;
   readonly nowMs: number;
 }
 
@@ -166,6 +175,7 @@ export function calculateCardProbabilities(params: CalculateCardProbabilitiesPar
       const stim = card.stims[stimIndex];
       parms = calculateSingleProbability({
         cardProbabilities: params.cardProbabilities,
+        ...(params.unit ? { unit: params.unit } : {}),
         cardIndex: clusterIndex,
         stimIndex,
         sequenceIndex: count,

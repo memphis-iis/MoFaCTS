@@ -1,6 +1,6 @@
 # SPARC learner tools
 
-The local implementation adds an opt-in nonmodal Tools disclosure beneath Progress in learner SPARC lessons. Set `"sparcTools": true` on the TDF unit (beside `sparcsession`) to enable it. Omitted or false leaves Tools disabled, without hiding Progress. Authored SPARC and worksheets can show Tools without an AutoTutor progress meter. Authoring previews and other unit types do not gain Tools. The setting is a JSON boolean, not a string.
+The local implementation adds an opt-in nonmodal Tools disclosure beneath Progress in learner SPARC lessons. Set `"sparcTools": true` on the TDF unit (beside `sparcsession`) to enable Calculator and Dictionary. Omitting the setting or setting it to false disables both tools and leaves Progress unchanged. Administrators with diagnostics enabled can still open **Tools → Student simulator** in categorized Learning Preview units. Authored SPARC and worksheets can show Tools without an AutoTutor progress meter. Authoring previews and other unit types do not gain Tools. The setting is a JSON boolean, not a string.
 
 ## Learner behavior
 
@@ -44,3 +44,13 @@ See the [implementation plan](../docs-developer/sparc-tools-implementation-plan.
 ## Local opt-in acceptance (2026-12-07)
 
 The separate Species and Speciation (agent selected with tool) variant was uploaded through the localhost application and rendered with Progress, calculator exact/decimal results, and dictionary lookup. The existing student-assisted variant kept Progress with Tools hidden and no calculator worker. The generated schema accepts omitted/boolean sparcTools and rejects string, numeric and null values. The component fixture verifies activation, disabling/re-enabling, and retained state. Full typecheck and lint passed (19 existing email-package warnings); no deployment or full Meteor CI was performed.
+
+## Whole lesson simulator
+
+With administrator diagnostics enabled, open **Whole lesson simulator** on the lesson surface. Choose a new mock student, set the number of students and durations in seconds, then start. Each student starts at the beginning of the TDF. The browser runs the batch sequentially and can use the administrator's provider access for SPARC content. Keep the tab open while running.
+
+Supported activities are instructions, scheduled assessments, adaptive flashcards and categorized Learning Preview. The simulator checks the lesson and referenced assessment templates before starting. Video, gaze calibration, skeleton demos and other SPARC modes are unsupported. An introductory instruction precedes its activity. Standalone instructions advance to the next unit.
+
+The defaults are 10 seconds each for reading instruction, study, answering a question, visual support and review after an error. Correct feedback adds zero seconds. Open-ended practice defaults to 600 seconds per unit. Study consumes time without advancing the answered-trial count. Authored limits still apply. Durations are constants and do not estimate response latency.
+
+Pause or close the panel to stop at a checkpoint. Reopen the same lesson, select the saved student and resume. Timing settings are fixed for the batch. The run preserves the randomized schedule, accepted answers, pending submission, unit cursor and elapsed time. A changed lesson or stimulus order can block resume. Download saves the selected run as JSON. The unit-specific **Tools → Student simulator** remains available for inspecting one Preview. Legacy model adjustments there apply only to runs without authored equations.

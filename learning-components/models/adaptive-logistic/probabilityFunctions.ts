@@ -1,3 +1,5 @@
+import { countPractice, type PracticeEvidence } from '../../runtime/practiceEvidence';
+
 export const DEFAULT_PROBABILITY_EXPRESSION = `
   p.y = -0.77 +
     0.665 * pFunc.logitdec(p.overallOutcomeHistory.slice(Math.max(p.overallOutcomeHistory.length - 60, 0), p.overallOutcomeHistory.length), 0.966) +
@@ -97,8 +99,12 @@ function slidingWeightedPpeTimes(times: number[], decay: number): number[] {
   return times.map((_, index) => weightedPpeTime(times.slice(0, index + 1), decay));
 }
 
-export function createProbabilityFunctionHelpers(log: (...args: unknown[]) => void): any {
+export function createProbabilityFunctionHelpers(log: (...args: unknown[]) => void, history?: readonly PracticeEvidence[]): any {
   const pFunc: any = {};
+  pFunc.practiceCount = (outcome: number, format?: number, instruction?: number, move?: string, unit?: string) => {
+    if (!history) throw new Error('practiceCount requires scoped practice history');
+    return countPractice(history, outcome, format, instruction, move, unit);
+  };
   pFunc.testFunction = function() {
     log("testing probability function");
   };

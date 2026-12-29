@@ -15,7 +15,8 @@
     return { destroy() { observer.disconnect(); route.style.removeProperty('--lesson-tools-clearance'); } };
   }
   $: active = Boolean(identity && allowed && $presentation);
-  $: visible = active && Boolean(toolsEnabled || $presentation?.progress);
+  $: showTools = Boolean(toolsEnabled || $presentation?.simulator);
+  $: visible = active && Boolean(showTools || $presentation?.progress);
   $: context.element.set(stack ?? null);
   onDestroy(() => context.element.set(null));
 </script>
@@ -24,5 +25,9 @@
   {#if $presentation?.progress}
     {#key $presentation.scope}<SparcAutoTutorProgress snapshot={$presentation.progress} />{/key}
   {/if}
-  {#key identity}<div hidden={!toolsEnabled} inert={!toolsEnabled}><SparcToolsPanel visible={active && toolsEnabled} /></div>{/key}
+  {#key identity}
+    <div hidden={!showTools} inert={!showTools}>
+      <SparcToolsPanel visible={active && showTools} {toolsEnabled} simulator={$presentation?.simulator} />
+    </div>
+  {/key}
 </div>

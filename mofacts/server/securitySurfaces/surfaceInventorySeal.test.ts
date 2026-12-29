@@ -53,9 +53,12 @@ describe('startup surface inventory', () => {
     const rows = observed.inventory.surfaces;
     assert.equal(new Set(rows.map(row => row.surfaceId)).size, rows.length);
     const methods = rows.filter(row => row.owner === 'application-method');
-    assert.equal(methods.length, 198);
-    for (const name of ['createSparcMockUser', 'listSparcMockUsers', 'readSparcMockHistory', 'appendSparcMockHistory']) {
-      assert.ok(methods.some(row => row.surfaceId === `method:${name}`), `Missing Learning Preview method: ${name}`);
+    assert.equal(methods.length, 203);
+    for (const name of [
+      'createSparcMockUser', 'listSparcMockUsers', 'readSparcMockHistory', 'appendSparcMockHistory',
+      'createLessonMock', 'listLessonMocks', 'readLessonMock', 'checkpointLessonMock', 'appendLessonMock',
+    ]) {
+      assert.ok(methods.some(row => row.surfaceId === `method:${name}`), `Missing simulation method: ${name}`);
     }
     assert.equal(rows.filter(row => row.owner === 'named-publication').length, 19);
     assert.equal(rows.filter(row => row.owner === 'default-publication').length, 2);

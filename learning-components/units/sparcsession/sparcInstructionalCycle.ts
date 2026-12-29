@@ -1,3 +1,4 @@
+import { savedSparcQuestions } from './sparcMultipleChoiceQuestion';
 import { fixedGainObservations, projectFixedGainChoice } from './sparcFixedGainModel';
 import { buildSparcAssessmentReport } from './sparcAssessmentReport';
 import type { SparcInstructionCheckpoint } from '../../runtime/sparcMoveLibraryContract';
@@ -100,7 +101,7 @@ export function projectSparcMenuOperations(replay: SparcReplayState, document?: 
   const preview = previewFacts && same ? Object.fromEntries([['same', same], ['next', next]].flatMap(([key, target]) => {
     if (!target || typeof target === 'string') return [];
     const choices = Object.fromEntries(options.filter(option => option.id !== 'next-target')
-      .map(option => [option.id, projectFixedGainChoice(previewFacts, target, option.action, assistanceDiscount)]));
+      .map(option => [option.id, projectFixedGainChoice(previewFacts, target, option.action, assistanceDiscount, document?.instructionalController?.calculateProbability, replay.transitions.at(-1)?.event.time)]));
     return [[String(key), { choices }]];
   })) : undefined;
   return [...orderedSelections, { type: 'insert-node', boxId: 'dialogue-flow', node: {
@@ -422,7 +423,11 @@ export async function commitSparcInstructionalCycle(params: SparcAutoTutorRuleTu
         let observations: SparcWorkingMemoryFact[] = [];
         if (learningPreview && (event.payload?.choiceId !== undefined || score.learnerContribution?.type === 'answer')) {
           if (typeof score.answerCorrect !== 'boolean') throw new Error('SPARC fixed-gain response requires binary correctness');
-          observations = fixedGainObservations(current, event.eventId, event.payload?.responseFormat, score.answerCorrect, params.previewInstruction);
+          const question = params.replayState && event.payload?.questionId
+            ? savedSparcQuestions(params.replayState).find(node => node.id === event.payload?.questionId) : undefined;
+          const instruction = params.previewInstruction ?? (question ? { action: question.action, assistanceDiscount: 0 } : undefined);
+          observations = fixedGainObservations(current, event.eventId, event.payload?.responseFormat, score.answerCorrect,
+            instruction, params.document.instructionalController?.calculateProbability, event.time);
         }
         const scoreFacts = createSparcLearnerResponseScoreFacts({ facts: current, score });
         const scoreTypes = new Set(scoreFacts.map((fact) => fact.factType));

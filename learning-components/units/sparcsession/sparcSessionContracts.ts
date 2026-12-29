@@ -115,6 +115,8 @@ export type SparcInstructionalControllerConfig = {
   readonly policyId: string;
   readonly policyVersion: number;
   readonly learningPreview?: boolean;
+  readonly calculateProbability?: string | undefined;
+  readonly simulateProbability?: string | undefined;
   readonly parameters?: Readonly<Record<string, unknown>>;
 };
 

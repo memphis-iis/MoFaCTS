@@ -101,6 +101,7 @@ export interface UnitEngineLoggerRuntime {
 }
 
 export interface CreateUnitEngineDeps {
+  readonly simulation?: { nowMs(): number; random(): number };
   readonly app: UnitEngineAppRuntime;
   readonly session: UnitEngineSessionRuntime;
   readonly deliverySettings: UnitEngineDeliverySettingsRuntime;

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { rspack, NormalModuleReplacementPlugin } = require('@rspack/core');
 
-async function buildFixture({ captureSubmissions = false, realStartup = false } = {}) {
+async function buildFixture({ captureSubmissions = false, realStartup = false, routeTools = false } = {}) {
   const app = path.resolve(__dirname, '..');
   fs.mkdirSync(path.join(app, '../tmp'), { recursive: true });
   const directory = fs.mkdtempSync(path.join(app, '../tmp/sparc-reading-'));
@@ -54,10 +54,15 @@ async function buildFixture({ captureSubmissions = false, realStartup = false } 
   replacements['SparcVideo.svelte'] = write('Video.svelte', '<script>export let video;</script><div data-video-shell={video.segmentId}>Video passage</div>');
   const surface = path.join(app, 'client/views/experiment/svelte/components/SparcSessionSurface.svelte').replaceAll('\\', '/');
   const wrapper = write('Fixture.svelte', `<script>
+    ${routeTools ? `import { setContext } from 'svelte';
+    import Host from ${JSON.stringify(surface.replace('SparcSessionSurface.svelte', 'SparcToolsHost.svelte'))};
+    import { createSparcToolsContext, SPARC_TOOLS_CONTEXT } from ${JSON.stringify(surface.replace('components/SparcSessionSurface.svelte', 'services/sparcToolsContext.ts'))};
+    const context = createSparcToolsContext();
+    setContext(SPARC_TOOLS_CONTEXT, context);` : ''}
     import Surface from ${JSON.stringify(surface)};
     export let initial; let current = initial;
     export function update(props) { current = { ...current, ...props }; }
-  </script><Surface {...current} ${realStartup ? 'on:runtimeevent={event => { if (event.detail.sparcNodeValues) current = { ...current, runtimeNodeValues: event.detail.sparcNodeValues }; }}' : ''} />`);
+  </script>${routeTools ? '<Host {context} identity={current.attemptId} toolsEnabled={false} />' : ''}<Surface {...current} ${realStartup ? 'on:runtimeevent={event => { if (event.detail.sparcNodeValues) current = { ...current, runtimeNodeValues: event.detail.sparcNodeValues }; }}' : ''} />`);
   const entry = write('entry.js', `import { mount, unmount, tick } from 'svelte';
     import 'katex/dist/katex.min.css';
     import Fixture from ${JSON.stringify(wrapper.replaceAll('\\', '/'))};
@@ -69,6 +74,10 @@ async function buildFixture({ captureSubmissions = false, realStartup = false } 
       async update(props) { instance.update(props); await tick(); },
       async destroy() { if (instance) await unmount(instance); instance = undefined; await tick(); }
     };`);
+  return compileFixture({ app, directory, entry, replacements });
+}
+
+async function compileFixture({ app, directory, entry, replacements }) {
   const compiler = rspack({
     mode: 'development', devtool: false, context: app, entry,
     output: { path: directory, filename: 'fixture.js', cssFilename: 'fixture.css', publicPath: '' },
@@ -101,4 +110,4 @@ async function buildFixture({ captureSubmissions = false, realStartup = false } 
   const styles = `(() => { const style = document.createElement('style'); style.textContent = ${JSON.stringify(css)}; document.head.append(style); })();\n`;
   return { directory, source: styles + fs.readFileSync(path.join(directory, 'fixture.js'), 'utf8') };
 }
-module.exports = { buildFixture };
+module.exports = { buildFixture, compileFixture };

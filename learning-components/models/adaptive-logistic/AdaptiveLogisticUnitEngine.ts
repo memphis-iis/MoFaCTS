@@ -108,6 +108,8 @@ export interface CreateAdaptiveLogisticUnitEngineDeps {
   readonly getDeliverySettings: () => Record<string, any>;
   readonly getStimCount: () => number;
   readonly getStimCluster: (clusterIndex: any) => StimClusterLike;
+  readonly nowMs?: () => number;
+  readonly random?: () => number;
   readonly getTestType: () => string;
   readonly getHiddenItems: () => unknown[];
   readonly setNumVisibleCards: (numVisibleCards: number) => void;
@@ -137,7 +139,8 @@ export async function createAdaptiveLogisticUnitEngine(
   config: AdaptiveLogisticUnitEngineConfig,
 ): Promise<AdaptiveLogisticUnitEngine> {
   deps.log(1, 'model unit engine created!!!');
-  const unitStartTimestamp = Date.now();
+  const nowMs = deps.nowMs ?? Date.now;
+  const unitStartTimestamp = nowMs();
 
   function getStimAnswer(clusterIndex: any, whichAnswer: any) {
     const cluster = deps.getStimCluster(clusterIndex);
@@ -402,7 +405,7 @@ export async function createAdaptiveLogisticUnitEngine(
         card,
         stim,
         deliverySettings: deps.getDeliverySettings(),
-        random: Math.random,
+        random: deps.random ?? Math.random,
         log: (...args) => deps.log(2, ...args),
       });
     },
@@ -556,7 +559,7 @@ export async function createAdaptiveLogisticUnitEngine(
       runClearPrefetchedNextCard(this);
     },
 
-    cardAnswered: async function(wasCorrect: boolean, practiceTime: number, timestamp: number) {
+    cardAnswered: async function(wasCorrect: boolean, practiceTime: number, timestamp: number, format?: UnitAnswerOutcome['format']) {
       const selectedClusterIndex = deps.getSessionValue('clusterIndex');
       const testType = deps.getTestType();
       const {whichStim} = this.findCurrentCardInfo();
@@ -567,6 +570,7 @@ export async function createAdaptiveLogisticUnitEngine(
         whichStim,
         currentStimIndex: currentCardTracker.currentCardInfo.whichStim,
         wasCorrect,
+        format,
         practiceTime,
         timestamp,
         testType,
@@ -604,7 +608,7 @@ export async function createAdaptiveLogisticUnitEngine(
 
     async advanceAfterAnswer(outcomes: readonly UnitAnswerOutcome[], practiceTime: number) {
       for (const outcome of outcomes) {
-        await this.cardAnswered(outcome.correct, practiceTime, outcome.timestamp);
+        await this.cardAnswered(outcome.correct, practiceTime, outcome.timestamp, outcome.format);
       }
     },
 
@@ -627,6 +631,7 @@ export async function createAdaptiveLogisticUnitEngine(
         deliverySettings: deps.getDeliverySettings(),
         numQuestionsAnsweredCurrentSession: cardProbabilities.numQuestionsAnsweredCurrentSession,
         unitStartTimestamp,
+        nowMs: nowMs(),
         getCurrentStudentPerformance: () => deps.getSessionValue('curStudentPerformance'),
         log: deps.log,
       });

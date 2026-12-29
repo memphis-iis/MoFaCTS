@@ -1375,7 +1375,10 @@ describe('analyticsMethods', function() {
       ...modelPracticeHistorySelector(),
       $or: [
         { TDFId: { $in: [child._id] } },
-        { 'courseAssignment.courseId': courseAssignment.courseId, clusterKC: { $in: keys } },
+        { 'courseAssignment.courseId': courseAssignment.courseId, $or: [
+          { clusterKC: { $in: keys } },
+          { levelUnitType: 'sparc', 'sparc.stateTransition.writes.value.slots.targetId': { $in: keys } },
+        ] },
       ],
     })));
   });

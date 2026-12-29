@@ -258,3 +258,11 @@ test environment; each `npm run test:ci` invocation requires fresh authorization
 Production audit, query-plan checks and open-client release rehearsal are separate
 release gates. Raw backups and existing learner records are never rewritten by
 this implementation.
+
+## Shared practice and simulated lessons
+
+History reconstruction projects one expectation outcome from each accepted SPARC assessment. It uses the gain observation's target, format, assistance and event identity. Submission, feedback and cycle events do not earn extra credit. Ordered KC practice is shared within the existing learner and course scope or the direct TDF scope. Unknown response formats stay in the general counts. The model derives format counts at evaluation time.
+
+Whole-lesson simulations use an administrator-owned credential-free user for each student. The server checks the owner, TDF version, active unit, sequence and SPARC page and policy. The user’s `lessonMock` checkpoint stores the batch, timing values, revision, elapsed seconds and progression state. Mock records carry `isMockUser` and remain outside operational learner history. Authorized lesson exports distinguish mock rows from participant rows. The selected-run JSON includes internal replay events, so its row count is not a count of questions.
+
+For flashcards, `probabilityEstimate` is the tutor estimate and `simulatedProbability` is the probability used for the draw. Study trials have no draw. The mock clock drives practice timestamps and durations. `recordedServerTime` measures the actual write. SPARC stores the sampled gain and modeled seconds in `sparc.mockOutcome`. Reopening an acknowledged answer preserves it. A pending flashcard write uses its existing trial ID to reconcile a lost acknowledgement.

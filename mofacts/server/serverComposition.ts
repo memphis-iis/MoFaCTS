@@ -1276,6 +1276,11 @@ registerMeteorMethods(Meteor, installedMethods, [
   ...ADMIN_OPERATION_VERIFICATIONS.map(verification => ({
     verification, handler: installedMethods[verification.method], policy: { kind: 'role' as const, role: 'admin' as const, authorize: requireAdminUser },
     dataEgress: ({
+      createLessonMock: 'mock-user-id',
+      listLessonMocks: 'mock-user-batch-list',
+      readLessonMock: 'sparc-history',
+      checkpointLessonMock: 'history-save-result',
+      appendLessonMock: 'history-save-result',
       createSparcMockUser: 'mock-user-id',
       listSparcMockUsers: 'mock-user-batch-list',
       readSparcMockHistory: 'sparc-history',

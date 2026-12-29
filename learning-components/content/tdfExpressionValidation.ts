@@ -85,11 +85,11 @@ export function validateTdfExpressions(
     for (const [key, fieldValue] of Object.entries(record)) {
       if (depth === 0 && ignoredUnitFields.has(key)) continue;
       const childPath = `${fieldPath}.${key}`;
-      if (key === 'calculateProbability') {
+      if (key === 'calculateProbability' || key === 'simulateProbability') {
         if (fieldValue === undefined || fieldValue === null || fieldValue === '') continue;
         probabilityExpressionCount += 1;
         if (typeof fieldValue !== 'string') {
-          issues.push({ fieldPath: childPath, message: `${childPath}: calculateProbability must be a string` });
+          issues.push({ fieldPath: childPath, message: `${childPath}: ${key} must be a string` });
           continue;
         }
         try { compileProbabilityExpression(fieldValue, childPath); }

@@ -6,6 +6,9 @@ import { createStimulusKey } from '../../../learning-components/runtime/historyS
 export type LearningOutcome = 'study' | 'correct' | 'incorrect';
 
 export type LearningHistoryRecord = {
+  TDFId?: string | null;
+  sessionID?: string | null;
+  levelUnit?: number | string | null;
   eventType?: string | null;
   levelUnitType?: string | null;
   modelEvidenceSource?: string | null;
@@ -26,6 +29,8 @@ export type LearningHistoryRecord = {
   CFEndLatency?: number | string | null;
   CFFeedbackLatency?: number | string | null;
   sparc?: unknown;
+  selection?: string;
+  practiceEvidence?: import('../../../learning-components/runtime/practiceEvidence').PracticeEvidence;
 };
 
 type AggregateEntry = {
@@ -43,6 +48,7 @@ type AggregateEntry = {
 };
 
 type ClusterAggregate = AggregateEntry & {
+  practiceHistory?: import('../../../learning-components/runtime/practiceEvidence').PracticeEvidence[];
   trialsSinceLastSeen: number;
   hasBeenIntroduced: boolean;
   otherPracticeTime: number;
@@ -316,12 +322,41 @@ function updateOverallStudyHistory(overallStudyHistory: number[], row: LearningH
   }
 }
 
+// Within a learner's scoped history, retain the canonical model identity when
+// the same SPARC answer is also present as a transition. Only explicit IDs link.
+function uniquePractice(rows: LearningHistoryRecord[]) {
+  const result: LearningHistoryRecord[] = [];
+  const positions = new Map<string, number>();
+  for (const row of rows) {
+    if (!isOperationalHistoryRecord(row)) continue;
+    const link = row.modelEvidenceSource === 'sparc'
+      ? (row.sparc as { practiceObservation?: { observationId?: string } })?.practiceObservation?.observationId
+      : row.practiceEvidence?.eventId;
+    if (!link || !row.sessionID || !row.TDFId) {
+      result.push(row);
+      continue;
+    }
+    const key = JSON.stringify([row.TDFId, row.sessionID, row.levelUnit, normalizeClusterKC(row.clusterKC ?? row.KCCluster), link]);
+    const index = positions.get(key);
+    if (index === undefined) {
+      positions.set(key, result.length);
+      result.push(row);
+    } else {
+      const prior = result[index]!;
+      if (row.outcome !== prior.outcome) throw new Error('Conflicting outcomes for a shared SPARC answer');
+      const evidence = prior.practiceEvidence ?? row.practiceEvidence;
+      const primary = row.modelEvidenceSource === 'sparc' ? row : prior;
+      result[index] = evidence ? { ...primary, practiceEvidence: evidence } : primary;
+    }
+  }
+  return result;
+}
+
 export function reconstructLearningStateFromHistory(
   historyRows: LearningHistoryRecord[],
   options: LearningReconstructionOptions = {},
 ): LearningReconstructionResult {
-  const orderedRows: OrderedLearningHistoryRecord[] = (historyRows || [])
-    .filter((row) => isOperationalHistoryRecord(row))
+  const orderedRows: OrderedLearningHistoryRecord[] = uniquePractice(historyRows || [])
     .map((row, index) => ({
       ...row,
       time: toFiniteTime(row?.time, 'time'),
@@ -350,6 +385,15 @@ export function reconstructLearningStateFromHistory(
     const outcome = row.outcome as LearningOutcome;
     const time = row.time as number;
     const clusterKey = requireLearningHistoryIdentityKey(row, 'clusterKC', 'KCCluster');
+    if (row.levelUnitType === 'sparc' && row.practiceEvidence) {
+      const cluster = clusterState[clusterKey] || (clusterState[clusterKey] = createClusterAggregate());
+      (cluster.practiceHistory ??= []).push(row.practiceEvidence);
+      applyAggregateTrial(cluster, outcome, 0, time);
+      cluster.hasBeenIntroduced = true;
+      overallOutcomeHistory.push(Number(row.practiceEvidence.correct));
+      lastSeenTrialIndexByCluster[clusterKey] = trialIndex;
+      continue;
+    }
     const stimulusKC = requireLearningHistoryIdentityKey(row, 'stimulusKC', 'KCId');
     const stimulusKey = createStimulusKey({
       stimuliSetId: requireKey(row.stimuliSetId, 'stimuliSetId'),
@@ -364,6 +408,11 @@ export function reconstructLearningStateFromHistory(
       ? responseState[responseKey] || (responseState[responseKey] = createResponseAggregate())
       : null;
 
+    if (outcome === 'correct' || outcome === 'incorrect') {
+      const format = row.selection === 'answer' ? 'text' : row.selection === 'multiple choice' ? 'multiple-choice' : undefined;
+      (cluster.practiceHistory ??= []).push(row.practiceEvidence ?? { correct: outcome === 'correct', time, format,
+        unit: row.levelUnitType ?? undefined, instructionAssistance: format ? 0 : undefined });
+    }
     applyAggregateTrial(cluster, outcome, practiceTimeMs, time);
     applyAggregateTrial(stimulus, outcome, practiceTimeMs, time);
     if (response) {

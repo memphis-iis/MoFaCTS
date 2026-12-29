@@ -29,6 +29,7 @@ export const learningSessionUnitComponentManifest: LearningComponentManifest<Cre
   register(context) {
     context.registerUnitEngineWithDeps(LEARNING_SESSION_UNIT_TYPE, (currentDeps) => {
       return createLearningSessionUnitEngine({
+        ...currentDeps.simulation,
         getSessionValue: currentDeps.session.getSessionValue,
         setSessionValue: currentDeps.session.setSessionValue,
         getDeliverySettings: currentDeps.deliverySettings.getDeliverySettings,

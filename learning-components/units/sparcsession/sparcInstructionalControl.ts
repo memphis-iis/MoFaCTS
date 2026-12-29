@@ -1,3 +1,4 @@
+import { sparcTargetPrediction } from './sparcPracticePrediction';
 import { fixedGainKnowledge, SPARC_FIXED_GAIN_CRITERION } from './sparcFixedGainModel';
 import {
   projectSparcInstructionalCandidates,
@@ -149,6 +150,14 @@ function progressFact(params: {
   };
 }
 
+// Policies may query a target or hypothetical move without updating controller state.
+export function controllerPrediction(context: {
+  readonly facts: readonly SparcWorkingMemoryFact[];
+  readonly config: SparcInstructionalControllerConfig;
+}, targetKey: string, nowMs?: number) {
+  return sparcTargetPrediction(context.facts, targetKey, context.config.calculateProbability, nowMs);
+}
+
 export function projectSparcAutoTutorInstructionalFacts(params: {
   readonly snapshotId: string;
   readonly facts: readonly SparcWorkingMemoryFact[];
@@ -168,7 +177,8 @@ export function projectSparcAutoTutorInstructionalFacts(params: {
     policyId: params.config.policyId,
     options: { ...params.candidateOptions, ...(params.config.learningPreview ? {
       coverageThreshold: SPARC_FIXED_GAIN_CRITERION,
-      modeledKnowledge: (targetKey: string) => fixedGainKnowledge(params.facts, targetKey),
+      modeledKnowledge: (targetKey: string) => params.config.calculateProbability
+        ? controllerPrediction(params, targetKey).probability : fixedGainKnowledge(params.facts, targetKey),
     } : {}), ...(anchorClusterKC ? { anchorClusterKC } : {}) },
   });
   let progress: SparcWorkingMemoryFact | undefined;

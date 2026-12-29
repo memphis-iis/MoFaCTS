@@ -50,6 +50,7 @@ const ARRAY_PROBABILITY_HELPERS = new Set([
 ]);
 
 export const APPROVED_PROBABILITY_INPUT_FIELDS = new Set([
+  'initialLogit', 'formatAssistance', 'instructionAssistance', 'responseFormat',
   'i', 'clusterIndex', 'stimIndex', 'userTotalResponses', 'userCorrectResponses',
   'questionSuccessCount', 'questionFailureCount', 'questionTotalTests', 'questionStudyTrialCount',
   'questionSecsSinceLastShown', 'questionSecsSinceFirstShown', 'questionSecsPracticingOthers',

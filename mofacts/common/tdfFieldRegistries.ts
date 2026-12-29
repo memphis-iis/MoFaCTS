@@ -520,6 +520,10 @@ export const LEARNING_SESSION_FIELD_REGISTRY: SectionFieldRegistry = {
       breaking: true,
     },
   }),
+  simulateProbability: simpleField(textareaField(''), {
+    brief: 'Optional simulated student probability equation.',
+    verbose: 'Uses the safe probability interpreter. Omit to use the tutor equation for simulated responses.'
+  }),
   calculateProbability: simpleField(textareaField(''), {
     brief: 'Bounded mathematical probability formula.',
     verbose: 'JavaScript-like mathematical body validated for the safe formula interpreter. Supports numeric locals, bounded conditionals, approved p inputs, Math primitives, pFunc helpers, diagnostics, and a terminal return p; arbitrary JavaScript, globals, loops, functions, and randomness are rejected.'
@@ -600,6 +604,7 @@ export const ASSESSMENT_CONDITION_TEMPLATES_FIELD_REGISTRY: SectionFieldRegistry
 
 
 export const ASSESSMENT_SESSION_FIELD_REGISTRY: SectionFieldRegistry = {
+  simulateProbability: LEARNING_SESSION_FIELD_REGISTRY.simulateProbability!,
   clusterlist: simpleField(stringField('', 12), {
     brief: 'Cluster range list.',
     verbose: 'Space-delimited cluster ranges used by the assessment session.'
@@ -803,6 +808,7 @@ export const UNIT_DIRECT_RUNTIME_KEYS = Object.freeze([
 
 
 export const LEARNING_SESSION_DIRECT_RUNTIME_KEYS = Object.freeze([
+  'simulateProbability',
   'calculateProbability',
   'clusterlist',
   'stimulusfile',
@@ -821,6 +827,7 @@ export const SPARC_SESSION_DIRECT_RUNTIME_KEYS = Object.freeze([
 
 
 export const ASSESSMENT_SESSION_DIRECT_RUNTIME_KEYS = Object.freeze([
+  'simulateProbability',
   'assignrandomclusters',
   'clusterlist',
   'conditiontemplatesbygroup',

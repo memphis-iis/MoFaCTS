@@ -43,7 +43,7 @@ export function savedStudentGain(model: SparcSimulationModel | null, outcome: Sp
 export function assertSparcMockOutcome(value: unknown): asserts value is SparcMockOutcome {
   const outcome = value as SparcMockOutcome;
   if (!outcome || typeof outcome !== 'object' || Object.keys(outcome).length !== 2
-    || !Number.isFinite(outcome.gain) || outcome.gain < 0
+    || !Number.isFinite(outcome.gain)
     || !Number.isFinite(outcome.modeledSeconds) || outcome.modeledSeconds < 0) {
     throw new Error('Invalid simulated learning gain or time');
   }

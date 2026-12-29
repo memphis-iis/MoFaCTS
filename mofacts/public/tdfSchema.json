@@ -2739,6 +2739,16 @@
                           "grid_columns": 4
                         }
                       },
+                      "simulateProbability": {
+                        "title": "Optional simulated student probability equation.",
+                        "description": "Uses the safe probability interpreter. Omit to use the tutor equation for simulated responses.",
+                        "type": "string",
+                        "default": "",
+                        "format": "textarea",
+                        "options": {
+                          "grid_columns": 12
+                        }
+                      },
                       "calculateProbability": {
                         "title": "Bounded mathematical probability formula.",
                         "description": "JavaScript-like mathematical body validated for the safe formula interpreter. Supports numeric locals, bounded conditionals, approved p inputs, Math primitives, pFunc helpers, diagnostics, and a terminal return p; arbitrary JavaScript, globals, loops, functions, and randomness are rejected.",
@@ -2790,6 +2800,16 @@
                         "default": 0,
                         "options": {
                           "grid_columns": 4
+                        }
+                      },
+                      "simulateProbability": {
+                        "title": "Optional simulated student probability equation.",
+                        "description": "Uses the safe probability interpreter. Omit to use the tutor equation for simulated responses.",
+                        "type": "string",
+                        "default": "",
+                        "format": "textarea",
+                        "options": {
+                          "grid_columns": 12
                         }
                       },
                       "calculateProbability": {
@@ -2915,6 +2935,16 @@
                     "type": "object",
                     "title": "Assessment Session",
                     "properties": {
+                      "simulateProbability": {
+                        "title": "Optional simulated student probability equation.",
+                        "description": "Uses the safe probability interpreter. Omit to use the tutor equation for simulated responses.",
+                        "type": "string",
+                        "default": "",
+                        "format": "textarea",
+                        "options": {
+                          "grid_columns": 12
+                        }
+                      },
                       "clusterlist": {
                         "title": "Cluster range list.",
                         "description": "Space-delimited cluster ranges used by the assessment session.",
@@ -5211,6 +5241,16 @@
                       "grid_columns": 4
                     }
                   },
+                  "simulateProbability": {
+                    "title": "Optional simulated student probability equation.",
+                    "description": "Uses the safe probability interpreter. Omit to use the tutor equation for simulated responses.",
+                    "type": "string",
+                    "default": "",
+                    "format": "textarea",
+                    "options": {
+                      "grid_columns": 12
+                    }
+                  },
                   "calculateProbability": {
                     "title": "Bounded mathematical probability formula.",
                     "description": "JavaScript-like mathematical body validated for the safe formula interpreter. Supports numeric locals, bounded conditionals, approved p inputs, Math primitives, pFunc helpers, diagnostics, and a terminal return p; arbitrary JavaScript, globals, loops, functions, and randomness are rejected.",
@@ -5262,6 +5302,16 @@
                     "default": 0,
                     "options": {
                       "grid_columns": 4
+                    }
+                  },
+                  "simulateProbability": {
+                    "title": "Optional simulated student probability equation.",
+                    "description": "Uses the safe probability interpreter. Omit to use the tutor equation for simulated responses.",
+                    "type": "string",
+                    "default": "",
+                    "format": "textarea",
+                    "options": {
+                      "grid_columns": 12
                     }
                   },
                   "calculateProbability": {
@@ -5387,6 +5437,16 @@
                 "type": "object",
                 "title": "Assessment Session",
                 "properties": {
+                  "simulateProbability": {
+                    "title": "Optional simulated student probability equation.",
+                    "description": "Uses the safe probability interpreter. Omit to use the tutor equation for simulated responses.",
+                    "type": "string",
+                    "default": "",
+                    "format": "textarea",
+                    "options": {
+                      "grid_columns": 12
+                    }
+                  },
                   "clusterlist": {
                     "title": "Cluster range list.",
                     "description": "Space-delimited cluster ranges used by the assessment session.",

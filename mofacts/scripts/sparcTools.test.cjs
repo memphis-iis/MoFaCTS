@@ -26,6 +26,11 @@ async function build() {
     const instance = mount(Bridge, { target: document.querySelector('#host'), props: { component: Host, propsStore } });
     let registration = context.register(); registration.update({ scope: 'synthetic-surface-a', progress: null });
     window.toolsFixture = {
+      async preview(enabled) {
+        registration.update({ scope: 'synthetic-surface-a', progress: null,
+          simulator: enabled ? { busy: false, open: () => { window.simulatorOpened = true; } } : undefined });
+        await tick();
+      },
       async enableTools() { propsStore.update(props => ({ ...props, toolsEnabled: true })); await tick(); },
       async disableTools() { propsStore.update(props => ({ ...props, toolsEnabled: false })); await tick(); },
       async unregister() { registration.destroy(); await tick(); },
@@ -96,6 +101,14 @@ async function browserCheck() {
     await page.getByRole('button', { name: 'Calculate', exact: true }).click();
     await page.locator('.sparc-tools-result > p').filter({ hasText: '0.333333333333' }).waitFor();
     const worker = page.workers()[0];
+    const launch = page.getByRole('button', { name: 'Student simulator' });
+    assert.equal(await launch.count(), 0);
+    await page.evaluate(() => window.toolsFixture.preview(true));
+    assert.equal(await page.getByRole('tab').count(), 2);
+    await launch.click();
+    assert.equal(await page.evaluate(() => window.simulatorOpened), true);
+    assert.equal(await page.locator('.sparc-tools-popout').evaluate(node => node.open), false);
+    await page.evaluate(() => window.toolsFixture.preview(false));
     const count = requests.length;
     await page.evaluate(() => window.toolsFixture.disableTools());
     assert.equal(await page.locator('.sparc-tools-popout > summary').isVisible(), false);

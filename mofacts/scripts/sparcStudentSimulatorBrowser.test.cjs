@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 const { buildFixture } = require('./sparcReadingOrderFixture.cjs');
 
 it('runs preview in Chromium and reopens the mock user independently of the learner', { timeout: 120000 }, async () => {
-  const fixture = await buildFixture({ realStartup: true });
+  const fixture = await buildFixture({ realStartup: true, routeTools: true });
   const browser = await chromium.launch();
   const page = await browser.newPage();
   page.setDefaultTimeout(8000);
@@ -84,7 +84,7 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
           return { explanation, richContent, question, ...key };
         };
         f.props = { engine: { curUnit: { sparcsession: { teacherPersona: { traits: ['Lesson teacher'] } } }, commitSparcTrialDisplayAutoTutorRules: f.commitSparcTrialDisplayAutoTutorRules },
-          adminDiagnosticMode: true, userId: 'synthetic', tdfId: 'synthetic', attemptId: 'attempt', levelUnit: 0, subsetKind: 'question',
+          toolsPresentation: 'learner-route', adminDiagnosticMode: true, userId: 'synthetic', tdfId: 'synthetic', attemptId: 'attempt', levelUnit: 0, subsetKind: 'question',
           display: { pageKey: 'preview-' + policy, schema: 'tutorscript-sparc/2.0', unitType: 'sparc-autotutor-dialogue',
             instructionalController: { adapterId: 'sparc-autotutor-v1', policyId: 'dynamic-instruction-' + policy + '-v2', policyVersion: 1, learningPreview: true },
             autoTutorTargets: { expectations: [{ clusterKC: 'a', text: 'Explain A', category: 'model-rule' }], misconceptions: [] },
@@ -108,19 +108,23 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
       const chat = page.locator('.sparc-auto-tutor-chat');
       const learner = await chat.elementHandle();
       const readable = await page.evaluate(() => window.fixture.learnerReadable);
+      const tools = page.locator('.sparc-tools-popout > summary');
       const open = button('Student simulator');
+      assert.equal(await open.isVisible(), false);
+      await tools.click();
+      assert.equal(await page.getByRole('tab').count(), 0);
       const close = button('Close');
       const setup = page.getByRole('region', { name: /^Student simulator/ });
-      assert.equal(await open.getAttribute('aria-expanded'), 'false');
+      assert.equal(await open.getAttribute('aria-controls'), 'sparc-simulator-setup');
       await open.press('Enter');
       await setup.waitFor();
+      assert.equal(await page.locator('.sparc-tools-popout').evaluate(node => node.open), false);
       assert.equal(await page.locator('dialog, [aria-modal="true"]').count(), 0);
-      assert.equal(await close.getAttribute('aria-expanded'), 'true');
-      assert.equal(await close.getAttribute('aria-controls'), await setup.getAttribute('id'));
+      assert.equal(await close.evaluate(node => document.activeElement === node), true);
       assert.equal(await chat.isVisible(), false);
       assert.equal(await learner.evaluate(node => node.inert), true);
       assert.equal(await page.evaluate(() => window.fixture.learnerReadable), false);
-      // Setup is a disclosure. Other lesson tools stay reachable and own their own keys.
+      // Progress stays reachable and owns its own keys.
       const progress = page.locator('.sparc-auto-tutor-progress-popout > summary');
       await progress.press('Escape');
       assert.equal(await progress.evaluate(node => document.activeElement === node), true);
@@ -129,9 +133,10 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
       assert.equal(await number.inputValue(), '1');
       await number.fill('2');
       await number.press('Escape');
-      assert.equal(await open.evaluate(node => document.activeElement === node), true);
+      assert.equal(await tools.evaluate(node => document.activeElement === node), true);
       assert.equal(await learner.evaluate(node => node.isConnected && !node.inert && !!node.clientHeight), true);
       assert.equal(await page.evaluate(() => window.fixture.learnerReadable), readable);
+      await tools.click();
       await open.click();
       assert.equal(await number.inputValue(), '2');
       await number.fill('1');
@@ -151,6 +156,7 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
       assert.equal(await page.evaluate(() => window.fixture.runs.size), 0);
       assert.equal(await page.evaluate(() => window.fixture.rows.length), count);
       await page.setViewportSize(viewport);
+      await tools.click();
       await open.click();
       const offset = page.getByLabel('Student proficiency (logits)');
       const rate = page.getByLabel('Learning-rate multiplier');
@@ -209,12 +215,14 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
       }
       assert.equal(await page.evaluate(() => window.fixture.rows.length), count);
       await button('Exit simulation').click();
-      await button('Student simulator').waitFor();
-      assert.equal(await open.evaluate(node => document.activeElement === node), true);
+      await tools.waitFor();
+      assert.equal(await tools.evaluate(node => document.activeElement === node), true);
       assert.doesNotMatch(await chat.innerText(), /Mock (Does|Complete)|Simulated/);
       if (policy === 'agent') assert.equal(await page.evaluate(() => window.fixture.learnerReadable), true);
       await page.evaluate(() => window.fixture.mount(window.fixture.props));
-      await button('Student simulator').click();
+      await progress.waitFor();
+      await tools.click();
+      await open.click();
       // Closing while a saved run loads must not replace the learner when the read finishes.
       await page.evaluate(() => {
         const f = window.fixture;
@@ -230,6 +238,7 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
       await page.getByLabel('Mock user').selectOption({ index: 1 });
       await close.click();
       assert.equal(await chat.isVisible(), true);
+      await tools.click();
       assert.equal(await open.isDisabled(), true);
       await page.evaluate(() => window.fixture.finishRead());
       await open.click();
@@ -315,7 +324,8 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
       }
       assert.equal(await page.locator('.sparc-auto-tutor-turns').innerText(), answered === 1 ? '1 turn' : answered + ' turns');
       await button('Exit simulation').click();
-      await button('Student simulator').click();
+      await tools.click();
+      await open.click();
       assert.deepEqual(await setup.locator('textarea').evaluateAll(fields => fields.map(field => field.value)), Array(8).fill(''));
       await number.fill('3');
       const strategy = page.getByLabel('Menu strategy');
@@ -334,7 +344,9 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
       await button('Resume batch').waitFor();
       await button('Stop batch').click();
       await page.evaluate(() => window.fixture.mount(window.fixture.props));
-      await button('Student simulator').click();
+      await progress.waitFor();
+      await tools.click();
+      await open.click();
       const current = setup.locator('option').filter({ hasText: 'Student 2 of 3' });
       await current.waitFor({ state: 'attached' });
       await page.getByLabel('Mock user').selectOption(await current.getAttribute('value'));
@@ -360,6 +372,8 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
         await window.fixture.mount(window.fixture.props);
       }, lang);
       const open = page.getByRole('button', { name: title, exact: true });
+      const tools = page.locator('.sparc-tools-popout > summary');
+      await tools.click();
       const launch = await open.boundingBox();
       const progress = await page.locator('.sparc-auto-tutor-progress-popout').boundingBox();
       assert.ok(launch.y >= progress.y + progress.height);
@@ -373,11 +387,11 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
       assert.equal(await setup.getByLabel('a · Explain A').count(), 1);
       await page.keyboard.press('Escape');
       await setup.waitFor({ state: 'hidden' });
-      assert.equal(await open.evaluate(node => document.activeElement === node), true);
+      assert.equal(await tools.evaluate(node => document.activeElement === node), true);
     }
     assert.deepEqual(errors, []);
   } catch (error) {
-    throw new Error(error.message + ' ' + JSON.stringify(errors) + ' ' + await page.locator('body').innerText());
+    throw new Error(error.stack + ' ' + JSON.stringify(errors) + ' ' + await page.locator('body').innerText());
   } finally {
     await browser.close();
     fs.rmSync(fixture.directory, { recursive: true, force: true });

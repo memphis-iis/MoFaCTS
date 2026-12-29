@@ -866,7 +866,7 @@ In student-controlled Learning Preview, **Menu strategy** determines which offer
 
 Human and simulated learners share OpenRouter connection recovery. If a transient failure prevents a connection from opening, the transport retries the same request after 1, 2, and 4 seconds, subject to the original deadline. This covers generation, embeddings, images, and model catalog reads. Each retry records the error code and delay in the AI flow log. It preserves the current turn, answer, and learning credit. HTTP responses and ambiguous delivery failures do not trigger connection retries. If the request still fails, the usual error handling applies and an automatic batch pauses at its saved checkpoint.
 
-In preview, administrators can open **Student simulator** in the lesson area. Setup pauses the learner’s reading clock and keeps the conversation in place. **Close** or **Escape** returns to the conversation. Starting or resuming a simulation collapses setup and keeps the learner’s clock paused until exit.
+In categorized Learning Preview units, administrators with diagnostics enabled can select **Tools → Student simulator**. The drawer closes and setup opens in the lesson area. Setup pauses the learner’s reading clock and keeps the conversation in place. **Close** or **Escape** returns to the conversation. Starting or resuming a simulation collapses setup and keeps the learner’s clock paused until exit.
 
 Each run creates a credential-free Meteor user. The browser draws correctness once, submits the corresponding answer, and uses the sampled result for fixed gains and local feedback. A typed miss submits an empty string. A choice miss selects uniformly among the wrong options. Resuming a saved submission preserves the exact answer. The simulator uses the same browser embedding search and shared instruction, question and visual catalog as a learner. The server verifies the mock run before recording retrieval, publication and visual decisions against that student. Provider access stays with the signed-in administrator. The server binds each history write to the administrator’s mock user and preview unit and uses the shared history commit path. Both users and history rows carry `isMockUser: true`. Learner dashboards exclude mock rows. Owned lesson TSV downloads include them with `CF (Mock User)` set to 1. See [History](history.md) for the attempt and outcome fields. See the [simulator procedure](https://github.com/memphis-iis/mofacts/wiki/SPARC-Instructional-Cycle-Specification#student-simulator).
 
@@ -1651,3 +1651,29 @@ SPARC dialogue requests use saved teaching-figure descriptions as text context f
 Generated-text size thresholds are advisory: output exceeding them is logged to the Recoverable Warning Log and continues unchanged. No size-driven regeneration or learner retry prompt is used. See [Recoverable system warnings](recoverable-system-warnings.md#sparc-generated-text-sizes).
 
 The preview label displays **Gain** or **Loss** followed by the absolute probability difference as a percentage (projected probability minus baseline, i.e. percentage points, not relative percent change). The sign of that difference determines the word and hatching direction, independently of the selected case. Logit increments remain internal model parameters.
+
+## Probability equations for Learning Preview
+
+Set `sparcsession.calculateProbability` on each unit. Omission selects the stock SPARC equation. The Confidence Interval agent and student preview examples spell out that equation. Flashcard learning retains its existing default. Scheduled assessments use that same default for simulated answers when neither equation is supplied. Set `simulateProbability` inside a learning, assessment or SPARC session to change how the simulated student answers. Omit it to use the tutor equation. The tutor controls selection and mastery even when the student equation differs.
+
+Write coefficients directly in the equation. For example, this illustration gives typed successes and misses different weights and includes current assistance.
+
+```js
+p.y = p.initialLogit + 2.8 * pFunc.practiceCount(1, 1) + 1.4 * pFunc.practiceCount(0, 1)
+  + p.instructionAssistance + p.formatAssistance;
+p.probability = 1 / (1 + Math.exp(-p.y));
+return p;
+```
+
+The first argument of `practiceCount` is 1 for correct and 0 for incorrect. Omit the format to count all responses with that outcome. Further optional positional filters are prior instructional assistance, move ID and unit type. For example, `pFunc.practiceCount(1, 1, 0)` counts unassisted typed successes. History is ordered by practice time. Only accepted trials contribute. Unknown formats count toward general performance and recency. They earn zero format-specific credit.
+
+| Current p.responseFormat | Response | Stock correct gain | Stock incorrect gain |
+|---|---|---:|---:|
+| 1 | Text | 2.8 | 1.4 |
+| 2 | Cloze | 2.1 | 1.05 |
+| 3 | Multiple choice | 1.4 | 0.7 |
+| 4 | True or false | 0.7 | 0.35 |
+
+The stock equation starts at `p.initialLogit` and sums gains in logits. A matching flashcard response has the same base gain. The stock instructional learning discount is zero. Current assistance affects success on the proposed trial. For an unassisted mastery estimate both assistance inputs and the current format code are zero. Use KC inputs such as `p.questionSuccessCount`, `p.questionFailureCount`, `p.questionSecsSinceLastShown` and `p.clusterOutcomeHistory` for SPARC. Stimulus-specific flashcard predictors require a concrete stimulus.
+
+Both Learning Preview policies use the shared prediction. Other SPARC policies retain their scoring and selection rules. The preview bars use the evaluator's score as their starting point and project a correct and an incorrect answer with the same assistance. Neither projection records practice.

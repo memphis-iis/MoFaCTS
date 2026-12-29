@@ -362,6 +362,17 @@ function resolveSparcPageClusterListSource(
   return collectSparcPageClusterIndices({ ...pageDisplay, pageId, pageKey }).join(' ');
 }
 
+export function attachPriorPractice(display: SparcTrialDisplay, cards: readonly { clusterKC: unknown; practiceHistory?: unknown[] }[] = []) {
+  const prior = new Map(cards.filter(card => card.practiceHistory?.length)
+    .map(card => [normalizeClusterKC(card.clusterKC), card.practiceHistory]));
+  const facts = ((display.autoTutorTargets?.expectations ?? []) as { clusterKC: string }[]).flatMap(target => {
+    const history = prior.get(normalizeClusterKC(target.clusterKC));
+    return history ? [{ factType: 'practice.history', slots: { targetKey: 'expectation:' + target.clusterKC, history } }] : [];
+  });
+  if (facts.length) display.workingMemoryFacts = [...(display.workingMemoryFacts ?? []), ...facts];
+  return display;
+}
+
 export function resolveSparcPageDisplay(
   deps: SparcPageDeps,
   unit: unknown,
@@ -393,7 +404,11 @@ export function resolveSparcPageDisplay(
     pageId,
     pageKey,
     ...(pageDisplay.instructionalController ? {
-      instructionalController: { ...pageDisplay.instructionalController, learningPreview },
+      instructionalController: { ...pageDisplay.instructionalController, learningPreview,
+        calculateProbability: resolveSparcSessionProbabilitySource(settings),
+        simulateProbability: typeof settings.sparcsession?.simulateProbability === 'string'
+          ? settings.sparcsession.simulateProbability.trim() || undefined : undefined,
+      },
     } : {}),
     clusterTargets: clusterListIndices.map((clusterIndex) =>
       isAutoTutor
@@ -511,7 +526,7 @@ export async function createSparcSessionUnitEngine(
       );
       return {
         ...preparedState,
-        currentDisplay: resolveSparcPageDisplay(deps, this.curUnit),
+        currentDisplay: attachPriorPractice(resolveSparcPageDisplay(deps, this.curUnit), this.getCardProbabilitiesNoCalc().cards),
         currentAnswer: '__SPARC_COMPLETED__',
         newExperimentState: {
           ...(preparedState?.newExperimentState ?? {}),

@@ -4,6 +4,7 @@
    * Route-mounted learner runtime shell that orchestrates session surfaces and the XState machine.
    */
   import { onMount, onDestroy, tick } from 'svelte';
+  import LessonSimulator from './LessonSimulator.svelte';
   import { setGazePhase } from '../services/gazeTracking';
   import {
     cleanupAudioRecorder,
@@ -1204,6 +1205,11 @@
     <button type="button" class="btn btn-secondary" on:click={() => window.location.reload()}>{translatePlatformString(getActiveUiLocale(), 'common.tryAgain')}</button>
   </section>
 {:else if testMode || initializedForRender}
+{#if !testMode && adminDiagnosticModeEnabled() && Session.get('currentTdfId')}
+  {#key Session.get('currentTdfId')}
+    <LessonSimulator tdfId={Session.get('currentTdfId')} />
+  {/key}
+{/if}
 {#if state.matches('trialSaveFailed')}
   <section role="alert" class="alert alert-danger">
     <p>{translatePlatformString(getActiveUiLocale(), 'practice.trialInterrupted')}</p>

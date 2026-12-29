@@ -41,10 +41,9 @@ export function selectCardClosestToOptimalProbability(
   selectionOptions: { excludeCurrentCardRef?: { clusterIndex: number; stimIndex: number } } | undefined = {},
 ): { clusterIndex: number; stimIndex: number } {
   const hiddenItemKeys = buildHiddenItemKeySet(hiddenItems);
-  let currentMin = 50.0;
+  let currentMin = Infinity;
   let clusterIndex = -1;
   let stimIndex = -1;
-  let optimalProb;
   const forceSpacing = currentDeliverySettings.forceSpacing;
   const minTrialDistance = forceSpacing ? 1 : -1;
 
@@ -60,15 +59,16 @@ export function selectCardClosestToOptimalProbability(
       if (hiddenItemKeys.has(String(stim.stimulusKC)) || !stim.canUse) continue;
       const parameters = stim.parameter;
       const configuredThreshold = resolveConfiguredOptimalThreshold(currentDeliverySettings);
-      optimalProb = configuredThreshold !== null
-        ? Math.log(configuredThreshold / (1 - configuredThreshold)) || false
-        : false;
-      if (!optimalProb) optimalProb = Math.log(parameters[1] / (1 - parameters[1])) || false;
-      if (!optimalProb) {
+      const threshold = configuredThreshold ?? Number(parameters?.[1]);
+      if (!(threshold > 0 && threshold < 1)) {
         throw new Error("NO OPTIMAL PROBABILITY SPECIFIED IN STIM, THROWING ERROR");
       }
-      const dist = Math.abs(Math.log(Number(stim.probabilityEstimate) / (1 - Number(stim.probabilityEstimate))) - Number(optimalProb));
-      if (dist < currentMin) {
+      const optimalLogit = Math.log(threshold / (1 - threshold));
+      const estimate = Number(stim.probabilityEstimate);
+      const dist = Math.abs(Math.log(estimate / (1 - estimate)) - optimalLogit);
+      // Exact endpoints have infinite distance. Keep an eligible endpoint if
+      // no finite-distance trial exists, without changing interior rankings.
+      if (dist < currentMin || (clusterIndex < 0 && dist === Infinity)) {
         currentMin = dist;
         clusterIndex = i;
         stimIndex = j;

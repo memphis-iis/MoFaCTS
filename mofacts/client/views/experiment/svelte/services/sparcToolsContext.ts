@@ -2,7 +2,11 @@ import { writable } from 'svelte/store';
 import type { SparcAutoTutorProgressSnapshot } from './sparcAutoTutorProgress';
 
 export const SPARC_TOOLS_CONTEXT = Symbol('SPARC learner tools');
-export type ToolsPresentation = { scope: string; progress: SparcAutoTutorProgressSnapshot | null };
+export type ToolsPresentation = {
+  scope: string;
+  progress: SparcAutoTutorProgressSnapshot | null;
+  simulator?: { busy: boolean; open: (summary: HTMLElement) => void };
+};
 
 /** Route-owned presentation only. Learning state stays in the SPARC surface. */
 export function createSparcToolsContext() {

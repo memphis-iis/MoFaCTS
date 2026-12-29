@@ -1,5 +1,6 @@
 import { Meteor } from 'meteor/meteor';
-import { randomUUID } from 'node:crypto';
+import { simulationSequence, checkSimulationUnits, simulationTimes, simulationUnitType } from '../../common/lessonSimulation';
+import { createHash, randomUUID } from 'node:crypto';
 import type { SparcMockBatch } from '../../../learning-components/units/sparcsession/sparcStudentSimulator';
 import { parseSparcPreviewPersonas } from '../../../learning-components/runtime/sparcPersonas';
 import { parseSparcSimulationModel, SPARC_SIMULATION_DEFAULTS } from '../../../learning-components/runtime/sparcSimulationModel';
@@ -13,7 +14,7 @@ type Row = Record<string, unknown>;
 type Context = { userId?: string | null; connection?: { id?: string } | null };
 type Lesson = { TDFId: string; levelUnit: number; pageKey: string; policyId: string };
 export type Run = Lesson & { sessionID: string };
-export type MockWrite = Run & { userId: string; expectedSequence: number };
+export type MockWrite = Run & { practice?: "model" | "schedule"; userId: string; expectedSequence: number };
 
 type Collection = {
   find(selector: Row, options: Row): { fetchAsync(): Promise<any[]> };
@@ -31,7 +32,7 @@ export type RequireMockLibraryUser = (context: Context, run: Run, request: { tdf
 
 export function createSparcMockRegistration(deps: {
   requireAdminUser(userId: string): Promise<unknown>;
-  users: Collection & { insertAsync(user: Row): Promise<unknown> };
+  users: Collection & { updateAsync?(selector: Row, changes: Row): Promise<number>; insertAsync(user: Row): Promise<unknown> };
   lessons: Pick<Collection, 'findOneAsync'>;
   histories: Pick<Collection, 'find'>;
   loadSources: SparcSourceLoader;
@@ -102,15 +103,146 @@ export function createSparcMockRegistration(deps: {
     }
   }
 
+  type LessonKey = { TDFId: string; sessionID: string };
+  async function lessonAccess(context: Context, TDFId: string) {
+    const ownerId = requireAuthenticatedUser(context.userId);
+    await deps.requireAdminUser(ownerId);
+    requireAccountProgressSession(context);
+    if (typeof TDFId !== 'string' || !TDFId.trim()) throw new Meteor.Error(400, 'Invalid simulation lesson');
+    const lesson = await deps.lessons.findOneAsync({ _id: TDFId }, { fields: {
+      'content.tdfs.tutor': 1, 'rawStimuliFile.setspec.sparcPages': 1, 'rawStimuliFile.setspec.clusters': 1,
+    } });
+    if (!lesson?.content?.tdfs?.tutor) throw new Meteor.Error(404, 'Lesson unavailable');
+    const units = lesson.content.tdfs.tutor.unit;
+    const templates = lesson.content.tdfs.tutor.setspec?.unitTemplate ?? [];
+    checkSimulationUnits(units, templates);
+    const version = createHash('sha256').update(JSON.stringify(lesson)).digest('hex');
+    return { ownerId, units, templates, version, pages: lesson.rawStimuliFile?.setspec?.sparcPages,
+      selector: { isMockUser: true, 'lessonMock.ownerId': ownerId, 'lessonMock.TDFId': TDFId } };
+  }
+  async function lessonRun(context: Context, input: LessonKey) {
+    const access = await lessonAccess(context, input?.TDFId);
+    const userId = idFor(input.sessionID);
+    const selector = { _id: userId, ...access.selector };
+    const user = await deps.users.findOneAsync(selector, { fields: { lessonMock: 1 } });
+    const run = user?.lessonMock;
+    if (!run || run.version !== access.version) throw new Meteor.Error(409, 'Lesson or simulation unavailable or changed');
+    return { ...access, selector, userId, run,
+      units: simulationSequence(access.units, access.templates, run.levelUnit) };
+  }
+  async function activeScope(context: Context, input: Run) {
+    const { run, units, pages, userId } = await lessonRun(context, input);
+    if (input.levelUnit !== run.levelUnit || run.complete) throw new Meteor.Error(409, 'Inactive simulation unit');
+    const unit = units[run.levelUnit];
+    if (!unit) throw new Meteor.Error(409, 'Invalid simulation cursor');
+    const kind = simulationUnitType(unit);
+    if (kind === 'sparc') {
+      const key = unit.sparcsession.pageId ?? (pages?.length === 1 ? pages[0].pageId : undefined);
+      const page = pages?.find((p: Row) => p.pageId === key);
+      if (!key || key !== input.pageKey || !isSparcCategorizedPolicy(input.policyId)
+        || input.policyId !== page?.display?.instructionalController?.policyId) throw new Meteor.Error(403, 'Invalid preview scope');
+    } else if (kind !== 'model' && kind !== 'schedule') throw new Meteor.Error(403, 'This unit has no scored trials');
+    return { userId, kind } as const;
+  }
+
   // Private dependency of the library methods, never an RPC or a user ID supplied by the browser.
   const requireMockLibraryUser: RequireMockLibraryUser = async (context, run, request) => {
     if (!run || !request || run.TDFId !== request.tdfId || run.sessionID !== request.sessionId) {
       throw new Meteor.Error(403, 'Library request does not match the simulation run');
     }
+    if ('wholeLesson' in run && run.wholeLesson === true) {
+      const active = await activeScope(context, run);
+      if (active.kind !== 'sparc') throw new Meteor.Error(403, 'The active unit is not a preview');
+      return active.userId;
+    }
     return (await ownedRun(context, run)).userId;
   };
 
   const methods = {
+    async createLessonMock(this: Context, input: LessonKey, timing: unknown, total: number, previous?: string) {
+      const { ownerId, version } = await lessonAccess(this, input?.TDFId);
+      const { sessionID, TDFId } = input;
+      const _id = idFor(sessionID);
+      const times = simulationTimes(timing);
+      if (!Number.isSafeInteger(total) || total < 1) throw new Meteor.Error(400, 'Invalid batch size');
+      let position = 1;
+      let id = sessionID;
+      if (previous !== undefined) {
+        const { run } = await lessonRun(this, { TDFId, sessionID: previous });
+        if (!run.complete || run.batch.nextSessionID !== sessionID || run.batch.total !== total
+          || JSON.stringify(run.times) !== JSON.stringify(times)) throw new Meteor.Error(409, 'Invalid batch successor');
+        position = run.batch.position + 1;
+        id = run.batch.id;
+      }
+      const batch = { id, total, position, ...(position < total ? { nextSessionID: randomUUID() } : {}) };
+      try {
+        await deps.users.insertAsync({ _id, username: _id, isMockUser: true, createdAt: new Date(),
+          lessonMock: { ownerId, version, TDFId, sessionID, times, batch, levelUnit: 0, revision: 0,
+            started: Date.now(), complete: false, elapsed: 0, unitStart: 0 } });
+      } catch (error) {
+        if ((error as { code?: number }).code !== 11000) throw error;
+        const { run } = await lessonRun(this, input);
+        if (run.batch.id !== id || run.batch.position !== position || run.batch.total !== total ||
+            JSON.stringify(run.times) !== JSON.stringify(times)) throw new Meteor.Error(409, 'Conflicting run');
+      }
+      return _id;
+    },
+    async listLessonMocks(this: Context, TDFId: string) {
+      const { selector } = await lessonAccess(this, TDFId);
+      const users = await deps.users.find(selector, { sort: { createdAt: -1 }, limit: 100,
+        fields: { 'lessonMock.sessionID': 1, 'lessonMock.batch': 1, 'lessonMock.complete': 1 } }).fetchAsync();
+      return users.map(user => user.lessonMock);
+    },
+    async readLessonMock(this: Context, input: LessonKey, after = 0) {
+      const { userId, run } = await lessonRun(this, input);
+      if (!Number.isSafeInteger(after) || after < 0) throw new Meteor.Error(400, 'Invalid history position');
+      const records = await deps.histories.find({ userId, isMockUser: true, TDFId: input.TDFId,
+        sessionID: input.sessionID, tdfDeletedAt: { $exists: false }, historySequence: { $gt: after } },
+      { sort: { historySequence: 1 }, limit: 50 }).fetchAsync();
+      return { ...run, records };
+    },
+    async checkpointLessonMock(this: Context, input: LessonKey, revision: number, elapsed: number, advance: boolean, state: string) {
+      const { run, selector, units, pages, userId } = await lessonRun(this, input);
+      if (!deps.users.updateAsync || !Number.isSafeInteger(revision) || revision !== run.revision || run.complete
+        || typeof advance !== 'boolean' || !Number.isFinite(elapsed) || elapsed < run.elapsed
+        || typeof state !== 'string' || state.length > 1000000) throw new Meteor.Error(409, 'Invalid lesson checkpoint');
+      const checkpoint = JSON.parse(state);
+      if (!checkpoint || typeof checkpoint !== 'object' || Array.isArray(checkpoint) || (advance && checkpoint.pending)) {
+        throw new Meteor.Error(409, 'Invalid simulation state');
+      }
+      const levelUnit = run.levelUnit + Number(advance);
+      const current = units[run.levelUnit];
+      if (!current) throw new Meteor.Error(409, 'Invalid simulation cursor');
+      const kind = simulationUnitType(current);
+      if (advance && kind === 'sparc') {
+        const pageKey = current.sparcsession.pageId ?? (pages?.length === 1 ? pages[0].pageId : undefined);
+        await requireCompletedRun({ ...input, userId, levelUnit: run.levelUnit, pageKey,
+          policyId: pages?.find((page: Row) => page.pageId === pageKey)?.display?.instructionalController?.policyId });
+      }
+      if (advance && (kind === 'schedule' || kind === 'model')) {
+        const [savedTrial] = await deps.histories.find({ TDFId: input.TDFId, sessionID: input.sessionID, userId, isMockUser: true,
+          levelUnit: run.levelUnit, levelUnitType: kind, tdfDeletedAt: { $exists: false } }, { limit: 1, fields: { _id: 1 } }).fetchAsync();
+        if (!savedTrial && !(kind === 'schedule' && current.assessmentsession.clusterlist === '')) {
+          throw new Meteor.Error(409, 'No accepted practice for this unit');
+        }
+      }
+      const length = units.length + (advance && current.adaptiveLogic ? Object.keys(current.adaptive ?? {}).length : 0);
+      const saved = await deps.users.updateAsync({ ...selector, 'lessonMock.revision': revision }, { $set: {
+        'lessonMock.elapsed': elapsed, 'lessonMock.levelUnit': levelUnit, 'lessonMock.state': state,
+        'lessonMock.complete': levelUnit === length, 'lessonMock.unitStart': advance ? elapsed : run.unitStart,
+        'lessonMock.revision': revision + 1,
+      } });
+      if (saved !== 1) throw new Meteor.Error(409, 'Reload the latest simulation checkpoint');
+      return revision + 1;
+    },
+    async appendLessonMock(this: Context, input: Run, expectedSequence: number, rows: Row | Row[]) {
+      const { userId, kind } = await activeScope(this, input);
+      if (!Number.isSafeInteger(expectedSequence) || expectedSequence < 0 ||
+          (kind !== 'sparc' && Array.isArray(rows))) throw new Meteor.Error(400, 'Invalid simulation write');
+      await deps.append(this, rows, { TDFId: input.TDFId, sessionID: input.sessionID, userId,
+        levelUnit: input.levelUnit, policyId: input.policyId, pageKey: input.pageKey, expectedSequence,
+        ...(kind === 'sparc' ? {} : { practice: kind }) });
+    },
     async createSparcMockUser(this: Context, input: Run & { model: unknown; menuStrategy?: unknown }, initial: Record<string, number>, descriptions: unknown,
       total = 1, previousSessionID?: string) {
       const { scope, ownerId, display } = await authorize(this, input);

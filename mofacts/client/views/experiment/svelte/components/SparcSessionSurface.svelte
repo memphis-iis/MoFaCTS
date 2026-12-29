@@ -232,6 +232,7 @@
   });
 
   let observingSimulator = false;
+  let simulatorComponent, simulatorBusy = false;
   let questionPresentation = null;
   let reviewSaveFailed = false;
   const turnClock = createSparcTurnClock(Date.now, failed => { reviewSaveFailed = failed; });
@@ -1176,6 +1177,8 @@
   $: if (toolsRegistration && attemptId) toolsRegistration.update({
     scope: JSON.stringify([userId, tdfId, attemptId, levelUnit]),
     progress: autoTutorDialogueMode ? autoTutorProgressSnapshot : null,
+    simulator: simulatorComponent && !observingSimulator
+      ? { busy: simulatorBusy, open: simulatorComponent.openSetup } : undefined,
   });
   $: autoTutorDialogueCompleted = autoTutorDialogueMode && currentAutoTutorProgressSnapshot.completed
     && (!isSparcCategorizedPolicy(sparcDisplay?.instructionalController?.policyId) || !dialogueSubmitPending);
@@ -1288,7 +1291,7 @@
 
     {#key dialogueScope}
     {#if adminDiagnosticMode && categorizedDialogue && sparcDisplay.instructionalController.learningPreview && engine && userId && tdfId && attemptId && subsetKind === 'question'}
-      <SparcStudentSimulator display={sparcDisplay} {tdfId} {levelUnit} createTutor={simulationTutor}
+      <SparcStudentSimulator bind:this={simulatorComponent} onBusyChange={busy => simulatorBusy = busy} display={sparcDisplay} {tdfId} {levelUnit} createTutor={simulationTutor}
         bind:observing={observingSimulator} bind:view={simulationView} {questionPresentation} {turnClock}
         ready={!removalError && (!simulationView?.question || (currentQuestionVisible && !currentQuestionRemoved))} />
     {/if}

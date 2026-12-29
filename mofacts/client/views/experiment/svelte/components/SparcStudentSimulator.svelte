@@ -52,7 +52,10 @@
   let count = 1, batch = null;
   let menuStrategy = 'random';
   $: canAdvance = !!batch?.nextSessionID && !saved.some(student => student.sessionID === batch.nextSessionID);
-  let setupButton, simulator, selected = '', saved = [], busy = false, playing = false, error = '';
+  export let onBusyChange;
+  let busy = false;
+  $: onBusyChange(busy);
+  let toolsSummary, setupButton, simulator, selected = '', saved = [], playing = false, error = '';
   let timer;
   function pause() {
     playing = false;
@@ -77,12 +80,13 @@
   async function exitSimulation() {
     exit();
     await tick();
-    setupButton?.focus();
+    toolsSummary?.focus();
   }
-  function closeSetup() {
+  async function closeSetup() {
     observing = false;
     selected = '';
-    setupButton.focus();
+    await tick();
+    toolsSummary?.focus();
   }
   // Keep keyboard input in the setup controls out of the lesson shortcuts.
   function setupKeys(element) {
@@ -99,11 +103,12 @@
     }
     return { destroy: () => events.abort() };
   }
-  async function toggleSetup() {
-    if (observing) return closeSetup();
+  export async function openSetup(summary) {
     // An outstanding list, read or create must settle before setup can reopen.
-    if (busy) return;
+    if (busy || observing) return;
+    toolsSummary = summary;
     observing = true;
+    tick().then(() => setupButton?.focus());
     busy = true;
     error = '';
     try { saved = await store.list(); }
@@ -209,15 +214,11 @@
 </script>
 
 {#if !view}
-  <div class="sparc-mock-launcher">
-    <button type="button" class="btn btn-secondary btn-sm" bind:this={setupButton}
-      aria-controls="sparc-simulator-setup" aria-expanded={observing} aria-disabled={busy && !observing}
-      on:click={toggleSetup} use:setupKeys>
-      {observing ? ui('common.close') : text('title')}
-    </button>
-  </div>
   <section id="sparc-simulator-setup" class="sparc-mock-setup" hidden={!observing}
     aria-labelledby="sparc-simulator-title" aria-busy={busy} use:setupKeys>
+    <button type="button" class="btn btn-secondary btn-sm" bind:this={setupButton} on:click={closeSetup}>
+      {ui('common.close')}
+    </button>
     <h2 class="h5" id="sparc-simulator-title">{text('title')} · {control}</h2>
     <p>{text('intro')}</p>
     <p>{text('privacy')}</p>
@@ -267,6 +268,7 @@
             {/each}
           </div>
         </details>
+        {#if !display.instructionalController?.calculateProbability && !display.instructionalController?.simulateProbability}
         <fieldset class="mb-3" disabled={busy}>
           <legend class="h6">{text('model')}</legend>
           <div class="row g-2">
@@ -282,6 +284,7 @@
           </div>
           <p class="small mt-2 mb-0">{text('modelHelp')}</p>
         </fieldset>
+        {/if}
         <p>{text('probabilityHelp', { percent: percent(SPARC_COMPETITIVE_DEFAULTS.initialExpectation) })}</p>
         {#each targets as target, i}
           <label class="d-flex gap-2 align-items-center mb-2">

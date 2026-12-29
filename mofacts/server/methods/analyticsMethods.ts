@@ -1,3 +1,4 @@
+import { previewObservation } from '../../../learning-components/runtime/practiceEvidence';
 import type { MockWrite } from './sparcMockMethods';
 import { participantConnectionRoot } from '../lib/participantSession';
 import { participantProgressLessonIds, requireAccountProgressSession, requireParticipantProgressLesson } from '../lib/participantProgressScope';
@@ -201,7 +202,8 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
       if (clusterKcs.length > 0) {
         scopeTerms.push({
           'courseAssignment.courseId': validated.courseId,
-          clusterKC: { $in: clusterKcs },
+          $or: [{ clusterKC: { $in: clusterKcs } },
+            { levelUnitType: 'sparc', 'sparc.stateTransition.writes.value.slots.targetId': { $in: clusterKcs } }],
         });
       }
     }
@@ -486,11 +488,13 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
       throw new Meteor.Error(400, 'Save one simulated outcome on the assessment completion row');
     }
     if (mock && (requestedUserId !== subjectId || tdfId !== mock.TDFId || decompressedRecord.levelUnit !== mock.levelUnit
-      || decompressedRecord.sessionID !== mock.sessionID || decompressedRecord.eventType !== 'sparc'
-      || decompressedRecord.levelUnitType !== 'sparc' || decompressedRecord.courseAssignment !== undefined
+      || decompressedRecord.sessionID !== mock.sessionID || decompressedRecord.courseAssignment !== undefined
       || decompressedRecord.tdfDeletedAt !== undefined || decompressedRecord.anonStudentId !== undefined
+      || (mock.practice ? (decompressedRecord.eventType !== '' || decompressedRecord.levelUnitType !== mock.practice
+        || decompressedRecord.sparc !== undefined || decompressedRecord.modelEvidenceSource !== (mock.practice === 'model' ? 'learning' : 'assessment'))
+        : (decompressedRecord.eventType !== 'sparc' || decompressedRecord.levelUnitType !== 'sparc'
       || (decompressedRecord.sparc as UnknownRecord)?.pageKey !== mock.pageKey
-      || sparcTransition?.event?.payload?.policyId !== mock.policyId || !sparcHistoryWriteId(decompressedRecord))) {
+      || sparcTransition?.event?.payload?.policyId !== mock.policyId || !sparcHistoryWriteId(decompressedRecord))))) {
       throw new Meteor.Error(403, 'Mock history must match the authorized SPARC run');
     }
     const requiresAdmin = isSparcAdminPolicy(sparcTransition?.event?.payload?.policyId)
@@ -1101,7 +1105,7 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
     if (studyLessonIds && options.courseAssignment) selector.TDFId = { $in: studyLessonIds };
     const fields = {
       TDFId: 1, time: 1, problemStartTime: 1, outcome: 1, eventType: 1, levelUnitType: 1,
-      modelEvidenceSource: 1, stimuliSetId: 1, stimulusKC: 1, clusterKC: 1, KCCluster: 1, KCId: 1,
+      selection: 1, levelUnit: 1, modelEvidenceSource: 1, stimuliSetId: 1, stimulusKC: 1, clusterKC: 1, KCCluster: 1, KCId: 1,
       CFCorrectAnswer: 1, responseKey: 1, responseDuration: 1, practiceDurationMs: 1,
       CFEndLatency: 1, CFFeedbackLatency: 1,
     };
@@ -1120,12 +1124,20 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
     // Stream through the existing authorized selector, never expand it from client IDs.
     const inScope = activeHistoryClusterFilter(active);
     const query = {
-      projection: { ...fields, 'sparc.practiceObservation.practiceDurationMs': 1 },
+      projection: { ...fields, sessionID: 1, 'sparc.practiceObservation.observationId': 1,
+        'sparc.practiceObservation.practiceDurationMs': 1,
+        'sparc.stateTransition.transitionId': 1, 'sparc.stateTransition.event.eventId': 1,
+        'sparc.stateTransition.event.payload.responseFormat': 1, 'sparc.stateTransition.writes.value.factType': 1,
+        'sparc.stateTransition.writes.value.slots': 1 },
       sort: { time: 1 }, batchSize: 500,
     };
     const rows = [];
-    for await (const row of deps.Histories.rawCollection().find(selector, query)) {
-      if (inScope(row)) rows.push(row);
+    const { levelUnitType, ...authorized } = selector;
+    const historySelector = { ...authorized, $and: [{ $or: [{ levelUnitType },
+      { levelUnitType: 'sparc', eventType: 'sparc', 'sparc.stateTransition.transitionId': /:assessment$/ }] }] };
+    for await (const row of deps.Histories.rawCollection().find(historySelector, query)) {
+      const observation = row.levelUnitType === 'sparc' ? previewObservation(row) : row;
+      if (observation && inScope(observation)) rows.push(observation);
     }
     return rows;
   }

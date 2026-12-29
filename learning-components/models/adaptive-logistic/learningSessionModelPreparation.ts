@@ -9,6 +9,7 @@ import { calculateCardProbabilities as runCalculateCardProbabilities } from './p
 import type { UnitEngineSessionReadKey } from '../../units/UnitEngineSessionKeys';
 
 export interface LearningSessionModelPreparationDeps {
+  readonly nowMs?: () => number;
   readonly getSessionValue: (key: UnitEngineSessionReadKey) => any;
   readonly getDeliverySettings: () => Record<string, any>;
   readonly getDisplayAnswerText: (answer: any) => string;
@@ -43,6 +44,7 @@ export function calculateLearningSessionCardProbabilities(params: {
   const unitClusterList = parseUnitClusterList(clusterList);
 
   runCalculateCardProbabilities({
+    unit,
     cardProbabilities: params.cardProbabilities,
     stimClusters: params.stimClusters,
     unitClusterList,
@@ -54,7 +56,7 @@ export function calculateLearningSessionCardProbabilities(params: {
     normalizeResponseText: (answer: any) => stripSpacesAndLowerCase(answer),
     legacyFloat: params.deps.legacyFloat,
     log: (...args: unknown[]) => params.deps.log(2, ...args),
-    nowMs: Date.now(),
+    nowMs: (params.deps.nowMs ?? Date.now)(),
   });
 }
 

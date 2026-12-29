@@ -195,6 +195,11 @@ describe('adminMethods', function() {
     const observed = registeredMeteorMethodSurfaces();
     if (observed.state !== 'observed') throw new Error('Expected installed administrative operations');
     const args = {
+      createLessonMock: [{}],
+      listLessonMocks: [{}],
+      readLessonMock: [{}],
+      checkpointLessonMock: [{}],
+      appendLessonMock: [{}],
       createSparcMockUser: [{}], listSparcMockUsers: [{}], readSparcMockHistory: [{}], appendSparcMockHistory: [{}],
       initializeCustomTheme: ['Default'],
       createThemeFromBase: [{ name: 'Synthetic' }],
@@ -249,6 +254,9 @@ describe('adminMethods', function() {
     const scope = { TDFId: 'synthetic', levelUnit: 0, pageKey: 'page', policyId: 'dynamic-instruction-agent-v2',
       sessionID: '01234567-89ab-4def-8123-0123456789ab' };
     for (const [method, args] of Object.entries({
+      createLessonMock: [scope, { question: 10, study: 10, instruction: 10, visual: 10, review: 10, feedback: 0, openPractice: 600 }, 2],
+      listLessonMocks: [scope.TDFId], readLessonMock: [scope, 0],
+      checkpointLessonMock: [scope, 0, 10, true, '{}'], appendLessonMock: [scope, 0, {}],
       createSparcMockUser: [{ ...scope, model: { proficiencyOffset: -.5, learningRateMultiplier: 1, assistanceDiscount: .5 } },
         { a: .2 }, {}, 17, '01234567-89ab-4def-8123-0123456789ac'],
       listSparcMockUsers: [scope], readSparcMockHistory: [scope, 0, true], appendSparcMockHistory: [scope, 0, {}],

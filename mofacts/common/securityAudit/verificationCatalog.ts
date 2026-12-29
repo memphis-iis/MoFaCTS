@@ -1025,6 +1025,11 @@ export const PROFILE_OPERATION_VERIFICATIONS = Object.freeze(([
 })));
 
 export const ADMIN_OPERATION_VERIFICATIONS = Object.freeze(([
+  'createLessonMock',
+  'listLessonMocks',
+  'readLessonMock',
+  'checkpointLessonMock',
+  'appendLessonMock',
   'createSparcMockUser',
   'listSparcMockUsers',
   'readSparcMockHistory',
@@ -1066,7 +1071,10 @@ export const ADMIN_OPERATION_VERIFICATIONS = Object.freeze(([
 ] as const).map(method => Object.freeze({
   ...middlewareTest, suite: 'adminMethods', method, surfaceId: `method:${method}` as const,
   verificationId: `method.admin.${method}` as const,
-  cases: Object.freeze(['createSparcMockUser', 'listSparcMockUsers', 'readSparcMockHistory', 'appendSparcMockHistory'].includes(method)
+  cases: Object.freeze([
+    'createSparcMockUser', 'listSparcMockUsers', 'readSparcMockHistory', 'appendSparcMockHistory',
+    'createLessonMock', 'listLessonMocks', 'readLessonMock', 'checkpointLessonMock', 'appendLessonMock',
+  ].includes(method)
     ? ['requires an administrator for installed site management operations', 'protects simulation batch creation and progress with administrator authorization']
     : method === 'userAdminDeleteUser'
     ? ['requires an administrator for installed site management operations', 'protects configured accounts before cleanup and removes eligible learner progress']
