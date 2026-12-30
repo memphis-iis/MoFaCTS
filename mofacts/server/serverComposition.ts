@@ -1374,6 +1374,8 @@ Meteor.startup(async function() {
   await ensureSparcMoveLibraryIndexes();
   await ensureSparcVideoCatalogIndexes();
   await Histories.rawCollection().createIndex({ userId: 1, TDFId: 1, eventType: 1, _id: 1 });
+  await Meteor.users.rawCollection().createIndex({ 'lessonMock.ownerId': 1, 'lessonMock.batch.root': 1, createdAt: -1 },
+    { partialFilterExpression: { isMockUser: true } });
   await Meteor.users.rawCollection().createIndex({ 'sparcMock.ownerId': 1, 'sparcMock.TDFId': 1, 'sparcMock.levelUnit': 1,
     'sparcMock.pageKey': 1, 'sparcMock.policyId': 1, _id: 1 }, { partialFilterExpression: { isMockUser: true } });
   await ensureSparcFigureBrowseIndexes();

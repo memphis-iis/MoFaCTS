@@ -1,4 +1,6 @@
+import { waldSelection } from './waldSelection.js';
 import {
+  eligibleItems, shouldExcludeCurrentCard,
   selectCardBelowOptimalProbability,
   selectCardClosestToOptimalProbability,
 } from './selectionPolicy';
@@ -23,6 +25,19 @@ export async function selectLearningSessionIndices(
   const runSelection = (selectorOptions: any) => {
     let indices;
     switch (params.unitMode) {
+      case 'OET':
+      case 'OETless':
+      case 'OETminN':
+      case 'OETlessminN': {
+        const items = eligibleItems(params.cards, params.hiddenItems).filter(item =>
+          !shouldExcludeCurrentCard(item.clusterIndex, item.stimIndex, selectorOptions));
+        if (!items.length) return { clusterIndex: -1, stimIndex: -1 };
+        const logit = (p: number) => Math.log(p / (1 - p));
+        const choice = waldSelection(params.unitMode, items.map(item => logit(item.probability)),
+          logit(Number(params.deliverySettings.optimalThreshold)), items.map(item => item.recent));
+        const { clusterIndex, stimIndex } = items[choice]!;
+        return { clusterIndex, stimIndex };
+      }
       case 'thresholdCeiling':
         params.log(1, 'selectCardBelowOptimalProbability');
         indices = selectCardBelowOptimalProbability(

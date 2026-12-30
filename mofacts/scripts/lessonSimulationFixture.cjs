@@ -24,7 +24,7 @@ const stubs = {
   } },
   '../../unitEngineRuntimeContext': { createAppUnitEngineRuntimeContext: () => app },
   '../../../../../common/Definitions': { KC_MULTIPLE: 1000 },
-  '../../../../lib/deliverySettingsResolver': { resolveCurrentDeliverySettings: () => ({ settings: { optimalThreshold: .7 } }) },
+  '../../../../lib/deliverySettingsResolver': { resolveCurrentDeliverySettings: ({unit}) => ({ settings: { optimalThreshold: .7, ...unit.deliverySettings } }) },
   './sparcControllerDialogueOpenRouter': { createSparcDialogueOpenRouterProvider: () => ({ generateTutorUtterance: async request => {
     const { components, responseFormat } = request.moveDefinition;
     const explanation = components.includes('explanation') ? 'Explanation' : null;
@@ -62,4 +62,17 @@ function addMixedUnits() {
   units.splice(1,0,assessment,preview);
   units.push(assessment);
 }
-module.exports = { stubs, addMixedUnits, current, clusters };
+function simulatedLearner() {
+  const { buildPopulation, populationDefaults } = require('../../learning-components/runtime/simulationPopulation.ts');
+  const population = buildPopulation(populationDefaults, 1, clusters.map(cluster => cluster.clusterKC));
+  return { population, student: population.students[0], lesson: lessonDocument() };
+}
+function lessonDocument() {
+  return { content: current.currentTdfFile, stimuliSetId: 'set', rawStimuliFile: { setspec: {
+    ...current.currentTdfDoc?.rawStimuliFile?.setspec,
+    clusters: clusters.map(({clusterKC,stims}) => ({clusterKC,stims:stims.map(stim => ({
+      stimulusKC:stim.stimulusKC, display:{text:stim.display}, parameter:stim.params, response:{correctResponse:stim.correctResponse}
+    }))}))
+  } } };
+}
+module.exports = { simulatedLearner, lessonDocument, stubs, addMixedUnits, current, clusters };

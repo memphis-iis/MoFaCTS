@@ -1,3 +1,4 @@
+import { reachedMastery } from './selectionPolicy';
 import {
   getHistoryResponseKey,
 } from '../../content/response-normalization/historyResponseKey';
@@ -336,7 +337,8 @@ export async function createAdaptiveLogisticUnitEngine(
     },
 
     unitType: config.unitType,
-    supportsEarlyTrialPreparation: true,
+    supportsEarlyTrialPreparation: deps.getDeliverySettings().masteryThreshold === undefined &&
+      !String(config.resolveUnitMode(deps.getSessionValue('currentTdfUnit'))).startsWith('OET'),
 
     curUnit: (() => JSON.parse(JSON.stringify(deps.getSessionValue('currentTdfUnit'))))(),
 
@@ -626,7 +628,8 @@ export async function createAdaptiveLogisticUnitEngine(
 
     unitFinished: async function() {
       const session = config.resolveRuntimeConfig(this.curUnit);
-      return learningUnitFinished({
+      const settings = deps.getDeliverySettings();
+      const finished = learningUnitFinished({
         session,
         deliverySettings: deps.getDeliverySettings(),
         numQuestionsAnsweredCurrentSession: cardProbabilities.numQuestionsAnsweredCurrentSession,
@@ -635,6 +638,10 @@ export async function createAdaptiveLogisticUnitEngine(
         getCurrentStudentPerformance: () => deps.getSessionValue('curStudentPerformance'),
         log: deps.log,
       });
+      if (finished || settings.masteryThreshold === undefined) return finished;
+      if (nowMs() - unitStartTimestamp < Number(settings.displayMinSeconds || 0) * 1000) return false;
+      this.calculateCardProbabilities();
+      return reachedMastery(cardProbabilities.cards, deps.getHiddenItems(), Number(settings.masteryThreshold));
     },
   };
   return engine as AdaptiveLogisticUnitEngine;

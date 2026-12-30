@@ -242,6 +242,7 @@ async function commitSparcAutoTutorEvent(params: SparcAutoTutorCommitParams): Pr
           observeSparcFeedback(historyRecord, async timing => {
             if (params.deps?.writeHistory) await params.deps.writeHistory(timing);
             else await insertCompressedHistory(timing);
+            rememberSparcRuntimeHistoryRecord(timing);
           }, params.onFeedback);
           writtenHistoryCount += 1;
           // An already-issued write may finish after navigation. Retain its

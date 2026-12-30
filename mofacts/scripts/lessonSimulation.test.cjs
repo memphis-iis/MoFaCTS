@@ -33,7 +33,7 @@ test('unit eligibility, elapsed time and trial limits', () => {
 });
 
 const original = Module._load;
-const { stubs, addMixedUnits } = require('./lessonSimulationFixture.cjs');
+const { simulatedLearner, stubs, addMixedUnits } = require('./lessonSimulationFixture.cjs');
 Module._load = function(name, parent, main) {
   if (Object.hasOwn(stubs, name)) return stubs[name];
   return original.call(this, name, parent, main);
@@ -41,7 +41,7 @@ Module._load = function(name, parent, main) {
 const { simulateLesson } = require('../client/views/experiment/svelte/services/lessonSimulation.ts');
 Module._load = original;
 test('a lesson can pause after an accepted answer and resume without a second credit', async () => {
-  const run = { TDFId: 'lesson', sessionID: crypto.randomUUID(), started: 10000, times: DEFAULT_SIMULATION_TIMES,
+  const run = { ...simulatedLearner(), TDFId: 'lesson', sessionID: crypto.randomUUID(), started: 10000, times: DEFAULT_SIMULATION_TIMES,
     records: [], elapsed: 0, levelUnit: 0, unitStart: 0, revision: 0, complete: false };
   await simulateLesson(run, () => run.records.length === 1, () => {});
   assert.equal(run.records.length, 1);
@@ -56,12 +56,12 @@ test('resuming flashcards preserves tutor predictions and modeled time across a 
   const tutor = current.currentTdfFile.tdfs.tutor;
   const saved = tutor.unit;
   const practice = { learningsession: { clusterlist: '0', maxTrials: 2,
-    calculateProbability: 'p.probability=0.5 + p.questionSecsSinceLastShown / 100;return p;',
+    calculateProbability: 'p.probability=0.5 + (p.questionTotalTests ? p.questionSecsSinceLastShown / 100 : 0);return p;',
     simulateProbability:'p.probability=1;return p;' } };
   try {
     tutor.unit = [practice,{unitinstructions:'Pause for reading'},practice];
     async function execute(interrupted) {
-      const run = { TDFId:'lesson',sessionID:crypto.randomUUID(),started:100000,times:DEFAULT_SIMULATION_TIMES,
+      const run = { ...simulatedLearner(), TDFId:'lesson',sessionID:crypto.randomUUID(),started:100000,times:DEFAULT_SIMULATION_TIMES,
         records:[],elapsed:0,levelUnit:0,unitStart:0,revision:0,complete:false };
       if (interrupted) {
         await simulateLesson(run, () => run.records.length === 1, () => {});
@@ -72,14 +72,14 @@ test('resuming flashcards preserves tutor predictions and modeled time across a 
     }
     const continuous = await execute(false);
     assert.deepEqual(await execute(true), continuous);
-    assert.deepEqual(continuous, [[110000,.5,1],[120000,.5,1],[140000,.6,1],[150000,.5,1]]);
+    assert.deepEqual(continuous, [[110000,.5,1],[120000,.51,1],[140000,.61,1],[150000,.51,1]]);
   } finally { tutor.unit = saved; }
 });
 
 test('mixed lesson uses one student and restores the schedule and shared history', async () => {
   addMixedUnits();
   for (let student=1;student<=2;student++) {
-    const run = { TDFId: 'lesson', sessionID: crypto.randomUUID(), started: 10000, times: DEFAULT_SIMULATION_TIMES,
+    const run = { ...simulatedLearner(), TDFId: 'lesson', sessionID: crypto.randomUUID(), started: 10000, times: DEFAULT_SIMULATION_TIMES,
       records: [], elapsed: 0, levelUnit: 0, unitStart: 0, revision: 0, complete: false };
     const changed = snapshot => { if(snapshot.revision>120) throw new Error('Nonterminating lesson'); };
     await simulateLesson(run, () => run.levelUnit === 2, changed);
@@ -149,7 +149,7 @@ test('randomized study and choice trials retain order and drive the adaptive bra
       start.adaptive = ['2,t'];
       start.adaptiveLogic = { 2:['IF C0S0 THEN C1S0','IF NOT C0S0 THEN C0S0'] };
       current.currentTdfFile = { tdfs:{ tutor:{ setspec:{ unitTemplate:[trial('0,t,s,0')] }, unit:[start] } } };
-      const run = { TDFId:'lesson',sessionID:crypto.randomUUID(),started:10000,times:DEFAULT_SIMULATION_TIMES,
+      const run = { ...simulatedLearner(), TDFId:'lesson',sessionID:crypto.randomUUID(),started:10000,times:DEFAULT_SIMULATION_TIMES,
         records:[],elapsed:0,levelUnit:0,unitStart:0,revision:0,complete:false };
       await simulateLesson(run, () => run.records.length === 1, () => {});
       const order = JSON.parse(run.state).experiment.schedule.q.map(q => String(q.clusterIndex));
@@ -166,4 +166,30 @@ test('randomized study and choice trials retain order and drive the adaptive bra
     current.currentTdfFile = saved;
     clusters.splice(0, clusters.length, ...original);
   }
+});
+
+test('a retention gap advances once and mastery uses tutor probabilities after resume', async () => {
+  const { current } = require('./lessonSimulationFixture.cjs');
+  const tutor = current.currentTdfFile.tdfs.tutor;
+  const saved = tutor.unit;
+  try {
+    const base = { clusterlist: '0', maxTrials: 3, unitMode: 'OETlessminN',
+      calculateProbability: 'p.probability=p.questionTotalTests===0?.8:.95;return p;',
+      simulateProbability: 'p.probability=1;return p;' };
+    tutor.unit = [
+      { learningsession:base, deliverySettings: { masteryThreshold:.8, optimalThreshold:.6 } },
+      { learningsession:{...base,maxTrials:1,calculateProbability:'p.probability=pFunc.getPreviousTrial().elapsed/1000000;return p;'},
+        deliverySettings:{lockoutminutes:10080} }
+    ];
+    const run = { ...simulatedLearner(), TDFId:'lesson',sessionID:crypto.randomUUID(),started:10000,times:DEFAULT_SIMULATION_TIMES,
+      records:[],elapsed:0,levelUnit:0,unitStart:0,revision:0,complete:false };
+    await simulateLesson(run, () => run.levelUnit===1, () => {});
+    assert.equal(run.records.length,1);
+    assert.equal(JSON.parse(run.state).stops[0],'mastery');
+    assert.equal(run.records[0].learningTime,19000);
+    await simulateLesson(run, () => false, () => {});
+    assert.equal(run.records.length,2);
+    assert.equal(run.elapsed,604820);
+    assert.equal(run.records[1].probabilityEstimate,.604801);
+  } finally { tutor.unit = saved; }
 });

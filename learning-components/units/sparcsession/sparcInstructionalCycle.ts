@@ -427,7 +427,8 @@ export async function commitSparcInstructionalCycle(params: SparcAutoTutorRuleTu
             ? savedSparcQuestions(params.replayState).find(node => node.id === event.payload?.questionId) : undefined;
           const instruction = params.previewInstruction ?? (question ? { action: question.action, assistanceDiscount: 0 } : undefined);
           observations = fixedGainObservations(current, event.eventId, event.payload?.responseFormat, score.answerCorrect,
-            instruction, params.document.instructionalController?.calculateProbability, event.time);
+            instruction, params.document.instructionalController?.calculateProbability,
+            score.answerCorrect && typeof event.payload?.firstInputTime === 'number' ? event.payload.firstInputTime : event.time);
         }
         const scoreFacts = createSparcLearnerResponseScoreFacts({ facts: current, score });
         const scoreTypes = new Set(scoreFacts.map((fact) => fact.factType));

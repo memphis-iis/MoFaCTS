@@ -114,7 +114,10 @@ describe('resume runtime integration seams', function() {
       expect(call.callCount).to.equal(1);
       expect(call.firstCall.args[0]).to.equal('insertHistory');
       const record = decompressHistoryRecord(call.firstCall.args[1] as Record<string, unknown>);
-      expect(record).to.include({ levelUnitType: 'schedule', modelEvidenceSource: 'assessment', outcome: 'correct' });
+      expect(record).to.include({
+        levelUnitType: 'schedule', modelEvidenceSource: 'assessment', outcome: 'correct',
+        learningTime: 1100, practiceFormat: 'text',
+      });
     } finally { sandbox.restore(); Session.set('courseAssignmentLaunchContext', previousCourseContext); }
   });
 
@@ -181,7 +184,8 @@ describe('resume runtime integration seams', function() {
   });
 
   it('rechecks completion without advancing a confirmed answer twice', async () => {
-    let advances = 0, checks = 0;
+    const advances: unknown[] = [];
+    let checks = 0;
     const engine = createRuntimeLifecycleEngine({
       unitType: 'schedule', selectNextCard: async () => undefined, findCurrentCardInfo: () => ({}),
       unitFinished: async () => {
@@ -189,14 +193,22 @@ describe('resume runtime integration seams', function() {
         return false;
       },
     });
-    engine.advanceAfterAnswer = async () => { advances++; return undefined; };
+    engine.advanceAfterAnswer = async (...args: unknown[]) => { advances.push(args[0]); return undefined; };
     const context = {
       engine, pendingTrial: new PendingTrial(), testType: 't', isCorrect: true,
       timestamps: { trialStart: 1000, trialEnd: 1500, firstKeypress: 1100, feedbackStart: 0, feedbackEnd: 1500 },
     };
-    expect((await updateEngineService(context, {})).status).to.equal('error');
+    await context.pendingTrial.save(
+      trialId => ({ record: { trialId, learningTime: 1100, practiceFormat: 'text' }, applyOutcome() {} }),
+      async () => {}, async () => {},
+    );
+    expect(await updateEngineService(context, {})).to.include({
+      status: 'error', error: 'synthetic completion check failure',
+    });
+    expect(checks).to.equal(1);
     expect((await updateEngineService(context, {})).status).to.equal('updated');
-    expect([advances, checks]).to.deep.equal([1, 2]);
+    expect(advances).to.deep.equal([[{ correct: true, timestamp: 1100, format: 'text' }]]);
+    expect(checks).to.equal(2);
   });
 
   it('selectCardService consumes resumeToQuestion with existing answer and advances engine selection', async function() {

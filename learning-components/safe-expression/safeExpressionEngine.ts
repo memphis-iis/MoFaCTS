@@ -50,7 +50,7 @@ const ARRAY_PROBABILITY_HELPERS = new Set([
 ]);
 
 export const APPROVED_PROBABILITY_INPUT_FIELDS = new Set([
-  'initialLogit', 'formatAssistance', 'instructionAssistance', 'responseFormat',
+  'studentIntercept', 'kcIntercept', 'initialLogit', 'formatAssistance', 'instructionAssistance', 'responseFormat',
   'i', 'clusterIndex', 'stimIndex', 'userTotalResponses', 'userCorrectResponses',
   'questionSuccessCount', 'questionFailureCount', 'questionTotalTests', 'questionStudyTrialCount',
   'questionSecsSinceLastShown', 'questionSecsSinceFirstShown', 'questionSecsPracticingOthers',
@@ -153,7 +153,16 @@ function collectProbabilityOutputs(root: AstNode, fieldPath: string): Set<string
   return outputs;
 }
 
+const trialFields = new Set(['correct', 'incorrect', 'study', 'outcome', 'format', 'instructionAssistance',
+  'formatAssistance', 'move', 'unit', 'learningTime', 'elapsed', 'hasTime']);
+
+function trialLookup(node: AstNode) {
+  return node.type === 'CallExpression' && node.callee?.object?.name === 'pFunc'
+    && node.callee?.property?.name === 'getPreviousTrial' && !node.callee.computed;
+}
+
 type ValidationContext = {
+  readonly trialLocals: Set<string>;
   readonly fieldPath: string;
   readonly outputFields: ReadonlySet<string>;
   readonly locals: Map<string, 'let' | 'const'>;
@@ -207,6 +216,11 @@ function validateMember(node: AstNode, context: ValidationContext): void {
     }
     return;
   }
+  if (trialFields.has(property) && (trialLookup(object)
+    || (object.type === 'Identifier' && context.trialLocals.has(object.name)))) {
+    validateExpression(object, context);
+    return;
+  }
   if (property === 'length' || property === 'slice') {
     if (!isStaticallyApprovedArray(object)) fail(`.${property} requires an approved numeric array`, context.fieldPath, node);
     validateExpression(object, context);
@@ -218,7 +232,7 @@ function validateMember(node: AstNode, context: ValidationContext): void {
 function validateExpression(node: AstNode, context: ValidationContext): void {
   switch (node.type) {
     case 'Literal':
-      if (!['number', 'boolean', 'string'].includes(typeof node.value) || node.regex || node.bigint !== undefined) {
+      if (node.value !== null && !['number', 'boolean', 'string'].includes(typeof node.value) || node.regex || node.bigint !== undefined) {
         fail('only numeric, Boolean, and bounded string literals are allowed', context.fieldPath, node);
       }
       if (typeof node.value === 'string' && node.value.length > 256) fail('string literal exceeds 256 characters', context.fieldPath, node);
@@ -306,6 +320,10 @@ function validateStatement(node: AstNode, context: ValidationContext, topLevel: 
         if (expressionMayProduceArray(declaration.init)) {
           fail('locals must be finite numbers; use approved array operations inline', context.fieldPath, declaration.init);
         }
+        if (trialLookup(declaration.init)) {
+          if (node.kind !== 'const') fail('trial references must be const', context.fieldPath, declaration);
+          context.trialLocals.add(declaration.id.name);
+        }
         context.locals.set(declaration.id.name, node.kind);
         validateExpression(declaration.init, context);
       }
@@ -359,12 +377,13 @@ export function compileProbabilityExpression(
     fail('formula must end with "return p"', fieldPath, body[body.length - 1] || ast!);
   }
   const outputs = collectProbabilityOutputs(ast!, fieldPath);
-  const context: ValidationContext = { fieldPath, outputFields: outputs, locals: new Map() };
+  const context: ValidationContext = { fieldPath, outputFields: outputs, locals: new Map(), trialLocals: new Set() };
   body.forEach((statement, index) => validateStatement(statement, context, index === body.length - 1));
   return Object.freeze({ source, fieldPath, ast: ast!, outputFields: outputs, limits });
 }
 
 type RuntimeContext = {
+  readonly trials: WeakSet<object>;
   readonly program: CompiledSafeProgram;
   readonly p: Record<string, unknown>;
   readonly pFunc: Record<string, (...args: any[]) => unknown>;
@@ -410,6 +429,7 @@ function evaluateMember(node: AstNode, context: RuntimeContext): unknown {
     return array[Number(index)];
   }
   const property = staticPropertyName(node, context.program.fieldPath);
+  if (trialFields.has(property) && context.trials.has(object)) return object[property];
   if (object === context.p) return context.p[property];
   if (object === Math) return (Math as any)[property];
   if (object === context.pFunc) return context.pFunc[property];
@@ -491,6 +511,10 @@ function evaluateExpression(node: AstNode, context: RuntimeContext): any {
         result = sliced;
         consumeSteps(context, node, sliced.length);
       }
+      if (receiver === context.pFunc && property === 'getPreviousTrial' && result !== null) {
+        if (typeof result !== 'object') fail('invalid previous trial', context.program.fieldPath, node);
+        context.trials.add(result);
+      }
       if (Array.isArray(result)) return requireSafeArray(result, context, node);
       if (typeof result === 'number') return requireFiniteNumericResult(result, context, node);
       return result;
@@ -515,7 +539,7 @@ function evaluateStatement(node: AstNode, context: RuntimeContext): StatementRes
     case 'VariableDeclaration':
       for (const declaration of node.declarations as AstNode[]) {
         const value = evaluateExpression(declaration.init, context);
-        requireFiniteNumericResult(value, context, declaration.init);
+        if (!trialLookup(declaration.init)) requireFiniteNumericResult(value, context, declaration.init);
         context.locals[declaration.id.name] = value;
         context.localKinds.set(declaration.id.name, node.kind);
       }
@@ -572,6 +596,7 @@ export function interpretProbabilityExpression(
     pFunc: safeHelpers,
     locals: Object.create(null),
     localKinds: new Map(),
+    trials: new WeakSet(),
     steps: 0,
   };
   let returned = false;

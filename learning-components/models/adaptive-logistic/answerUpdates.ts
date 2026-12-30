@@ -54,7 +54,7 @@ export function applyAnswerUpdate(params: ApplyAnswerUpdateParams): void {
 }
 
 function applyObservation(params: ApplyAnswerUpdateParams, changes: AnswerChanges): void {
-  if (!Number.isFinite(params.timestamp) || params.timestamp < 1) {
+  if (!Number.isFinite(params.timestamp) || params.timestamp < 0) {
     throw new Error('Adaptive logistic answer update requires a valid event timestamp');
   }
   const card = params.cards[params.selectedClusterIndex];
@@ -68,7 +68,7 @@ function applyObservation(params: ApplyAnswerUpdateParams, changes: AnswerChange
       continue;
     }
     changes.set(target, 'lastSeen', params.timestamp);
-    if (!Number.isFinite(Number(target.firstSeen)) || Number(target.firstSeen) < 1) {
+    if (!target.timeHistory?.length) {
       changes.set(target, 'firstSeen', params.timestamp);
     }
     if (!Array.isArray(target.timeHistory)) {
@@ -106,6 +106,9 @@ function applyObservation(params: ApplyAnswerUpdateParams, changes: AnswerChange
   changes.set(stim, 'allTimeTotalPracticeDuration', stim.allTimeTotalPracticeDuration + params.practiceTime);
   changes.set(stim, 'timesSeen', stim.timesSeen + 1);
 
+  if (!card.practiceHistory) changes.set(card, 'practiceHistory', []);
+  changes.append(card.practiceHistory, { correct: params.testType === 's' ? null : params.wasCorrect, format: params.format,
+    time: params.timestamp, instructionAssistance: 0, formatAssistance: (params.format === 'multiple-choice' || params.format === 'true-false') ? .5 : 0, unit: 'model' });
   if (params.testType === "s") {
     changes.set(card, 'priorStudy', card.priorStudy + 1);
     changes.set(stim, 'priorStudy', stim.priorStudy + 1);
@@ -138,9 +141,6 @@ function applyObservation(params: ApplyAnswerUpdateParams, changes: AnswerChange
   }
   changes.set(stim, 'crowdStimTotalTests', Number(stim.crowdStimTotalTests || 0) + 1);
 
-  if (!card.practiceHistory) changes.set(card, 'practiceHistory', []);
-  changes.append(card.practiceHistory, { correct: params.wasCorrect, format: params.format,
-    time: params.timestamp, instructionAssistance: 0, unit: 'model' });
   changes.append(card.outcomeStack, params.wasCorrect ? 1 : 0);
   changes.append(stim.outcomeStack, params.wasCorrect ? 1 : 0);
 

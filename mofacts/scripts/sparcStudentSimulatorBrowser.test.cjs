@@ -326,7 +326,7 @@ it('runs preview in Chromium and reopens the mock user independently of the lear
       await button('Exit simulation').click();
       await tools.click();
       await open.click();
-      assert.deepEqual(await setup.locator('textarea').evaluateAll(fields => fields.map(field => field.value)), Array(8).fill(''));
+      assert.deepEqual(await setup.locator('fieldset textarea').evaluateAll(fields => fields.map(field => field.value)), Array(8).fill(''));
       await number.fill('3');
       const strategy = page.getByLabel('Menu strategy');
       if (policy === 'student') {

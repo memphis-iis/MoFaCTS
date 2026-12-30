@@ -231,22 +231,24 @@ export function getStimIncorrectResponses(stim: Record<string, unknown> | null |
   return [];
 }
 
-function shuffleArray<T>(values: T[]): T[] {
+function shuffleArray<T>(values: T[], random: () => number): T[] {
   const arr = values.slice();
   for (let i = arr.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(random() * (i + 1));
     [arr[i], arr[j]] = [arr[j]!, arr[i]!];
   }
   return arr;
 }
 
 export function buildButtonList({
+  random = Math.random,
   curUnit,
   stim,
   originalAnswer,
   correctAnswer,
   deliverySettings,
 }: {
+  random?: () => number;
   curUnit: TdfUnitLike | null | undefined;
   stim: StimLike;
   originalAnswer: string;
@@ -297,7 +299,7 @@ export function buildButtonList({
 
     const numberOfWrongButtonsToPrune = buttonChoices.length - wrongButtonLimit;
     for (let i = 0; i < numberOfWrongButtonsToPrune; i += 1) {
-      const randomIndex = Math.floor(Math.random() * buttonChoices.length);
+      const randomIndex = Math.floor(random() * buttonChoices.length);
       buttonChoices.splice(randomIndex, 1);
     }
 
@@ -311,7 +313,7 @@ export function buildButtonList({
   }
 
   if (buttonOrder === 'random') {
-    buttonChoices = shuffleArray(buttonChoices);
+    buttonChoices = shuffleArray(buttonChoices, random);
   }
 
   let curChar = 'a';
@@ -354,8 +356,8 @@ export function buildCardDataFromResolvedTrial(params: {
   const cluster = getStimCluster(resolvedClusterIndex) as StimClusterLike;
   const stim = cluster.stims[whichStim] as StimLike;
   const curUnit = Session.get('currentTdfUnit') as TdfUnitLike | null | undefined;
-  const buttonTrial = flashcardFormat(curUnit ?? undefined, stim, Boolean(forceButtonTrial),
-    shouldUseScheduleButtonTrial({ currentUnit: curUnit, schedule: Session.get('schedule') })) === 'multiple-choice';
+  const buttonTrial = ['multiple-choice', 'true-false'].includes(flashcardFormat(curUnit ?? undefined, stim, Boolean(forceButtonTrial),
+    shouldUseScheduleButtonTrial({ currentUnit: curUnit, schedule: Session.get('schedule') })));
 
   const baseDeliverySettings = getCurrentDeliverySettings() as RuntimeDeliverySettings;
   const existingDeliverySettings = (deliverySettingsStore.get() || {}) as RuntimeDeliverySettings;

@@ -1,3 +1,4 @@
+import { learningTime, presentedFormat } from '../../../../../../learning-components/runtime/practiceEvidence';
 import { participantActivity } from '../../../../lib/participantPrivacy';
 /**
  * History Logging Service
@@ -852,6 +853,11 @@ export async function historyLoggingService(
         });
 
         // Fill in timing fields
+        record.learningTime = learningTime(context.testType === 's' ? 'study' : context.isCorrect ? 'correct' : 'incorrect',
+          context.timestamps.trialStart, context.timestamps.trialEnd, context.timestamps.firstKeypress,
+          context.timestamps.feedbackStart || undefined);
+        record.practiceFormat = presentedFormat(context.buttonTrial === true,
+          (context.buttonList ?? []).map(choice => choice.buttonName), context.currentDisplay?.clozeText);
         record.responseDuration = timings.responseDuration;
         record.CFStartLatency = timings.startLatency;
         record.CFEndLatency = timings.endLatency;

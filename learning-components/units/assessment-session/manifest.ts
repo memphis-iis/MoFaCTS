@@ -19,6 +19,7 @@ export const assessmentSessionUnitComponentManifest: LearningComponentManifest<C
   ],
   register(context) {
     context.registerUnitEngineWithDeps(ASSESSMENT_SESSION_UNIT_TYPE, (currentDeps) => createAssessmentUnitEngine({
+      ...currentDeps.simulation,
       getSessionValue: currentDeps.session.getSessionValue,
       setSessionValue: currentDeps.session.setSessionValue,
       getExperimentState: currentDeps.assessmentState.getExperimentState,

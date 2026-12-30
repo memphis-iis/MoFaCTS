@@ -9,7 +9,7 @@ const { compileFixture } = require('./sparcReadingOrderFixture.cjs');
 const { writeHistoryExport } = require('../server/lib/historyExport.ts');
 const { previewObservation } = require('../../learning-components/runtime/practiceEvidence.ts');
 const { decompressHistoryRecord } = require('../common/historyCompression.ts');
-const { stubs, addMixedUnits, current } = require('./lessonSimulationFixture.cjs');
+const { stubs, addMixedUnits } = require('./lessonSimulationFixture.cjs');
 const original = Module._load;
 Module._load = function(name, parent, main) {
   if (name === 'meteor/meteor') return { Meteor: { Error: class extends Error {
@@ -21,7 +21,7 @@ Module._load = function(name, parent, main) {
 const { createSparcMockRegistration } = require('../server/methods/sparcMockMethods.ts');
 Module._load = original;
 
-function server() {
+function server(lessons) {
   const users = [], records = [];
   const matches = selector => row => Object.entries(selector).every(([key, expected]) => {
     const actual = key.split('.').reduce((obj, name) => obj?.[name], row);
@@ -32,7 +32,7 @@ function server() {
   });
   const { methods } = createSparcMockRegistration({
     requireAdminUser: async id => { if (id === 'student') throw Error('unauthorized'); },
-    lessons: { findOneAsync: async () => ({ ...current.currentTdfDoc, content: current.currentTdfFile }) },
+    lessons: { findOneAsync: async ({_id}) => lessons ? lessons[_id] : require('./lessonSimulationFixture.cjs').lessonDocument() },
     users: {
       insertAsync: async doc => users.push(doc),
       findOneAsync: async query => users.find(matches(query)),
@@ -93,7 +93,7 @@ for (const mixed of [false, true]) test((mixed ? 'mixed' : 'flashcard') +
     await page.goto('http://localhost:3200/test');
     await page.addScriptTag({ content: source });
     await page.click('summary');
-    await page.locator('input').last().fill('2');
+    await page.getByLabel('Students per condition').fill('2');
     await page.click('[type=submit]');
     assert.match(await page.locator('[role=alert]').innerText(), /lost acknowledgement/);
     const { TDFId, sessionID, batch, times } = users[0].lessonMock;
@@ -128,4 +128,53 @@ for (const mixed of [false, true]) test((mixed ? 'mixed' : 'flashcard') +
     await browser.close();
     fs.rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('three matched students traverse two distinct TDFs with independent mock histories', async () => {
+  const { lessonDocument } = require('./lessonSimulationFixture.cjs');
+  const { populationDefaults } = require('../../learning-components/runtime/simulationPopulation.ts');
+  const { DEFAULT_SIMULATION_TIMES } = require('../common/lessonSimulation.ts');
+  const child = fileName => {
+    const doc = structuredClone(lessonDocument());
+    doc.content.fileName = fileName;
+    doc.content.tdfs.tutor.unit = [{ unitinstructions:'Read this.' }];
+    return doc;
+  };
+  const root = { content: { tdfs: { tutor: { setspec: {
+    condition:['A.json','B.json'],conditionTdfIds:['a','b']
+  } } } } };
+  const lessons = { root, a:child('A.json'), b:child('B.json') };
+  const {methods,users} = server(lessons);
+  const owner = {userId:'owner'};
+  let previous, sessionID = crypto.randomUUID();
+  const runs = [];
+  for (let i=0; i<6; i++) {
+    const key = {TDFId:'root',sessionID};
+    const create = () => methods.createLessonMock.call(owner,key,DEFAULT_SIMULATION_TIMES,3,previous,
+      previous ? undefined : {...populationDefaults,abilitySD:.8,easinessSD:.5});
+    if (i===3) {
+      lessons.b.content.tdfs.tutor.unit[0].unitinstructions = 'Changed.';
+      await assert.rejects(create(),/successor/);
+      await assert.rejects(methods.readLessonMock.call(owner,{TDFId:'root',sessionID:previous},0),/changed/);
+      lessons.b.content.tdfs.tutor.unit[0].unitinstructions = 'Read this.';
+    }
+    await create();
+    const run = await methods.readLessonMock.call(owner,key,0);
+    assert.equal(run.TDFId,i<3?'a':'b');
+    assert.deepEqual(run.records,[]);
+    assert.equal(run.elapsed,0);
+    if(i>=3) {
+      assert.deepEqual(run.student,runs[i-3].student);
+      assert.deepEqual(run.population.items,runs[i-3].population.items);
+    }
+    await methods.checkpointLessonMock.call(owner,{TDFId:run.TDFId,sessionID},0,10,true,'{}');
+    previous = sessionID;
+    sessionID = run.batch.nextSessionID;
+    runs.push(run);
+  }
+  assert.equal(sessionID,undefined);
+  assert.equal(users.filter(user=>user.isMockUser).length,6);
+  assert.equal(new Set(runs.map(r=>r.sessionID)).size,6);
+  assert.equal(new Set(runs.map(r=>r.student.id)).size,3);
+  assert.equal(users.filter(user=>user.lessonMock.population).length,1);
 });

@@ -62,6 +62,8 @@ describe('accepted practice trial recovery', () => {
 
   it('keeps the observation time across a failed engine attempt', async () => {
     const pending = new PendingTrial();
+    await pending.save(trialId => ({ record: { trialId, learningTime: 8000 }, applyOutcome() {} }),
+      async () => {}, async () => {});
     const observations: number[] = [];
     const advance = () => pending.advance(async timestamp => {
       observations.push(timestamp);
@@ -70,7 +72,7 @@ describe('accepted practice trial recovery', () => {
     await assert.rejects(advance(), /model change cancelled/);
     await new Promise(resolve => setTimeout(resolve, 10));
     await Promise.all([advance(), advance()]);
-    assert.ok(Number.isFinite(observations[0]));
+    assert.equal(observations[0], 8000);
     assert.deepEqual(observations, [observations[0], observations[0]]);
   });
 
@@ -78,7 +80,7 @@ describe('accepted practice trial recovery', () => {
     const pending = new PendingTrial();
     let writes = 0, followups = 0, outcomes = 0, advances = 0;
     const save = () => pending.save(
-      trialId => ({ record: { trialId }, applyOutcome: () => { outcomes++; } }),
+      trialId => ({ record: { trialId, learningTime: 1000 }, applyOutcome: () => { outcomes++; } }),
       async () => { writes++; },
       async () => {
         if (++followups === 1) throw new Error('follow-up failed');

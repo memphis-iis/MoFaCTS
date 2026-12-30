@@ -5,6 +5,7 @@ import type { UnitEngineSessionReadKey, UnitEngineSessionWriteKey } from '../Uni
 import type { UnitEngineExtension } from '../UnitEngine';
 
 export interface CreateAssessmentUnitEngineDeps {
+  readonly random?: () => number;
   readonly getSessionValue: (key: UnitEngineSessionReadKey) => any;
   readonly setSessionValue: (key: UnitEngineSessionWriteKey, value: any) => void;
   readonly getExperimentState: () => any;
@@ -73,7 +74,7 @@ export function createAssessmentUnitEngine(deps: CreateAssessmentUnitEngineDeps)
       } else {
         schedule = createAssessmentSchedule(setSpec, curUnitNum, currUnit, {
           getSessionValue: deps.getSessionValue,
-          getStimCount: deps.getStimCount,
+          getStimCount: deps.getStimCount, random: deps.random ?? Math.random,
         });
       }
       scheduleCursor = 0;

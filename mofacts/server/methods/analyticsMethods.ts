@@ -1104,7 +1104,7 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
       : buildLearningHistoryScopeMatch(userId, TDFId, levelUnit, unitScopedOnly);
     if (studyLessonIds && options.courseAssignment) selector.TDFId = { $in: studyLessonIds };
     const fields = {
-      TDFId: 1, time: 1, problemStartTime: 1, outcome: 1, eventType: 1, levelUnitType: 1,
+      TDFId: 1, time: 1, learningTime: 1, practiceFormat: 1, historySequence: 1, problemStartTime: 1, outcome: 1, eventType: 1, levelUnitType: 1,
       selection: 1, levelUnit: 1, modelEvidenceSource: 1, stimuliSetId: 1, stimulusKC: 1, clusterKC: 1, KCCluster: 1, KCId: 1,
       CFCorrectAnswer: 1, responseKey: 1, responseDuration: 1, practiceDurationMs: 1,
       CFEndLatency: 1, CFFeedbackLatency: 1,
@@ -1133,10 +1133,25 @@ export function createAnalyticsMethodRegistration(deps: AnalyticsMethodsDeps) {
     };
     const rows = [];
     const { levelUnitType, ...authorized } = selector;
+    const failed = new Map<string, NonNullable<ReturnType<typeof previewObservation>>>();
     const historySelector = { ...authorized, $and: [{ $or: [{ levelUnitType },
-      { levelUnitType: 'sparc', eventType: 'sparc', 'sparc.stateTransition.transitionId': /:assessment$/ }] }] };
+      { levelUnitType: 'sparc', eventType: 'sparc', 'sparc.stateTransition.transitionId': /:(assessment|feedback-start)$/ }] }] };
     for await (const row of deps.Histories.rawCollection().find(historySelector, query)) {
-      const observation = row.levelUnitType === 'sparc' ? previewObservation(row) : row;
+      const transition = (row.sparc as { stateTransition?: { transitionId: string; event: { eventId: string } } } | undefined)?.stateTransition;
+      const identity = transition && JSON.stringify([row.TDFId, row.sessionID, row.levelUnit, transition.event.eventId]);
+      if (identity && transition?.transitionId.endsWith(':feedback-start')) {
+        const prior = failed.get(identity);
+        if (prior) {
+          if (typeof row.time !== 'number' || !Number.isFinite(row.time) || row.time < prior.time) throw new Error('Feedback precedes the assessment');
+          prior.learningTime = row.time;
+          prior.practiceEvidence = { ...prior.practiceEvidence, time: row.time };
+          failed.delete(identity);
+        }
+        continue;
+      }
+      const preview = row.levelUnitType === 'sparc' ? previewObservation(row) : undefined;
+      if (identity && preview?.outcome === 'incorrect') failed.set(identity, preview);
+      const observation = row.levelUnitType === 'sparc' ? preview : row;
       if (observation && inScope(observation)) rows.push(observation);
     }
     return rows;

@@ -3,7 +3,7 @@
  * Runtime helper implementations must remain exactly aligned with this manifest.
  */
 export const PROBABILITY_FUNCTION_HELPER_NAMES = Object.freeze([
-  'practiceCount',
+  'practiceCount', 'getPreviousTrial',
   'testFunction',
   'mul',
   'logitdec',

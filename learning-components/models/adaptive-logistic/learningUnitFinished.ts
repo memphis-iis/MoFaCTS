@@ -1,3 +1,5 @@
+import { practiceBudgetReached } from '../../runtime/practiceBudget';
+
 export interface LearningUnitFinishedParams {
   readonly session: any;
   readonly deliverySettings: any;
@@ -36,6 +38,6 @@ export function learningUnitFinished(params: LearningUnitFinishedParams): boolea
   } else {
     unitElapsedTime = ((params.nowMs ?? Date.now()) - params.unitStartTimestamp) / 1000.0;
   }
-  params.log(2, 'Model practice check', unitElapsedTime, '>', practiceSeconds);
-  return unitElapsedTime > practiceSeconds;
+  params.log(2, 'Model practice check', unitElapsedTime, '>=', practiceSeconds);
+  return practiceBudgetReached(unitElapsedTime, practiceSeconds);
 }

@@ -40,7 +40,6 @@ import {
 import {
   setButtonList,
   setButtonTrial,
-  isButtonTrial,
 } from './activeTrialDisplayRuntimeState';
 import {
   setQuestionIndex,
@@ -695,7 +694,7 @@ export async function updateEngineService(
       );
     const practiceTime = computePracticeTimeMs(timings.endLatency, timings.feedbackLatency);
     await context.pendingTrial.advance(timestamp => engine.advanceAfterAnswer(
-      [{ correct: isCorrect, timestamp, format: isButtonTrial() ? 'multiple-choice' : 'text' }],
+      [{ correct: isCorrect, timestamp, format: context.pendingTrial.completedRecord?.practiceFormat as keyof typeof import('../../../../../../learning-components/runtime/practiceEvidence').PRACTICE_FORMATS }],
       practiceTime,
       testType,
     ));

@@ -34,6 +34,28 @@ function resolveConfiguredOptimalThreshold(currentDeliverySettings: Record<strin
   return threshold;
 }
 
+/** Mastery and Wald ranking see eligible items before any temporary exclusions. */
+export function eligibleItems(cards: any[], hiddenItems: unknown[]) {
+  const hidden = buildHiddenItemKeySet(hiddenItems);
+  const items: { clusterIndex: number; stimIndex: number; probability: number; recent: boolean }[] = [];
+  cards.forEach((card, clusterIndex) => {
+    if (!card.canUse) return;
+    card.stims.forEach((stim: any, stimIndex: number) => {
+      if (!stim.canUse || stim.modelPracticeOnly || hidden.has(String(stim.stimulusKC))) return;
+      const probability = stim.probabilityEstimate;
+      if (!Number.isFinite(probability) || probability < 0 || probability > 1) throw new Error('Invalid eligible item probability');
+      items.push({ clusterIndex, stimIndex, probability, recent: card.hasBeenIntroduced && card.trialsSinceLastSeen < 5 });
+    });
+  });
+  return items;
+}
+
+export function reachedMastery(cards: any[], hidden: unknown[], threshold: number) {
+  if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1) throw new Error('Invalid mastery threshold');
+  const items = eligibleItems(cards, hidden);
+  return items.length > 0 && items.every(item => item.probability > threshold);
+}
+
 export function selectCardClosestToOptimalProbability(
   cards: any[],
   hiddenItems: unknown[],

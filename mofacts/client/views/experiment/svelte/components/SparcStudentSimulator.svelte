@@ -1,4 +1,7 @@
 <script>
+  import SimulationPopulation from './SimulationPopulation.svelte';
+  import { buildPopulation, populationDefaults } from '../../../../../../learning-components/runtime/simulationPopulation';
+  let distribution = { ...populationDefaults }, fixedTable = '';
   import { onDestroy, tick } from 'svelte';
   import { getActiveUiLocale } from '../../../../lib/interfaceLocaleState';
   import { translatePlatformString } from '../../../../lib/interfaceI18n';
@@ -68,6 +71,8 @@
     selected = '';
     batch = null;
     count = 1;
+    distribution = { ...populationDefaults };
+    fixedTable = "";
     menuStrategy = 'random';
     draft = emptyDraft();
     error = '';
@@ -147,7 +152,9 @@
     busy = true;
     try {
       const sessionID = createOpaqueSparcOpenRouterSessionId();
-      const run = { ...lesson, sessionID, personas: readPersonas(), model: parseSparcSimulationModel(model),
+      const population = buildPopulation({ ...(fixedTable.trim() ? JSON.parse(fixedTable) : {}), ...distribution },
+        count, targets.map(target => target.clusterKC));
+      const run = { ...lesson, population, sessionID, personas: readPersonas(), model: parseSparcSimulationModel(model),
         ...(isSparcStudentPolicy(lesson.policyId) ? { menuStrategy } : {}),
         records: [], initial: Object.fromEntries(targets.map((target, i) => [target.clusterKC, values[i]])) };
       const created = await store.create(run, count);
@@ -174,7 +181,7 @@
         const previous = simulator.snapshot();
         const run = await store.create({ ...lesson, sessionID: batch.nextSessionID,
           ...(previous.menuStrategy ? { menuStrategy: previous.menuStrategy } : {}),
-          initial: previous.initial, model: previous.model ?? SPARC_SIMULATION_DEFAULTS,
+          initial: previous.initial, population: previous.population, model: previous.model ?? SPARC_SIMULATION_DEFAULTS,
           personas: previous.personas, records: [] }, batch.total, previous.sessionID);
         if (!simulator) return;
         present(createInstance(run));
@@ -249,6 +256,10 @@
             </select>
           </label>
         {/if}
+        <details>
+          <summary>Population and seed</summary>
+          <SimulationPopulation bind:population={distribution} bind:imported={fixedTable} />
+        </details>
         {#if count > 1}
           <p>{text('batchHelp')}</p>
         {/if}

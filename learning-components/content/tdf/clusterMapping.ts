@@ -42,14 +42,14 @@ function rangeVal(src: unknown): number[] {
   return range;
 }
 
-function shuffle<T>(array: T[]): T[] {
+function shuffle<T>(array: T[], random: () => number): T[] {
   if (!array || !array.length) {
     return array;
   }
 
   let currentIndex = array.length;
   while (currentIndex > 0) {
-    const randomIndex = Math.floor(Math.random() * currentIndex);
+    const randomIndex = Math.floor(random() * currentIndex);
     currentIndex -= 1;
 
     const tmp = array[currentIndex];
@@ -63,7 +63,7 @@ function shuffle<T>(array: T[]): T[] {
   return array;
 }
 
-function performClusterShuffle(stimCount: number, shuffleclusters: unknown, mapping: number[]) {
+function performClusterShuffle(stimCount: number, shuffleclusters: unknown, mapping: number[], random: () => number) {
   if (stimCount < 1) {
     return [];
   }
@@ -79,7 +79,7 @@ function performClusterShuffle(stimCount: number, shuffleclusters: unknown, mapp
   for (const rng of shuffleRanges) {
     const targetIndexes = rangeVal(rng);
     const randPerm = targetIndexes.slice();
-    shuffle(randPerm);
+    shuffle(randPerm, random);
 
     for (let j = 0; j < targetIndexes.length; ++j) {
       const targetIndex = targetIndexes[j];
@@ -94,7 +94,7 @@ function performClusterShuffle(stimCount: number, shuffleclusters: unknown, mapp
   return shuffled.slice();
 }
 
-function performClusterSwap(swapclusters: unknown, mapping: number[]) {
+function performClusterSwap(swapclusters: unknown, mapping: number[], random: () => number) {
   if (!swapclusters) {
     return mapping;
   }
@@ -111,7 +111,7 @@ function performClusterSwap(swapclusters: unknown, mapping: number[]) {
     return 0;
   });
 
-  shuffle(swapChunks);
+  shuffle(swapChunks, random);
 
   const swapped: number[] = [];
   let i = 0;
@@ -166,7 +166,8 @@ export function createStimClusterMapping(
   stimCount: number,
   shuffleclusters: unknown,
   swapclusters: unknown,
-  startMapping: number[] | null | undefined
+  startMapping: number[] | null | undefined,
+  random = Math.random
 ) {
   let mapping = (startMapping || []).slice();
   while (mapping.length < stimCount) {
@@ -175,9 +176,9 @@ export function createStimClusterMapping(
 
   const shuffleList = Array.isArray(shuffleclusters) ? shuffleclusters : [];
   for (const shuffle of shuffleList) {
-    mapping = performClusterShuffle(stimCount, shuffle, mapping);
+    mapping = performClusterShuffle(stimCount, shuffle, mapping, random);
   }
-  mapping = performClusterSwap(swapclusters, mapping);
+  mapping = performClusterSwap(swapclusters, mapping, random);
 
   return mapping;
 }

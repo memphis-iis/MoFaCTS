@@ -19,9 +19,10 @@ export function sparcTrialEvidence(action: unknown, correct: boolean, time?: num
 
 export function createSparcPredictor(source = SPARC_STOCK_EQUATION) {
   const predict = createPracticePredictor(source);
-  return (history: readonly PracticeEvidence[], initialLogit: number, action?: unknown, nowMs?: number) => {
+  return (history: readonly PracticeEvidence[], initialLogit: number, action?: unknown, nowMs?: number,
+    traits?: { studentIntercept: number; kcIntercept: number }) => {
     const current = action === undefined ? undefined : sparcTrialEvidence(action, false);
-    return predict({ history, initialLogit, format: current?.format, nowMs,
+    return predict({ ...traits, history, initialLogit, format: current?.format, nowMs,
       instructionAssistance: current?.instructionAssistance, formatAssistance: current?.formatAssistance });
   };
 }

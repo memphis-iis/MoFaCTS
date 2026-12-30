@@ -1237,6 +1237,17 @@
                               "learning"
                             ]
                           },
+                          "masteryThreshold": {
+                            "title": "Optional mastery probability for ending practice.",
+                            "description": "End practice when every eligible item exceeds this probability. Leave blank to disable mastery stopping.",
+                            "options": {
+                              "grid_columns": 4
+                            },
+                            "type": "number",
+                            "x-appliesToUnitTypes": [
+                              "learning"
+                            ]
+                          },
                           "optimalThreshold": {
                             "title": "Target recall probability for adaptive scheduling.",
                             "description": "Probability threshold used by the adaptive scheduler when selecting the next item; values should be between 0 and 1.",
@@ -1391,8 +1402,8 @@
                             ]
                           },
                           "lockoutminutes": {
-                            "title": "Lockout length in minutes before the next unit.",
-                            "description": "Minutes a learner must wait before proceeding to the next unit. Used for spaced retention intervals.",
+                            "title": "Lockout length in minutes before this unit.",
+                            "description": "Minutes a learner must wait before entering this unit. Used for spaced retention intervals.",
                             "options": {
                               "grid_columns": 4
                             },
@@ -1402,7 +1413,8 @@
                               "learning",
                               "assessment",
                               "video",
-                              "instructions"
+                              "instructions",
+                              "sparc"
                             ]
                           },
                           "fontsize": {
@@ -1993,6 +2005,17 @@
                                 "learning"
                               ]
                             },
+                            "masteryThreshold": {
+                              "title": "Optional mastery probability for ending practice.",
+                              "description": "End practice when every eligible item exceeds this probability. Leave blank to disable mastery stopping.",
+                              "options": {
+                                "grid_columns": 4
+                              },
+                              "type": "number",
+                              "x-appliesToUnitTypes": [
+                                "learning"
+                              ]
+                            },
                             "optimalThreshold": {
                               "title": "Target recall probability for adaptive scheduling.",
                               "description": "Probability threshold used by the adaptive scheduler when selecting the next item; values should be between 0 and 1.",
@@ -2147,8 +2170,8 @@
                               ]
                             },
                             "lockoutminutes": {
-                              "title": "Lockout length in minutes before the next unit.",
-                              "description": "Minutes a learner must wait before proceeding to the next unit. Used for spaced retention intervals.",
+                              "title": "Lockout length in minutes before this unit.",
+                              "description": "Minutes a learner must wait before entering this unit. Used for spaced retention intervals.",
                               "options": {
                                 "grid_columns": 4
                               },
@@ -2158,7 +2181,8 @@
                                 "learning",
                                 "assessment",
                                 "video",
-                                "instructions"
+                                "instructions",
+                                "sparc"
                               ]
                             },
                             "fontsize": {
@@ -2723,7 +2747,7 @@
                       },
                       "unitMode": {
                         "title": "Item-selection algorithm.",
-                        "description": "Unit engine mode used when selecting the next learning item.",
+                        "description": "Use distance, thresholdCeiling, OET, OETless, OETminN or OETlessminN. The minN modes exclude the five most recent practice trials when possible.",
                         "type": "string",
                         "default": "",
                         "options": {
@@ -2786,7 +2810,7 @@
                       },
                       "unitMode": {
                         "title": "Item-selection algorithm.",
-                        "description": "Unit engine mode used when selecting the next learning item.",
+                        "description": "Use distance, thresholdCeiling, OET, OETless, OETminN or OETlessminN. The minN modes exclude the five most recent practice trials when possible.",
                         "type": "string",
                         "default": "",
                         "options": {
@@ -3739,6 +3763,17 @@
                           "learning"
                         ]
                       },
+                      "masteryThreshold": {
+                        "title": "Optional mastery probability for ending practice.",
+                        "description": "End practice when every eligible item exceeds this probability. Leave blank to disable mastery stopping.",
+                        "options": {
+                          "grid_columns": 4
+                        },
+                        "type": "number",
+                        "x-appliesToUnitTypes": [
+                          "learning"
+                        ]
+                      },
                       "optimalThreshold": {
                         "title": "Target recall probability for adaptive scheduling.",
                         "description": "Probability threshold used by the adaptive scheduler when selecting the next item; values should be between 0 and 1.",
@@ -3893,8 +3928,8 @@
                         ]
                       },
                       "lockoutminutes": {
-                        "title": "Lockout length in minutes before the next unit.",
-                        "description": "Minutes a learner must wait before proceeding to the next unit. Used for spaced retention intervals.",
+                        "title": "Lockout length in minutes before this unit.",
+                        "description": "Minutes a learner must wait before entering this unit. Used for spaced retention intervals.",
                         "options": {
                           "grid_columns": 4
                         },
@@ -3904,7 +3939,8 @@
                           "learning",
                           "assessment",
                           "video",
-                          "instructions"
+                          "instructions",
+                          "sparc"
                         ]
                       },
                       "fontsize": {
@@ -4495,6 +4531,17 @@
                             "learning"
                           ]
                         },
+                        "masteryThreshold": {
+                          "title": "Optional mastery probability for ending practice.",
+                          "description": "End practice when every eligible item exceeds this probability. Leave blank to disable mastery stopping.",
+                          "options": {
+                            "grid_columns": 4
+                          },
+                          "type": "number",
+                          "x-appliesToUnitTypes": [
+                            "learning"
+                          ]
+                        },
                         "optimalThreshold": {
                           "title": "Target recall probability for adaptive scheduling.",
                           "description": "Probability threshold used by the adaptive scheduler when selecting the next item; values should be between 0 and 1.",
@@ -4649,8 +4696,8 @@
                           ]
                         },
                         "lockoutminutes": {
-                          "title": "Lockout length in minutes before the next unit.",
-                          "description": "Minutes a learner must wait before proceeding to the next unit. Used for spaced retention intervals.",
+                          "title": "Lockout length in minutes before this unit.",
+                          "description": "Minutes a learner must wait before entering this unit. Used for spaced retention intervals.",
                           "options": {
                             "grid_columns": 4
                           },
@@ -4660,7 +4707,8 @@
                             "learning",
                             "assessment",
                             "video",
-                            "instructions"
+                            "instructions",
+                            "sparc"
                           ]
                         },
                         "fontsize": {
@@ -5225,7 +5273,7 @@
                   },
                   "unitMode": {
                     "title": "Item-selection algorithm.",
-                    "description": "Unit engine mode used when selecting the next learning item.",
+                    "description": "Use distance, thresholdCeiling, OET, OETless, OETminN or OETlessminN. The minN modes exclude the five most recent practice trials when possible.",
                     "type": "string",
                     "default": "",
                     "options": {
@@ -5288,7 +5336,7 @@
                   },
                   "unitMode": {
                     "title": "Item-selection algorithm.",
-                    "description": "Unit engine mode used when selecting the next learning item.",
+                    "description": "Use distance, thresholdCeiling, OET, OETless, OETminN or OETlessminN. The minN modes exclude the five most recent practice trials when possible.",
                     "type": "string",
                     "default": "",
                     "options": {
@@ -5957,6 +6005,17 @@
                 "learning"
               ]
             },
+            "masteryThreshold": {
+              "title": "Optional mastery probability for ending practice.",
+              "description": "End practice when every eligible item exceeds this probability. Leave blank to disable mastery stopping.",
+              "options": {
+                "grid_columns": 4
+              },
+              "type": "number",
+              "x-appliesToUnitTypes": [
+                "learning"
+              ]
+            },
             "optimalThreshold": {
               "title": "Target recall probability for adaptive scheduling.",
               "description": "Probability threshold used by the adaptive scheduler when selecting the next item; values should be between 0 and 1.",
@@ -6111,8 +6170,8 @@
               ]
             },
             "lockoutminutes": {
-              "title": "Lockout length in minutes before the next unit.",
-              "description": "Minutes a learner must wait before proceeding to the next unit. Used for spaced retention intervals.",
+              "title": "Lockout length in minutes before this unit.",
+              "description": "Minutes a learner must wait before entering this unit. Used for spaced retention intervals.",
               "options": {
                 "grid_columns": 4
               },
@@ -6122,7 +6181,8 @@
                 "learning",
                 "assessment",
                 "video",
-                "instructions"
+                "instructions",
+                "sparc"
               ]
             },
             "fontsize": {

@@ -1,3 +1,4 @@
+import { PRACTICE_FORMATS } from './practiceEvidence';
 import { assertSparcReporting } from './sparcReporting';
 import { assertModelPracticeHistoryIdentity } from './historyStimulusIdentity';
 import { assertExpectationLogitChanges } from './expectationLogitHistory';
@@ -132,6 +133,12 @@ export function assertCanonicalHistoryEnvelope(
     throw new Error('History record must be an object');
   }
 
+  if (record.learningTime !== undefined && (typeof record.learningTime !== 'number' || !Number.isFinite(record.learningTime)
+    || record.learningTime < 0 || (typeof record.problemStartTime === 'number' && record.learningTime < record.problemStartTime))) {
+    throw new Error('Invalid history learning time');
+  }
+  if (record.practiceFormat !== undefined && (typeof record.practiceFormat !== 'string'
+    || !Object.hasOwn(PRACTICE_FORMATS, record.practiceFormat))) throw new Error('Invalid practice format');
   const missingFields = REQUIRED_CORE_FIELDS.filter((field) => !(field in record));
   if (missingFields.length > 0) {
     throw new Error(`History record missing canonical core fields: ${missingFields.join(', ')}`);

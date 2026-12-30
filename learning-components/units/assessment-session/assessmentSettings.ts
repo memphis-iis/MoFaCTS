@@ -1,6 +1,7 @@
 import type { UnitEngineSessionReadKey } from '../UnitEngineSessionKeys';
 
 export interface AssessmentScheduleDependencies {
+  readonly random?: () => number;
   readonly getSessionValue: (key: UnitEngineSessionReadKey) => any;
   readonly getStimCount: () => number;
 }
@@ -75,14 +76,14 @@ export function rangeVal(src: unknown): number[] {
   return range;
 }
 
-export function shuffle<T>(array: T[]): T[] {
+export function shuffle<T>(array: T[], random = Math.random): T[] {
   if (!array.length) {
     return array;
   }
 
   let currentIndex = array.length;
   while (currentIndex > 0) {
-    const randomIndex = Math.floor(Math.random() * currentIndex);
+    const randomIndex = Math.floor(random() * currentIndex);
     currentIndex -= 1;
 
     const tmp = array[currentIndex];
@@ -95,11 +96,11 @@ export function shuffle<T>(array: T[]): T[] {
   return array;
 }
 
-export function randomChoice<T>(array: T[]): T {
+export function randomChoice<T>(array: T[], random = Math.random): T {
   if (array.length < 1) {
     throw new Error('Cannot choose a random assessment value from an empty list');
   }
-  const choice = array[Math.floor(Math.random() * array.length)];
+  const choice = array[Math.floor(random() * array.length)];
   if (choice === undefined) {
     throw new Error('Random assessment choice resolved to undefined');
   }

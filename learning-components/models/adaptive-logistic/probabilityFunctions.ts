@@ -1,4 +1,4 @@
-import { countPractice, type PracticeEvidence } from '../../runtime/practiceEvidence';
+import { countPractice, previousTrial, type PracticeFilter, type PracticeEvidence } from '../../runtime/practiceEvidence';
 
 export const DEFAULT_PROBABILITY_EXPRESSION = `
   p.y = -0.77 +
@@ -99,11 +99,15 @@ function slidingWeightedPpeTimes(times: number[], decay: number): number[] {
   return times.map((_, index) => weightedPpeTime(times.slice(0, index + 1), decay));
 }
 
-export function createProbabilityFunctionHelpers(log: (...args: unknown[]) => void, history?: readonly PracticeEvidence[]): any {
+export function createProbabilityFunctionHelpers(log: (...args: unknown[]) => void, history?: readonly PracticeEvidence[], nowMs?: number): any {
   const pFunc: any = {};
-  pFunc.practiceCount = (outcome: number, format?: number, instruction?: number, move?: string, unit?: string) => {
+  pFunc.practiceCount = (...filters: PracticeFilter) => {
     if (!history) throw new Error('practiceCount requires scoped practice history');
-    return countPractice(history, outcome, format, instruction, move, unit);
+    return countPractice(history, ...filters);
+  };
+  pFunc.getPreviousTrial = (...filters: PracticeFilter | []) => {
+    if (!history) throw new Error('getPreviousTrial requires scoped practice history');
+    return previousTrial(history, nowMs, ...filters);
   };
   pFunc.testFunction = function() {
     log("testing probability function");
@@ -135,9 +139,10 @@ export function createProbabilityFunctionHelpers(log: (...args: unknown[]) => vo
   };
 
   pFunc.recency = function(age: any, d: any) {
-    if (age == 0) {
+    if (age === undefined) {
       return 0;
     } else {
+      if (!Number.isFinite(age) || age < 0) throw new Error('Invalid recency age');
       return Math.pow(1 + age, -d);
     }
   };

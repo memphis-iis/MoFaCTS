@@ -42,6 +42,7 @@ export function sparcMockHistory(lesson: Lesson) {
     },
     async create(run: SparcMockRun, total: number, previousSessionID?: string) {
       await meteorCallAsync('createSparcMockUser', { ...lesson, sessionID: run.sessionID, model: run.model,
+        ...(run.population ? { population: run.population } : {}),
         ...(run.menuStrategy ? { menuStrategy: run.menuStrategy } : {}) }, run.initial, run.personas,
         total, ...(previousSessionID ? [previousSessionID] : []));
       // Always read back the assigned batch and any committed history on retry.

@@ -30,6 +30,9 @@ export type LearningHistoryRecord = {
   CFFeedbackLatency?: number | string | null;
   sparc?: unknown;
   selection?: string;
+  learningTime?: number;
+  practiceFormat?: import('../../../learning-components/runtime/practiceEvidence').PracticeEvidence['format'];
+  historySequence?: number;
   practiceEvidence?: import('../../../learning-components/runtime/practiceEvidence').PracticeEvidence;
 };
 
@@ -284,7 +287,7 @@ function applyAggregateTrial(
   time: number
 ): void {
   entry.lastSeen = time;
-  if (entry.firstSeen < 1) {
+  if (!entry.timeHistory.length) {
     entry.firstSeen = time;
   }
   entry.timeHistory.push(time);
@@ -367,6 +370,7 @@ export function reconstructLearningStateFromHistory(
       if (a.time !== b.time) {
         return a.time - b.time;
       }
+      if (a.historySequence !== undefined && b.historySequence !== undefined) return a.historySequence - b.historySequence;
       return a.__originalIndex - b.__originalIndex;
     });
 
@@ -383,7 +387,7 @@ export function reconstructLearningStateFromHistory(
       continue;
     }
     const outcome = row.outcome as LearningOutcome;
-    const time = row.time as number;
+    const time = row.learningTime === undefined ? row.time as number : toFiniteTime(row.learningTime, 'learningTime');
     const clusterKey = requireLearningHistoryIdentityKey(row, 'clusterKC', 'KCCluster');
     if (row.levelUnitType === 'sparc' && row.practiceEvidence) {
       const cluster = clusterState[clusterKey] || (clusterState[clusterKey] = createClusterAggregate());
@@ -408,11 +412,10 @@ export function reconstructLearningStateFromHistory(
       ? responseState[responseKey] || (responseState[responseKey] = createResponseAggregate())
       : null;
 
-    if (outcome === 'correct' || outcome === 'incorrect') {
-      const format = row.selection === 'answer' ? 'text' : row.selection === 'multiple choice' ? 'multiple-choice' : undefined;
-      (cluster.practiceHistory ??= []).push(row.practiceEvidence ?? { correct: outcome === 'correct', time, format,
-        unit: row.levelUnitType ?? undefined, instructionAssistance: format ? 0 : undefined });
-    }
+    const format = row.practiceFormat ?? (row.selection === 'answer' ? 'text' : row.selection === 'multiple choice' ? 'multiple-choice' : undefined);
+    (cluster.practiceHistory ??= []).push(row.practiceEvidence ?? { correct: outcome === 'study' ? null : outcome === 'correct',
+      time, format, unit: row.levelUnitType ?? undefined, instructionAssistance: format ? 0 : undefined,
+      formatAssistance: format ? Number((format === 'multiple-choice' || format === 'true-false')) * .5 : undefined });
     applyAggregateTrial(cluster, outcome, practiceTimeMs, time);
     applyAggregateTrial(stimulus, outcome, practiceTimeMs, time);
     if (response) {
@@ -420,8 +423,8 @@ export function reconstructLearningStateFromHistory(
     }
 
     stimulus.timesSeen += 1;
-    cluster.hasBeenIntroduced = cluster.firstSeen > 0;
-    stimulus.hasBeenIntroduced = stimulus.firstSeen > 0;
+    cluster.hasBeenIntroduced = cluster.timeHistory.length > 0;
+    stimulus.hasBeenIntroduced = stimulus.timeHistory.length > 0;
 
     if (outcome === 'correct') {
       stimulus.curSessionPriorCorrect += 1;
@@ -453,7 +456,7 @@ export function reconstructLearningStateFromHistory(
     cluster.trialsSinceLastSeen = typeof lastSeenTrialIndex === 'number'
       ? Math.max(lastTrialIndex - lastSeenTrialIndex, 0)
       : 3;
-    cluster.hasBeenIntroduced = cluster.firstSeen > 0;
+    cluster.hasBeenIntroduced = cluster.timeHistory.length > 0;
   }
 
   let numQuestionsAnswered = 0;

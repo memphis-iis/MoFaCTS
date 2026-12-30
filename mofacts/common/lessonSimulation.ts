@@ -1,3 +1,4 @@
+import { practiceBudgetReached } from '../../learning-components/runtime/practiceBudget';
 import { detectTdfUnitType } from './fieldApplicability';
 
 export const DEFAULT_SIMULATION_TIMES = Object.freeze({
@@ -67,7 +68,7 @@ export function practiceComplete(trials: number, elapsed: number, maxTrials: num
   const maximum = Number(settings.displayMaxSeconds || 0);
   if (maximum > 0) return elapsed >= maximum;
   const practice = Number(settings.practiceseconds || 0);
-  if (!Number(settings.displayMinSeconds) && practice >= 1) return elapsed > practice;
+  if (!Number(settings.displayMinSeconds) && practice >= 1) return practiceBudgetReached(elapsed, practice);
   if (maxTrials > 0 && !studyOnly) return false;
   return elapsed >= Math.max(timing.openPractice, Number(settings.displayMinSeconds || 0));
 }

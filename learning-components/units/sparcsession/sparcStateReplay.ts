@@ -181,9 +181,20 @@ export function applySparcHistoryRecord(
   record: CanonicalHistoryRecord,
 ): SparcReplayState {
   const extension = readSparcExtension(record);
-  // Browser exposure observations have no instructional effect and must never
-  // displace the most recent cycle when resuming a lesson.
-  if (!extension || record.action === 'sparc-feedback-start' || record.action === 'sparc-review-end') {
+  if (!extension || record.action === 'sparc-review-end') return state;
+  // Overlay the measured feedback reveal on the failed assessment projection.
+  // Measurement rows never become turns or displace accepted transitions.
+  if (record.action === 'sparc-feedback-start') {
+    const event = extension.stateTransition?.event;
+    if (!event) return state;
+    for (const [key, cell] of Object.entries(state.cells)) {
+      const fact = cell.value as { factType?: string; slots?: Record<string, unknown> } | undefined;
+      if (fact?.factType !== 'instructional.modelObservation' || fact.slots?.kind !== 'gain'
+        || fact.slots.snapshotId !== event.eventId || fact.slots.correct !== false) continue;
+      if (event.time < cell.time) throw new Error('Feedback precedes the assessment');
+      const value = { ...fact, slots: { ...fact.slots, time: event.time } };
+      return { ...state, cells: { ...state.cells, [key]: { ...cell, value } } };
+    }
     return state;
   }
 

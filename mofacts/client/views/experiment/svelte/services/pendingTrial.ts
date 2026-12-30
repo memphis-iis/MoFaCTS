@@ -12,7 +12,7 @@ export class PendingTrial {
   #prepared?: PreparedTrial;
   #accepted = false;
   #followupComplete = false;
-  #advanceTime?: number;
+  get completedRecord() { return this.#prepared?.record; }
   #history: Promise<HistoryRecord> | undefined;
   #advance: Promise<void> | undefined;
 
@@ -48,7 +48,8 @@ export class PendingTrial {
   /** The engine can finish advancing before the separate completion check fails. */
   advance(work: (timestamp: number) => Promise<void>): Promise<void> {
     if (!this.#advance) {
-      const timestamp = this.#advanceTime ??= Date.now();
+      const timestamp = this.completedRecord?.learningTime;
+      if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) throw new Error('Missing completed trial learning time');
       this.#advance = Promise.resolve().then(() => work(timestamp)).catch(error => {
         this.#advance = undefined;
         throw error;

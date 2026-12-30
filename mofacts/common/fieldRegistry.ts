@@ -166,6 +166,17 @@ export const DELIVERY_SETTINGS_FIELD_REGISTRY: DeliverySettingRegistry = {
     },
     validation: { kind: 'enum', severity: 'error', message: 'Must be "true" or "false"', values: ['true', 'false'] }
   },
+  masteryThreshold: {
+    appliesToUnitTypes: ['learning'],
+    authoring: { type: 'number', editor: { gridColumns: 4 } },
+    runtime: { default: undefined, normalize: 'number' },
+    lifecycle: { status: 'supported' },
+    tooltip: {
+      brief: 'Optional mastery probability for ending practice.',
+      verbose: 'End practice when every eligible item exceeds this probability. Leave blank to disable mastery stopping.'
+    },
+    validation: { kind: 'range', severity: 'error', min: 0, max: 1, message: 'Must be between 0 and 1' }
+  },
   optimalThreshold: {
     appliesToUnitTypes: ['learning'],
     authoring: { type: 'number', default: 0.8, editor: { gridColumns: 4 } },
@@ -290,13 +301,13 @@ export const DELIVERY_SETTINGS_FIELD_REGISTRY: DeliverySettingRegistry = {
     validation: { kind: 'enum', severity: 'error', message: 'Must be "true" or "false"', values: ['true', 'false'] }
   },
   lockoutminutes: {
-    appliesToUnitTypes: ['learning', 'assessment', 'video', 'instructions'],
+    appliesToUnitTypes: ['learning', 'assessment', 'video', 'instructions', 'sparc'],
     authoring: { type: 'integer', default: 0, editor: { gridColumns: 4 } },
     runtime: { default: 0, normalize: 'integer' },
     lifecycle: { status: 'supported' },
     tooltip: {
-      brief: 'Lockout length in minutes before the next unit.',
-      verbose: 'Minutes a learner must wait before proceeding to the next unit. Used for spaced retention intervals.'
+      brief: 'Lockout length in minutes before this unit.',
+      verbose: 'Minutes a learner must wait before entering this unit. Used for spaced retention intervals.'
     },
     validation: { kind: 'nonNegativeInteger', severity: 'error', message: 'Must be a non-negative integer' }
   },
@@ -524,6 +535,7 @@ const DELIVERY_SETTINGS_DIRECT_RUNTIME_KEYS = Object.freeze([
   'forcecorrecttimeout',
   'fontsize',
   'lockoutminutes',
+  'masteryThreshold',
   'optimalThreshold',
   'prestimulusdisplaytime',
   'practiceseconds',

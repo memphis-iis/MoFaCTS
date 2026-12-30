@@ -1207,7 +1207,7 @@
 {:else if testMode || initializedForRender}
 {#if !testMode && adminDiagnosticModeEnabled() && Session.get('currentTdfId')}
   {#key Session.get('currentTdfId')}
-    <LessonSimulator tdfId={Session.get('currentTdfId')} />
+    <LessonSimulator tdfId={Session.get('currentRootTdfId') || Session.get('currentTdfId')} />
   {/key}
 {/if}
 {#if state.matches('trialSaveFailed')}

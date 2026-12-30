@@ -508,7 +508,7 @@ export const LEARNING_SESSION_FIELD_REGISTRY: SectionFieldRegistry = {
   }),
   unitMode: simpleField(stringField('', 4), {
     brief: 'Item-selection algorithm.',
-    verbose: 'Unit engine mode used when selecting the next learning item.'
+    verbose: 'Use distance, thresholdCeiling, OET, OETless, OETminN or OETlessminN. The minN modes exclude the five most recent practice trials when possible.'
   }),
   maxTrials: simpleField(integerField(0, 4), {
     brief: 'Maximum scored responses.',

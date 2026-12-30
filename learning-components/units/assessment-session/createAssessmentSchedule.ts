@@ -13,10 +13,11 @@ export function createAssessmentSchedule(
   unit: any,
   dependencies: AssessmentScheduleDependencies,
 ): any {
+  const random = dependencies.random ?? Math.random;
   const settings = loadAssessmentSettings(setspec, unit, dependencies);
 
   if (settings.randomClusters) {
-    shuffle(settings.clusterNumbers);
+    shuffle(settings.clusterNumbers, random);
   }
 
   const quests: any = [];
@@ -53,7 +54,7 @@ export function createAssessmentSchedule(
       indices.push(z);
     }
     if (settings.randomConditions) {
-      shuffle(indices);
+      shuffle(indices, random);
     }
 
     for (j = 0; j < indices.length; ++j) {
@@ -86,7 +87,7 @@ export function createAssessmentSchedule(
 
         let type = trialTypeMarker === "h" ? "H" : trialTypeMarker.toUpperCase();
         if (type === "Z") {
-          const stud = Math.floor(Math.random() * 10);
+          const stud = Math.floor(random() * 10);
           if (stud === 0) {
             type = "S";
           } else {
@@ -105,7 +106,7 @@ export function createAssessmentSchedule(
             if (settings.ranChoices.length < 1) {
               throw new Error("Random offset, but randomcchoices isn't set");
             }
-            offset = randomChoice(settings.ranChoices);
+            offset = randomChoice(settings.ranChoices, random);
           } else {
             offset = legacyInt(offStr);
           }
@@ -130,7 +131,7 @@ export function createAssessmentSchedule(
     const shuffles = String(settings.finalPermute).split(" ");
     const swaps = String(settings.finalSwap).split(" ");
     let mapping = Array.from({ length: finalQuests.length }, (_unused, index) => index);
-    mapping = createStimClusterMapping(finalQuests.length, shuffles || [], swaps || [], mapping);
+    mapping = createStimClusterMapping(finalQuests.length, shuffles || [], swaps || [], mapping, random);
 
     for (j = 0; j < mapping.length; ++j) {
       const mappedIndex = mapping[j];

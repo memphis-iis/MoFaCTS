@@ -1,3 +1,5 @@
+import { validateConditionFamilyTutor, assertConditionFilenameIdAlignment } from '../../common/lib/tdfIdentityContract';
+import { buildPopulation, matchedPair, generatorVersion, type Population, type PopulationInput } from '../../../learning-components/runtime/simulationPopulation';
 import { Meteor } from 'meteor/meteor';
 import { simulationSequence, checkSimulationUnits, simulationTimes, simulationUnitType } from '../../common/lessonSimulation';
 import { createHash, randomUUID } from 'node:crypto';
@@ -69,14 +71,20 @@ export function createSparcMockRegistration(deps: {
     const sessionID = input.sessionID;
     const userId = idFor(sessionID);
     const user = await deps.users.findOneAsync({ _id: userId, ...selector }, { fields: {
-      'sparcMock.initial': 1, 'sparcMock.personas': 1, 'sparcMock.batch': 1, 'sparcMock.model': 1, 'sparcMock.menuStrategy': 1,
+      'sparcMock.population': 1, 'sparcMock.initial': 1, 'sparcMock.personas': 1, 'sparcMock.batch': 1, 'sparcMock.model': 1, 'sparcMock.menuStrategy': 1,
     } });
     if (!user) throw new Meteor.Error(404, 'Mock user unavailable for this administrator and lesson');
     const personas = user.sparcMock.personas === undefined ? null : parseSparcPreviewPersonas(user.sparcMock.personas);
     const batch: SparcMockBatch | undefined = user.sparcMock.batch;
     const model = user.sparcMock.model === undefined ? null : parseSparcSimulationModel(user.sparcMock.model);
     const menuStrategy = parseSparcMenuStrategy(scope.policyId, user.sparcMock.menuStrategy);
-    return { ...scope, sessionID, userId, initial: Object.fromEntries(user.sparcMock.initial), model, personas,
+    let population = user.sparcMock.population;
+    if (batch && batch.position > 1) {
+      const origin = await deps.users.findOneAsync({ _id: idFor(batch.id), ...selector }, { fields: { 'sparcMock.population': 1 } });
+      if (!origin) throw new Meteor.Error(409, 'Missing SPARC batch');
+      population = origin.sparcMock.population;
+    }
+    return { ...scope, sessionID, userId, ...(population ? { population } : {}), initial: Object.fromEntries(user.sparcMock.initial), model, personas,
       ...(menuStrategy ? { menuStrategy } : {}), ...(batch ? { batch } : {}) };
   }
 
@@ -104,22 +112,54 @@ export function createSparcMockRegistration(deps: {
   }
 
   type LessonKey = { TDFId: string; sessionID: string };
-  async function lessonAccess(context: Context, TDFId: string) {
+  async function lessonAccess(context: Context, TDFId: string, allowRoot = false) {
     const ownerId = requireAuthenticatedUser(context.userId);
     await deps.requireAdminUser(ownerId);
     requireAccountProgressSession(context);
     if (typeof TDFId !== 'string' || !TDFId.trim()) throw new Meteor.Error(400, 'Invalid simulation lesson');
     const lesson = await deps.lessons.findOneAsync({ _id: TDFId }, { fields: {
-      'content.tdfs.tutor': 1, 'rawStimuliFile.setspec.sparcPages': 1, 'rawStimuliFile.setspec.clusters': 1,
+      'content.tdfs.tutor': 1, 'content.fileName': 1, tdfFileName: 1, stimuliSetId: 1, 'rawStimuliFile.setspec.sparcPages': 1, 'rawStimuliFile.setspec.clusters': 1,
     } });
     if (!lesson?.content?.tdfs?.tutor) throw new Meteor.Error(404, 'Lesson unavailable');
     const units = lesson.content.tdfs.tutor.unit;
     const templates = lesson.content.tdfs.tutor.setspec?.unitTemplate ?? [];
-    checkSimulationUnits(units, templates);
+    const family = validateConditionFamilyTutor(lesson.content.tdfs.tutor, { requireCanonicalIds: true });
+    if (family.errors.length || (family.isConditionRoot && !allowRoot)) throw new Meteor.Error(400, 'Invalid simulation lesson family');
+    if (!family.isConditionRoot) checkSimulationUnits(units, templates);
     const version = createHash('sha256').update(JSON.stringify(lesson)).digest('hex');
-    return { ownerId, units, templates, version, pages: lesson.rawStimuliFile?.setspec?.sparcPages,
+    return { ownerId, units, templates, version, lesson, family, pages: lesson.rawStimuliFile?.setspec?.sparcPages,
       selector: { isMockUser: true, 'lessonMock.ownerId': ownerId, 'lessonMock.TDFId': TDFId } };
   }
+  async function lessonFamily(context: Context, root: string) {
+    const access = await lessonAccess(context, root, true);
+    const { family } = access;
+    const conditions = family.isConditionRoot ? family.conditionTdfIds : [root];
+    const versions: string[] = [access.version];
+    const names = new Map<string, string>();
+    const keys: unknown[] = [];
+    for (const id of conditions) {
+      const child = id === root ? access : await lessonAccess(context, id);
+      if (child.family.isConditionRoot) throw new Meteor.Error(400, 'Nested experiment');
+      names.set(id, child.lesson.content.fileName ?? child.lesson.tdfFileName);
+      versions.push(child.version);
+      for (const cluster of child.lesson.rawStimuliFile?.setspec?.clusters ?? []) keys.push(cluster.clusterKC);
+      for (const page of child.pages ?? []) {
+        for (const target of page.display?.autoTutorTargets?.expectations ?? []) keys.push(target.clusterKC);
+      }
+    }
+    if (assertConditionFilenameIdAlignment(family.conditionFileNames, conditions, names).length) {
+      throw new Meteor.Error(409, 'Experiment conditions have changed');
+    }
+    return { ownerId: access.ownerId, conditions, versions, keys };
+  }
+
+  async function batchOrigin(ownerId: string, root: string, sessionID: string) {
+    const user = await deps.users.findOneAsync({ _id: idFor(sessionID), isMockUser: true,
+      'lessonMock.ownerId': ownerId, 'lessonMock.batch.root': root }, { fields: { lessonMock: 1 } });
+    if (!user?.lessonMock) throw new Meteor.Error(409, 'Simulation unavailable');
+    return user.lessonMock;
+  }
+
   async function lessonRun(context: Context, input: LessonKey) {
     const access = await lessonAccess(context, input?.TDFId);
     const userId = idFor(input.sessionID);
@@ -159,47 +199,72 @@ export function createSparcMockRegistration(deps: {
   };
 
   const methods = {
-    async createLessonMock(this: Context, input: LessonKey, timing: unknown, total: number, previous?: string) {
-      const { ownerId, version } = await lessonAccess(this, input?.TDFId);
-      const { sessionID, TDFId } = input;
+    async createLessonMock(this: Context, input: LessonKey, timing: unknown, count: number, previous?: string | null, options?: PopulationInput | null) {
+      const { sessionID, TDFId: root } = input;
+      const { ownerId, conditions, versions, keys } = await lessonFamily(this, root);
       const _id = idFor(sessionID);
       const times = simulationTimes(timing);
-      if (!Number.isSafeInteger(total) || total < 1) throw new Meteor.Error(400, 'Invalid batch size');
+      const total = count * conditions.length;
+      if (!Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(total)) throw new Meteor.Error(400, 'Invalid batch size');
       let position = 1;
       let id = sessionID;
-      if (previous !== undefined) {
-        const { run } = await lessonRun(this, { TDFId, sessionID: previous });
-        if (!run.complete || run.batch.nextSessionID !== sessionID || run.batch.total !== total
-          || JSON.stringify(run.times) !== JSON.stringify(times)) throw new Meteor.Error(409, 'Invalid batch successor');
+      let population: Population;
+      if (previous != null) {
+        const run = await batchOrigin(ownerId, root, previous);
+        if (!run.complete || run.batch.nextSessionID !== sessionID || run.batch.studentsPerCondition !== count
+          || JSON.stringify(run.batch.versions) !== JSON.stringify(versions) || JSON.stringify(run.times) !== JSON.stringify(times)) {
+          throw new Meteor.Error(409, 'Invalid batch successor');
+        }
         position = run.batch.position + 1;
         id = run.batch.id;
+        population = (await batchOrigin(ownerId, root, id)).population;
+      } else {
+        if (!options) throw new Meteor.Error(400, 'Missing population');
+        population = buildPopulation(options, count, keys);
       }
-      const batch = { id, total, position, ...(position < total ? { nextSessionID: randomUUID() } : {}) };
+      if (population.version !== generatorVersion) throw new Meteor.Error(409, 'Simulation generator changed');
+      const { TDFId, student } = matchedPair(position, population, conditions);
+      const version = versions[1 + conditions.indexOf(TDFId)];
+      const batch = { id, root, conditions, versions, studentsPerCondition: count, total, position,
+        ...(position < total ? { nextSessionID: randomUUID() } : {}) };
       try {
         await deps.users.insertAsync({ _id, username: _id, isMockUser: true, createdAt: new Date(),
-          lessonMock: { ownerId, version, TDFId, sessionID, times, batch, levelUnit: 0, revision: 0,
+          lessonMock: { ownerId, version, TDFId, sessionID, times, batch, student, ...(position === 1 ? { population } : {}), levelUnit: 0, revision: 0,
             started: Date.now(), complete: false, elapsed: 0, unitStart: 0 } });
       } catch (error) {
         if ((error as { code?: number }).code !== 11000) throw error;
-        const { run } = await lessonRun(this, input);
-        if (run.batch.id !== id || run.batch.position !== position || run.batch.total !== total ||
+        const { run } = await lessonRun(this, { TDFId, sessionID });
+        if (run.batch.id !== id || run.batch.position !== position || run.batch.total !== total || run.batch.root !== root
+          || (position === 1 && JSON.stringify(run.population) !== JSON.stringify(population)) ||
             JSON.stringify(run.times) !== JSON.stringify(times)) throw new Meteor.Error(409, 'Conflicting run');
       }
       return _id;
     },
     async listLessonMocks(this: Context, TDFId: string) {
-      const { selector } = await lessonAccess(this, TDFId);
+      const { ownerId } = await lessonAccess(this, TDFId, true);
+      const selector = { isMockUser: true, 'lessonMock.ownerId': ownerId, 'lessonMock.batch.root': TDFId };
       const users = await deps.users.find(selector, { sort: { createdAt: -1 }, limit: 100,
         fields: { 'lessonMock.sessionID': 1, 'lessonMock.batch': 1, 'lessonMock.complete': 1 } }).fetchAsync();
       return users.map(user => user.lessonMock);
     },
     async readLessonMock(this: Context, input: LessonKey, after = 0) {
-      const { userId, run } = await lessonRun(this, input);
+      const { ownerId } = await lessonAccess(this, input.TDFId, true);
+      const saved = await batchOrigin(ownerId, input.TDFId, input.sessionID);
+      if (after === 0 && saved.batch.conditions.length > 1) {
+        const family = await lessonFamily(this, input.TDFId);
+        if (JSON.stringify(family.versions) !== JSON.stringify(saved.batch.versions)) {
+          throw new Meteor.Error(409, 'Experiment changed since batch creation');
+        }
+      }
+      const { userId, run, lesson } = await lessonRun(this, { TDFId: saved.TDFId, sessionID: input.sessionID });
       if (!Number.isSafeInteger(after) || after < 0) throw new Meteor.Error(400, 'Invalid history position');
-      const records = await deps.histories.find({ userId, isMockUser: true, TDFId: input.TDFId,
+      const records = await deps.histories.find({ userId, isMockUser: true, TDFId: run.TDFId,
         sessionID: input.sessionID, tdfDeletedAt: { $exists: false }, historySequence: { $gt: after } },
       { sort: { historySequence: 1 }, limit: 50 }).fetchAsync();
-      return { ...run, records };
+      if (after) return { records };
+      const { population } = await batchOrigin(ownerId, input.TDFId, run.batch.id);
+      if (population?.version !== generatorVersion) throw new Meteor.Error(409, 'Incompatible simulation checkpoint');
+      return { ...run, records, population, lesson };
     },
     async checkpointLessonMock(this: Context, input: LessonKey, revision: number, elapsed: number, advance: boolean, state: string) {
       const { run, selector, units, pages, userId } = await lessonRun(this, input);
@@ -222,7 +287,7 @@ export function createSparcMockRegistration(deps: {
       if (advance && (kind === 'schedule' || kind === 'model')) {
         const [savedTrial] = await deps.histories.find({ TDFId: input.TDFId, sessionID: input.sessionID, userId, isMockUser: true,
           levelUnit: run.levelUnit, levelUnitType: kind, tdfDeletedAt: { $exists: false } }, { limit: 1, fields: { _id: 1 } }).fetchAsync();
-        if (!savedTrial && !(kind === 'schedule' && current.assessmentsession.clusterlist === '')) {
+        if (!savedTrial && !(kind === 'model' && checkpoint.stops?.[run.levelUnit] === 'mastery') && !(kind === 'schedule' && current.assessmentsession.clusterlist === '')) {
           throw new Meteor.Error(409, 'No accepted practice for this unit');
         }
       }
@@ -243,7 +308,7 @@ export function createSparcMockRegistration(deps: {
         levelUnit: input.levelUnit, policyId: input.policyId, pageKey: input.pageKey, expectedSequence,
         ...(kind === 'sparc' ? {} : { practice: kind }) });
     },
-    async createSparcMockUser(this: Context, input: Run & { model: unknown; menuStrategy?: unknown }, initial: Record<string, number>, descriptions: unknown,
+    async createSparcMockUser(this: Context, input: Run & { model: unknown; menuStrategy?: unknown; population?: Population }, initial: Record<string, number>, descriptions: unknown,
       total = 1, previousSessionID?: string) {
       const { scope, ownerId, display } = await authorize(this, input);
       const _id = idFor(input.sessionID);
@@ -262,10 +327,14 @@ export function createSparcMockRegistration(deps: {
       try { personas = parseSparcPreviewPersonas(descriptions); }
       catch (error) { throw new Meteor.Error(400, error instanceof Error ? error.message : 'Invalid simulation personas'); }
       if (!Number.isSafeInteger(total) || total < 1) throw new Meteor.Error(400, 'Invalid simulation count');
+      const proposed = input.population;
+      const population = proposed && buildPopulation({ ...proposed.settings, seed: proposed.seed,
+        ...(proposed.fixed ? { students: proposed.students, items: proposed.items } : {}) }, total, [...ids]);
       let position = 1, batchId = input.sessionID;
       if (previousSessionID !== undefined) {
         const previous = await ownedRun(this, { ...scope, sessionID: previousSessionID });
         if (previous.batch?.nextSessionID !== input.sessionID || previous.batch.total !== total
+          || JSON.stringify(previous.population) !== JSON.stringify(population)
           || previous.menuStrategy !== menuStrategy
           || JSON.stringify(previous.model ?? SPARC_SIMULATION_DEFAULTS) !== JSON.stringify(model)
           || JSON.stringify(previous.personas) !== JSON.stringify(personas)
@@ -283,12 +352,12 @@ export function createSparcMockRegistration(deps: {
       const entries = [...ids].map(id => [id, initial[id]]);
       try {
         await deps.users.insertAsync({ _id, username: _id, createdAt: new Date(), isMockUser: true,
-          sparcMock: { ...scope, ownerId, sessionID: input.sessionID, initial: entries, model, personas,
+          sparcMock: { ...scope, ownerId, sessionID: input.sessionID, initial: entries, model, personas, ...(population && position === 1 ? { population } : {}),
             ...(menuStrategy ? { menuStrategy } : {}), ...(batch ? { batch } : {}) } });
       } catch (error) {
         if ((error as { code?: number }).code !== 11000) throw error;
         const prior = await ownedRun(this, input);
-        if (prior.menuStrategy !== menuStrategy || prior.batch?.id !== batch?.id || prior.batch?.total !== batch?.total || prior.batch?.position !== batch?.position) {
+        if (JSON.stringify(prior.population) !== JSON.stringify(population) || prior.menuStrategy !== menuStrategy || prior.batch?.id !== batch?.id || prior.batch?.total !== batch?.total || prior.batch?.position !== batch?.position) {
           throw new Meteor.Error(409, 'Conflicting simulation batch');
         }
         if (JSON.stringify(prior.personas) !== JSON.stringify(personas)) throw new Meteor.Error(409, 'Conflicting simulation personas');

@@ -1,3 +1,7 @@
+import { learningTime, simulatedTrialTiming } from '../../runtime/practiceEvidence';
+import { SPARC_TIME_COSTS_SECONDS } from './sparcMoveParameters';
+import { derivedSeed, simulationRandom, generatorVersion, type Population } from '../../runtime/simulationPopulation';
+import { normalizeClusterKC } from '../../runtime/sharedModelPracticeIdentity';
 import { observeSparcFeedback, type SparcFeedbackObserver } from './sparcStateTransitionHistory';
 import { sparcSubmissionTiming, type SparcQuestionPresentation } from '../../runtime/sparcReporting';
 import type { SparcPersonas } from '../../runtime/sparcPersonas';
@@ -31,6 +35,8 @@ export type SparcMockBatch = {
 
 export type SparcMockRun = {
   simulatedStart?: number;
+  population?: Population;
+  student?: Population['students'][number];
   timing?: Parameters<typeof modeledTurnSeconds>[3];
   batch?: SparcMockBatch;
   menuStrategy?: SparcMenuStrategy;
@@ -67,23 +73,50 @@ function selectSimulatedMenuMove(options: readonly MenuOption[], strategy: Sparc
 }
 
 export function createSparcStudentSimulator(display: SparcTrialDisplay, run: SparcMockRun, tutor: Tutor,
-  save: (snapshot: SparcMockRun) => Promise<void>, random = Math.random, onProgress?: () => void, onFeedback?: SparcFeedbackObserver) {
+  save: (snapshot: SparcMockRun) => Promise<void>, draw = Math.random, onProgress?: () => void, onFeedback?: SparcFeedbackObserver) {
   const { pageKey, policyId, TDFId, sessionID, levelUnit } = run;
   const menuStrategy = parseSparcMenuStrategy(policyId, run.menuStrategy);
   if (!resolveSparcLearningPreview(display.instructionalController?.learningPreview, display.instructionalController?.policyId)
     || display.instructionalController?.policyId !== policyId || display.pageKey !== pageKey || !sessionID) {
     throw new Error('Simulation requires the matching SPARC learning preview lesson');
   }
+  const controller = display.instructionalController;
+  // Only a whole-lesson run carries practice from earlier simulated units.
+  if (run.population && run.simulatedStart === undefined && Array.isArray(display.workingMemoryFacts)) {
+    display = { ...display, workingMemoryFacts: (display.workingMemoryFacts as SparcWorkingMemoryFact[]).filter(f => f.factType !== 'practice.history') };
+  }
   const document = createSparcAuthoredDocumentFromTrialDisplay({ pageKey, display });
   const problemStatement = requireSparcDialogueProblemStatement(display);
   const ids = new Set(document.autoTutorTargets!.expectations.map(target => target.clusterKC));
   const initial = new Map(Object.entries(run.initial));
   if (initial.size !== ids.size || [...ids].some(id => !initial.has(id))) throw new Error('Set one probability per authored KC');
+  const population = run.population;
+  if (population && population.version !== generatorVersion) throw new Error('Incompatible population generator');
+  const student = run.student ?? population?.students[(run.batch?.position ?? 1) - 1];
+  if (population && !student) throw new Error('Missing simulation participant');
+  const costs: NonNullable<SparcMockRun['timing']> = run.timing ?? SPARC_TIME_COSTS_SECONDS;
+  const modeled = (seconds: number, instruction: readonly Record<string, unknown>[], action: unknown, correct: boolean) => {
+    const duration = modeledTurnSeconds(instruction, hasTable, correct, costs);
+    const review = correct ? costs.feedback ?? 0 : costs.review;
+    const presentation = (run.simulatedStart ?? 0) + Math.round((seconds + duration - review - costs.question) * 1000);
+    const format = SPARC_CATEGORIZED_MOVE_DEFINITIONS.find(m => m.moveId === action)?.responseFormat;
+    if (!format) throw new Error('Missing simulated response format');
+    const times = simulatedTrialTiming(presentation, costs.question, isSparcChoiceFormat(format));
+    return { ...times, presentation, duration, learned: learningTime(correct ? 'correct' : 'incorrect',
+      presentation, times.submission, times.action, review > 0 ? times.submission : undefined) };
+  };
+  const items = new Map(population?.items.map(item => [item.id, item.kc_intercept]));
+  const traits = (id: string) => {
+    if (!student) return undefined;
+    const kcIntercept = items.get(normalizeClusterKC(id));
+    if (kcIntercept === undefined) throw new Error('Missing simulated KC ' + id);
+    return { kcIntercept, studentIntercept: student.random_intercept };
+  };
   const model = run.model === null ? SPARC_SIMULATION_DEFAULTS : parseSparcSimulationModel(run.model);
   const prior = new Map((display.workingMemoryFacts as SparcWorkingMemoryFact[] ?? [])
     .filter(f => f.factType === 'practice.history')
     .map(f => [String(f.slots?.targetKey), f.slots?.history as PracticeEvidence[]]));
-  const source = display.instructionalController.simulateProbability ?? display.instructionalController.calculateProbability;
+  const source = controller.simulateProbability ?? controller.calculateProbability;
   const predict = createSparcPredictor(source);
   const starts = new Map([...initial].map(([id, value]) => [id, initialStudentLogit(value, source ? null : model)]));
   const { hasTable, ...tutorRuntime } = tutor;
@@ -121,7 +154,7 @@ export function createSparcStudentSimulator(display: SparcTrialDisplay, run: Spa
       return stateTransition ? [[stateTransition.transitionId, { input: record.input, mockOutcome }] as const] : [];
     }));
     const histories = new Map([...ids].map(id => [id, [...(prior.get('expectation:' + id) ?? [])]]));
-    const theta = source ? new Map([...starts].map(([id, start]) => [id, predict(histories.get(id)!, start, undefined, run.simulatedStart ?? replayState.transitions[0]?.event.time ?? histories.get(id)?.at(-1)?.time).logit])) : new Map(starts);
+    const theta = source ? new Map([...starts].map(([id, start]) => [id, predict(histories.get(id)!, start, undefined, run.simulatedStart ?? replayState.transitions[0]?.event.time ?? histories.get(id)?.at(-1)?.time, traits(id)).logit])) : new Map(starts);
     let totalSeconds: number | null = 0;
     const estimates = new Map([...ids].map(id => [id, boundedLogit(SPARC_COMPETITIVE_DEFAULTS.initialExpectation)]));
     const trials = replayState.transitions.flatMap(t => {
@@ -139,9 +172,11 @@ export function createSparcStudentSimulator(display: SparcTrialDisplay, run: Spa
       if (!submission) throw new Error('Missing simulated submission');
       const outcome = recordsByTransition.get(t.transitionId)?.mockOutcome;
       const history = histories.get(id)!;
-      const predicted = source ? predict(history, starts.get(id)!, q.action, t.event.time).probability
+      const timing = population && totalSeconds !== null ? modeled(totalSeconds,
+        nodes.filter(node => node.turnEventId === q.turnEventId && node.id !== q.id), q.action, gain.correct) : undefined;
+      const predicted = source ? predict(history, starts.get(id)!, q.action, timing?.presentation ?? t.event.time, traits(id)).probability
         : logistic(before + Number(q.assistance));
-      history.push(sparcTrialEvidence(q.action, gain.correct, t.event.time));
+      history.push(sparcTrialEvidence(q.action, gain.correct, timing?.learned ?? (typeof gain.time === 'number' ? gain.time : t.event.time)));
       const actualGain = savedStudentGain(run.model, outcome, gain.delta);
       totalSeconds = outcome && totalSeconds !== null ? totalSeconds + outcome.modeledSeconds : null;
       theta.set(id, before + actualGain);
@@ -155,16 +190,25 @@ export function createSparcStudentSimulator(display: SparcTrialDisplay, run: Spa
       estimated: logistic(targetExpectancy(facts, 'expectation:' + id)) }));
     const question = !pending && !complete && menu?.status !== 'pending' ? questions.at(-1) : undefined;
     const ability = theta.get(String(question?.targetId));
+    let presentationTime = latest?.event.time;
+    if ((population || run.simulatedStart !== undefined) && question && totalSeconds !== null) {
+      const instruction = nodes.filter(node => node.turnEventId === question.turnEventId && node.id !== question.id);
+      presentationTime = modeled(totalSeconds, instruction, question.action, true).presentation;
+    }
     const probability = question && typeof question.assistance === 'number' && ability !== undefined
       ? source ? predict(histories.get(String(question.targetId))!, starts.get(String(question.targetId))!,
-          question.action, latest?.event.time).probability : logistic(ability + question.assistance) : undefined;
-    return { replayState, facts, pending, complete, menu, question, knowledge, trials, probability, latest, nodes, totalSeconds, histories, theta };
+          question.action, presentationTime, traits(String(question.targetId))).probability : logistic(ability + question.assistance) : undefined;
+    return { replayState, facts, pending, complete, presentationTime, menu, question, knowledge, trials, probability, latest, nodes, totalSeconds, histories, theta };
   };
   function nextEvent(s: ReturnType<typeof state>, presentation?: SparcQuestionPresentation): SparcInterfaceEvent {
     if (s.pending) return s.pending;
+    // The accepted transition count is the durable position in the SPARC stream.
+    const random = population && student ? simulationRandom(derivedSeed(population.seed, 'sparc',
+      student.id, String(levelUnit), String(s.replayState.transitions.length))).next : draw;
     if (s.complete) throw new Error('Mock lesson already completed');
     const time = run.simulatedStart === undefined ? Math.max(Date.now(), (s.latest?.event.time ?? 0) + 1)
-      : run.simulatedStart + Math.round(1000 * ((s.totalSeconds ?? 0) + (s.question ? run.timing!.question : 0)));
+      : s.question ? s.presentationTime! + Math.round(1000 * run.timing!.question)
+      : run.simulatedStart + Math.round(1000 * (s.totalSeconds ?? 0));
     if (!s.latest) return { type: 'document-loaded', eventId: pageKey + ':document-loaded', time, source: { pageKey, nodeId: 'root' } };
     if (s.menu?.status === 'pending') {
       const options = s.menu.options as MenuOption[];
@@ -185,7 +229,10 @@ export function createSparcStudentSimulator(display: SparcTrialDisplay, run: Spa
     const responseFormat = move.responseFormat;
     const eventId = pageKey + ':response:' + s.latest.event.time;
     const payload = { action: 'SubmitDialogueResponse', questionId: q.id, responseFormat,
-      ...sparcSubmissionTiming(presentation, q.id, time) };
+      ...sparcSubmissionTiming(run.simulatedStart === undefined ? presentation : {
+        questionId: String(q.id), problemStartTime: s.presentationTime!,
+        firstInputTime: simulatedTrialTiming(s.presentationTime!, costs.question, isSparcChoiceFormat(responseFormat)).action,
+      }, q.id, time) };
     if (isSparcChoiceFormat(responseFormat)) {
       const choices = parseSparcQuestionChoices(q.choices, responseFormat);
       const correct = sampleCorrectness(s.probability, random);
@@ -227,11 +274,13 @@ export function createSparcStudentSimulator(display: SparcTrialDisplay, run: Spa
             if (!sparc.assessment) return row;
             if (!q?.turnEventId || typeof correct !== 'boolean') throw new Error('Missing simulated question or outcome');
             const instruction = s.nodes.filter(node => node.turnEventId === q.turnEventId && node.id !== q.id);
+            const timing = population && s.totalSeconds !== null ? modeled(s.totalSeconds, instruction, q.action, correct) : undefined;
+            const learned = timing?.learned ?? (correct && typeof event.payload?.firstInputTime === 'number' ? event.payload.firstInputTime : event.time);
             const mockOutcome = {
-              gain: source ? predict([...s.histories.get(String(q.targetId))!, sparcTrialEvidence(q.action, correct, event.time)],
-                starts.get(String(q.targetId))!, undefined, event.time).logit - s.theta.get(String(q.targetId))!
+              gain: source ? predict([...s.histories.get(String(q.targetId))!, sparcTrialEvidence(q.action, correct, learned)],
+                starts.get(String(q.targetId))!, undefined, learned, traits(String(q.targetId))).logit - s.theta.get(String(q.targetId))!
                 : studentLearningGain(q.action, correct, model),
-              modeledSeconds: modeledTurnSeconds(instruction, hasTable, correct, run.timing),
+              modeledSeconds: timing?.duration ?? modeledTurnSeconds(instruction, hasTable, correct, run.timing),
             };
             return { ...row, sparc: { ...sparc, mockOutcome } };
           })),
