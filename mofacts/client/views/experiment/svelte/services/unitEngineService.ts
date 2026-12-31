@@ -44,6 +44,7 @@ import {
 import {
   setQuestionIndex,
 } from './trialProgressionState';
+import { isTimeoutResponse } from '../../../../../../learning-components/runtime/stimulusCrowd';
 import type { PendingTrial } from './pendingTrial';
 import type {
   EngineServiceResult,
@@ -693,8 +694,10 @@ export async function updateEngineService(
         testType
       );
     const practiceTime = computePracticeTimeMs(timings.endLatency, timings.feedbackLatency);
+    const record = context.pendingTrial.completedRecord;
     await context.pendingTrial.advance(timestamp => engine.advanceAfterAnswer(
-      [{ correct: isCorrect, timestamp, format: context.pendingTrial.completedRecord?.practiceFormat as keyof typeof import('../../../../../../learning-components/runtime/practiceEvidence').PRACTICE_FORMATS }],
+      [{ correct: isCorrect, timestamp, ...(record && isTimeoutResponse(record) ? { timeout: true } : {}),
+        format: record?.practiceFormat as keyof typeof import('../../../../../../learning-components/runtime/practiceEvidence').PRACTICE_FORMATS }],
       practiceTime,
       testType,
     ));

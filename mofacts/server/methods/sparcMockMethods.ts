@@ -3,6 +3,8 @@ import { buildPopulation, matchedPair, generatorVersion, type Population, type P
 import { Meteor } from 'meteor/meteor';
 import { simulationSequence, checkSimulationUnits, simulationTimes, simulationUnitType } from '../../common/lessonSimulation';
 import { createHash, randomUUID } from 'node:crypto';
+import { interpretRuntimeStimulusClusters } from '../../../learning-components/content/tdf/runtimeStimulusInterpretation';
+import { observeMockTrial, previewStimulusKeys, type CrowdSnapshot } from '../../../learning-components/runtime/stimulusCrowd';
 import type { SparcMockBatch } from '../../../learning-components/units/sparcsession/sparcStudentSimulator';
 import { parseSparcPreviewPersonas } from '../../../learning-components/runtime/sparcPersonas';
 import { parseSparcSimulationModel, SPARC_SIMULATION_DEFAULTS } from '../../../learning-components/runtime/sparcSimulationModel';
@@ -40,6 +42,34 @@ export function createSparcMockRegistration(deps: {
   loadSources: SparcSourceLoader;
   append(context: Context, rows: Row | Row[], scope: MockWrite): Promise<void>;
 }) {
+  // Only an authorized, completed predecessor can contribute. Carry the compact
+  // prefix forward with the successor so retries never mutate earlier snapshots.
+  async function completedCrowd(previous: { sessionID: string; TDFId: string; crowdPrior: CrowdSnapshot | undefined },
+    targetKey: (id: string) => string, preview?: Run & { userId: string }): Promise<CrowdSnapshot> {
+    if (!previous.crowdPrior) throw new Meteor.Error(409, 'Missing simulation crowd checkpoint');
+    const counts = new Map(previous.crowdPrior);
+    const { sessionID, TDFId } = previous;
+    const scope = preview ? historyScope(preview) : { userId: idFor(sessionID), isMockUser: true, TDFId, sessionID,
+      tdfDeletedAt: { $exists: false } };
+    let after = 0;
+    for (;;) {
+      const rows = await deps.histories.find({ ...scope, historySequence: { $gt: after } },
+      { sort: { historySequence: 1 }, limit: 100, fields: {
+        historySequence: 1, isMockUser: 1, levelUnitType: 1, eventType: 1, modelEvidenceSource: 1,
+        stimuliSetId: 1, stimulusKC: 1, outcome: 1, conditionTypeD: 1, source: 1, action: 1,
+        'sparc.stateTransition.transitionId': 1, 'sparc.stateTransition.event.eventId': 1,
+        'sparc.stateTransition.writes.value.factType': 1, 'sparc.stateTransition.writes.value.slots.kind': 1,
+        'sparc.stateTransition.writes.value.slots.targetKind': 1, 'sparc.stateTransition.writes.value.slots.targetId': 1,
+        'sparc.stateTransition.writes.value.slots.correct': 1,
+      } }).fetchAsync();
+      for (const row of rows) {
+        if (row.historySequence !== ++after) throw new Meteor.Error(409, 'Incomplete simulation history');
+        observeMockTrial(counts, row, targetKey);
+      }
+      if (rows.length < 100) return [...counts];
+    }
+  }
+
   async function authorize(context: Context, input: Lesson) {
     const ownerId = requireAuthenticatedUser(context.userId);
     await deps.requireAdminUser(ownerId);
@@ -49,7 +79,7 @@ export function createSparcMockRegistration(deps: {
       || !input.pageKey || !isSparcCategorizedPolicy(input.policyId)) throw new Meteor.Error(400, 'Invalid mock lesson');
     const { TDFId, levelUnit, pageKey, policyId } = input;
     const tdf = await deps.lessons.findOneAsync({ _id: TDFId }, { fields: {
-      'content.tdfs.tutor.unit.sparcsession': 1, 'rawStimuliFile.setspec.sparcPages.pageId': 1,
+      stimuliSetId: 1, 'content.tdfs.tutor.unit.sparcsession': 1, 'rawStimuliFile.setspec.sparcPages.pageId': 1,
       'rawStimuliFile.setspec.sparcPages.display.unitType': 1,
       'rawStimuliFile.setspec.sparcPages.display.instructionalController.policyId': 1,
       'rawStimuliFile.setspec.sparcPages.display.autoTutorTargets.expectations.clusterKC': 1,
@@ -63,17 +93,21 @@ export function createSparcMockRegistration(deps: {
     const scope = { TDFId, levelUnit, pageKey, policyId };
     const selector = { isMockUser: true, 'sparcMock.ownerId': ownerId, 'sparcMock.TDFId': TDFId,
       'sparcMock.levelUnit': levelUnit, 'sparcMock.pageKey': pageKey, 'sparcMock.policyId': policyId };
-    return { scope, selector, ownerId, display };
+    const version = createHash('sha256').update(JSON.stringify([tdf.stimuliSetId, config, display])).digest('hex');
+    return { scope, selector, ownerId, display, version };
   }
 
   async function ownedRun(context: Context, input: Run) {
-    const { scope, selector } = await authorize(context, input);
+    const { scope, selector, version } = await authorize(context, input);
     const sessionID = input.sessionID;
     const userId = idFor(sessionID);
     const user = await deps.users.findOneAsync({ _id: userId, ...selector }, { fields: {
-      'sparcMock.population': 1, 'sparcMock.initial': 1, 'sparcMock.personas': 1, 'sparcMock.batch': 1, 'sparcMock.model': 1, 'sparcMock.menuStrategy': 1,
+      'sparcMock.version': 1, 'sparcMock.crowdPrior': 1, 'sparcMock.population': 1, 'sparcMock.initial': 1, 'sparcMock.personas': 1, 'sparcMock.batch': 1, 'sparcMock.model': 1, 'sparcMock.menuStrategy': 1,
     } });
     if (!user) throw new Meteor.Error(404, 'Mock user unavailable for this administrator and lesson');
+    if (user.sparcMock.version !== undefined && user.sparcMock.version !== version) {
+      throw new Meteor.Error(409, 'Learning Preview changed since simulation creation');
+    }
     const personas = user.sparcMock.personas === undefined ? null : parseSparcPreviewPersonas(user.sparcMock.personas);
     const batch: SparcMockBatch | undefined = user.sparcMock.batch;
     const model = user.sparcMock.model === undefined ? null : parseSparcSimulationModel(user.sparcMock.model);
@@ -84,7 +118,7 @@ export function createSparcMockRegistration(deps: {
       if (!origin) throw new Meteor.Error(409, 'Missing SPARC batch');
       population = origin.sparcMock.population;
     }
-    return { ...scope, sessionID, userId, ...(population ? { population } : {}), initial: Object.fromEntries(user.sparcMock.initial), model, personas,
+    return { ...scope, sessionID, userId, crowdPrior: user.sparcMock.crowdPrior as CrowdSnapshot | undefined, ...(population ? { population } : {}), initial: Object.fromEntries(user.sparcMock.initial), model, personas,
       ...(menuStrategy ? { menuStrategy } : {}), ...(batch ? { batch } : {}) };
   }
 
@@ -209,6 +243,7 @@ export function createSparcMockRegistration(deps: {
       let position = 1;
       let id = sessionID;
       let population: Population;
+      let crowdPrior: CrowdSnapshot = [];
       if (previous != null) {
         const run = await batchOrigin(ownerId, root, previous);
         if (!run.complete || run.batch.nextSessionID !== sessionID || run.batch.studentsPerCondition !== count
@@ -218,6 +253,13 @@ export function createSparcMockRegistration(deps: {
         position = run.batch.position + 1;
         id = run.batch.id;
         population = (await batchOrigin(ownerId, root, id)).population;
+        if (matchedPair(position, population, conditions).TDFId === run.TDFId) {
+          const { lesson } = await lessonAccess(this, run.TDFId);
+          const clusters = lesson.rawStimuliFile?.setspec?.clusters ? interpretRuntimeStimulusClusters({
+            currentTdfDoc: lesson, tdfFile: lesson.content, currentStimuliSet: [], currentStimuliSetId: lesson.stimuliSetId,
+          }) : [];
+          crowdPrior = await completedCrowd(run, previewStimulusKeys(clusters));
+        }
       } else {
         if (!options) throw new Meteor.Error(400, 'Missing population');
         population = buildPopulation(options, count, keys);
@@ -229,7 +271,7 @@ export function createSparcMockRegistration(deps: {
         ...(position < total ? { nextSessionID: randomUUID() } : {}) };
       try {
         await deps.users.insertAsync({ _id, username: _id, isMockUser: true, createdAt: new Date(),
-          lessonMock: { ownerId, version, TDFId, sessionID, times, batch, student, ...(position === 1 ? { population } : {}), levelUnit: 0, revision: 0,
+          lessonMock: { ownerId, version, TDFId, sessionID, times, batch, student, crowdPrior, ...(position === 1 ? { population } : {}), levelUnit: 0, revision: 0,
             started: Date.now(), complete: false, elapsed: 0, unitStart: 0 } });
       } catch (error) {
         if ((error as { code?: number }).code !== 11000) throw error;
@@ -310,7 +352,7 @@ export function createSparcMockRegistration(deps: {
     },
     async createSparcMockUser(this: Context, input: Run & { model: unknown; menuStrategy?: unknown; population?: Population }, initial: Record<string, number>, descriptions: unknown,
       total = 1, previousSessionID?: string) {
-      const { scope, ownerId, display } = await authorize(this, input);
+      const { scope, ownerId, display, version } = await authorize(this, input);
       const _id = idFor(input.sessionID);
       const ids = new Set<string>(display.autoTutorTargets.expectations.map((target: { clusterKC: string }) => target.clusterKC.trim()));
       if (!ids.size || !initial || typeof initial !== 'object' || Array.isArray(initial) || Object.keys(initial).length !== ids.size
@@ -331,6 +373,7 @@ export function createSparcMockRegistration(deps: {
       const population = proposed && buildPopulation({ ...proposed.settings, seed: proposed.seed,
         ...(proposed.fixed ? { students: proposed.students, items: proposed.items } : {}) }, total, [...ids]);
       let position = 1, batchId = input.sessionID;
+      let crowdPrior: CrowdSnapshot = [];
       if (previousSessionID !== undefined) {
         const previous = await ownedRun(this, { ...scope, sessionID: previousSessionID });
         if (previous.batch?.nextSessionID !== input.sessionID || previous.batch.total !== total
@@ -342,6 +385,10 @@ export function createSparcMockRegistration(deps: {
           throw new Meteor.Error(409, 'Simulation does not match the saved batch');
         }
         await requireCompletedRun(previous);
+        crowdPrior = await completedCrowd(previous, id => {
+          if (!ids.has(id)) throw new Meteor.Error(409, 'Unknown preview expectation');
+          return id;
+        }, previous);
         position = previous.batch.position + 1;
         batchId = previous.batch.id;
       }
@@ -352,7 +399,7 @@ export function createSparcMockRegistration(deps: {
       const entries = [...ids].map(id => [id, initial[id]]);
       try {
         await deps.users.insertAsync({ _id, username: _id, createdAt: new Date(), isMockUser: true,
-          sparcMock: { ...scope, ownerId, sessionID: input.sessionID, initial: entries, model, personas, ...(population && position === 1 ? { population } : {}),
+          sparcMock: { ...scope, ownerId, version, sessionID: input.sessionID, crowdPrior, initial: entries, model, personas, ...(population && position === 1 ? { population } : {}),
             ...(menuStrategy ? { menuStrategy } : {}), ...(batch ? { batch } : {}) } });
       } catch (error) {
         if ((error as { code?: number }).code !== 11000) throw error;

@@ -1,3 +1,4 @@
+import { addCrowdAnswer, type CrowdCounts } from '../../runtime/stimulusCrowd';
 import { createPracticePredictor } from '../../models/adaptive-logistic/practicePrediction';
 import { PRACTICE_FORMATS, type PracticeEvidence } from '../../runtime/practiceEvidence';
 import { SPARC_FIXED_GAINS, fixedMoveParameters } from './sparcMoveParameters';
@@ -20,9 +21,9 @@ export function sparcTrialEvidence(action: unknown, correct: boolean, time?: num
 export function createSparcPredictor(source = SPARC_STOCK_EQUATION) {
   const predict = createPracticePredictor(source);
   return (history: readonly PracticeEvidence[], initialLogit: number, action?: unknown, nowMs?: number,
-    traits?: { studentIntercept: number; kcIntercept: number }) => {
+    traits?: { studentIntercept: number; kcIntercept: number }, crowd?: CrowdCounts) => {
     const current = action === undefined ? undefined : sparcTrialEvidence(action, false);
-    return predict({ ...traits, history, initialLogit, format: current?.format, nowMs,
+    return predict({ ...traits, crowd, history, initialLogit, format: current?.format, nowMs,
       instructionAssistance: current?.instructionAssistance, formatAssistance: current?.formatAssistance });
   };
 }
@@ -33,10 +34,12 @@ export function sparcTargetPrediction(facts: readonly SparcWorkingMemoryFact[], 
   const observations = facts.filter(f => f.factType === 'instructional.modelObservation' &&
     f.slots?.targetKey === targetKey && f.slots?.kind === 'gain');
   const prior = facts.find(f => f.factType === 'practice.history' && f.slots?.targetKey === targetKey)?.slots?.history;
+  let crowd = facts.find(f => f.factType === 'practice.crowd' && f.slots?.targetKey === targetKey)?.slots?.counts as CrowdCounts | undefined;
   const replayed = new Set(observations.map(f => f.slots?.snapshotId));
   const history: PracticeEvidence[] = Array.isArray(prior) ? prior.filter(item => !item.eventId || !replayed.has(item.eventId)) : [];
   for (const { slots } of observations) {
     if (typeof slots?.correct !== 'boolean') continue;
+    crowd = addCrowdAnswer(crowd, slots.correct);
     const time = typeof slots.time === 'number' ? slots.time : undefined;
     history.push(slots.action ? sparcTrialEvidence(slots.action, slots.correct, time) :
       { correct: slots.correct, format: slots.format as PracticeEvidence['format'], time, unit: 'sparc' });
@@ -45,9 +48,10 @@ export function sparcTargetPrediction(facts: readonly SparcWorkingMemoryFact[], 
   const initial = boundedLogit(SPARC_COMPETITIVE_DEFAULTS.initialExpectation);
   // At replay boundaries the latest accepted event supplies the model clock.
   nowMs ??= history.at(-1)?.time;
-  const baseline = predict(history, initial, undefined, nowMs);
+  const baseline = predict(history, initial, undefined, nowMs, undefined, crowd);
   return { ...baseline, history,
-    assisted: (action: unknown) => predict(history, initial, action, nowMs),
-    after: (item: PracticeEvidence) => predict([...history, item], initial, undefined, nowMs),
+    assisted: (action: unknown) => predict(history, initial, action, nowMs, undefined, crowd),
+    after: (item: PracticeEvidence) => predict([...history, item], initial, undefined, nowMs, undefined,
+      item.correct === null ? crowd : addCrowdAnswer(crowd, item.correct)),
   };
 }

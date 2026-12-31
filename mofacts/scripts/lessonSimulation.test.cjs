@@ -40,6 +40,68 @@ Module._load = function(name, parent, main) {
 };
 const { simulateLesson } = require('../client/views/experiment/svelte/services/lessonSimulation.ts');
 Module._load = original;
+const crowdEquation = 'p.y=p.crowdStimLogit;p.probability=1/(1+Math.exp(-p.y));return p;';
+test('cumulative estimates use only earlier scored mock answers on the same stimulus', () => {
+  const { crowdInputs, observeMockTrial } = require('../../learning-components/runtime/stimulusCrowd.ts');
+  const fixture = require('node:fs').readFileSync(require.resolve('./cumulativeCrowd.csv'), 'utf8');
+  const populations = new Map();
+  for (const line of fixture.trim().split(/\r?\n/).slice(1)) {
+    const [condition, , stimulusKC, clusterKC, outcome, s, f] = line.split(',');
+    if (!populations.has(condition)) populations.set(condition, new Map());
+    const counts = populations.get(condition);
+    const prior = counts.get('set:' + stimulusKC);
+    const inputs = crowdInputs(prior);
+    assert.deepEqual([inputs.crowdStimSuccessCount, inputs.crowdStimFailureCount, inputs.crowdStimTotalTests],
+      [+s, +f, +s + +f]);
+    assert.ok(Math.abs(inputs.crowdStimLogit - Math.log((1 + +s) / (1 + +f))) < 1e-12);
+    const row = { isMockUser:true, levelUnitType:'model', stimuliSetId:'set', stimulusKC, clusterKC, outcome };
+    if (outcome === 'timeout') Object.assign(row, { outcome:'incorrect', conditionTypeD:'timeout' });
+    assert.throws(() => observeMockTrial(counts, { ...row, isMockUser:false }), /simulated/);
+    observeMockTrial(counts, row);
+    for (const marker of [{source:'timeout'}, {action:'[timeout]'}, {tdfDeletedAt:1}]) {
+      observeMockTrial(counts, { ...row, outcome:'incorrect', ...marker });
+    }
+  }
+});
+
+test('SPARC gain updates the prior for its target once, with read-only candidate scoring', () => {
+  const { sparcTargetPrediction } = require('../../learning-components/units/sparcsession/sparcPracticePrediction.ts');
+  const facts = [
+    { factType:'practice.crowd', slots:{targetKey:'a',counts:{correctCount:3,incorrectCount:1}} },
+    { factType:'instructional.modelObservation',slots:{targetKey:'a',kind:'gain',correct:true} },
+  ];
+  const current = sparcTargetPrediction(facts, 'a', crowdEquation);
+  assert.equal(current.logit, Math.log(5/2));
+  assert.equal(current.after({correct:false}).logit, Math.log(5/3));
+  assert.equal(current.after({correct:null}).logit, current.logit);
+  assert.equal(sparcTargetPrediction(facts, 'a', crowdEquation).logit, current.logit);
+  assert.equal(sparcTargetPrediction(facts, 'b', crowdEquation).logit, 0);
+});
+
+test('tutor and independent student recover exact pretrial crowd counts after every answer', async () => {
+  const execute = async (student, pause) => {
+    const run = { ...simulatedLearner(), TDFId:'lesson',sessionID:crypto.randomUUID(),started:100000,times:DEFAULT_SIMULATION_TIMES,
+      records:[],elapsed:0,levelUnit:0,unitStart:0,revision:0,complete:false };
+    if (!student) run.crowdPrior.push(['set:1',{correctCount:3,incorrectCount:1}]);
+    run.lesson = structuredClone(run.lesson);
+    run.lesson.content.tdfs.tutor.unit = [{ learningsession: {
+      clusterlist:'0', maxTrials:4, calculateProbability:crowdEquation,
+      simulateProbability:student ? 'p.probability=p.crowdStimTotalTests<2?0:1/(1+Math.exp(-p.crowdStimLogit));return p;'
+        : 'p.probability=1;return p;',
+    } }];
+    if (pause) await simulateLesson(run, () => run.records.length === pause, () => {});
+    await simulateLesson(run, () => false, () => {});
+    return run.records.map(({outcome,probabilityEstimate,simulatedProbability,time}) =>
+      [outcome,probabilityEstimate,simulatedProbability,time]);
+  };
+  for (const student of [false,true]) {
+    const continuous = await execute(student, 0);
+    for (const n of [1,2,3,4]) assert.deepEqual(await execute(student,n),continuous);
+    if (student) assert.ok(Math.abs(continuous[2][2] - .25) < 1e-12);
+    else [4/6,5/7,6/8,7/9].forEach((p,i) => assert.ok(Math.abs(continuous[i][1]-p) < 1e-12));
+  }
+});
+
 test('a lesson can pause after an accepted answer and resume without a second credit', async () => {
   const run = { ...simulatedLearner(), TDFId: 'lesson', sessionID: crypto.randomUUID(), started: 10000, times: DEFAULT_SIMULATION_TIMES,
     records: [], elapsed: 0, levelUnit: 0, unitStart: 0, revision: 0, complete: false };
@@ -85,6 +147,28 @@ test('a live mock and a mock resumed after three answers use the same prior outc
     outcomes.push(Number(row.outcome === 'correct'));
     start = row.time;
   }
+});
+
+test('scheduled tests read the crowd before answering and carry it across a personal history reset', async () => {
+  const run = { ...simulatedLearner(), TDFId:'lesson',sessionID:crypto.randomUUID(),started:100000,times:DEFAULT_SIMULATION_TIMES,
+    records:[],elapsed:0,levelUnit:0,unitStart:0,revision:0,complete:false };
+  run.lesson = structuredClone(run.lesson);
+  const practice = { clusterlist:'0', maxTrials:1, simulateProbability:'p.probability=1;return p;',
+    calculateProbability:crowdEquation };
+  run.lesson.content.tdfs.tutor.unit = [
+    { learningsession:practice },
+    { assessmentsession: {
+      clusterlist:'0-0', assignrandomclusters:'false', randomizegroups:'false', initialpositions:'', randomchoices:'',
+      conditiontemplatesbygroup:{ groupnames:'A', clustersrepeated:'2', templatesrepeated:'1',
+        initialpositions:'A_1 A_1', group:'0,t,t,0 0,t,t,1' }, calculateProbability:crowdEquation,
+      simulateProbability:'p.probability=0;return p;',
+    } },
+    { deliverySettings:{ resetStudentPerformance:true }, learningsession:practice },
+  ];
+  await simulateLesson(run, () => run.records.length === 3, () => {});
+  await simulateLesson(run, () => false, () => {});
+  assert.deepEqual(run.records.map(r => r.outcome), ['correct','incorrect','incorrect','correct']);
+  [1/2,2/3,1/2,2/5].forEach((p,i) => assert.ok(Math.abs(run.records[i].probabilityEstimate - p) < 1e-12));
 });
 
 test('study, test and drill histories agree after restoring each answer', async () => {

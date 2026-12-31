@@ -8,6 +8,7 @@ export async function applyLearningSessionAnswer(params: {
   readonly whichStim: any;
   readonly currentStimIndex: any;
   readonly wasCorrect: any;
+  readonly timeout?: boolean;
   readonly practiceTime: any;
   readonly timestamp: number;
   readonly testType: string;
@@ -40,6 +41,7 @@ export async function applyLearningSessionAnswer(params: {
     practiceTime: params.practiceTime,
     timestamp: params.timestamp,
     wasCorrect: params.wasCorrect,
+    timeout: params.timeout === true,
     testType: params.testType,
     format: params.format,
     answerText,

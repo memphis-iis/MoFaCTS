@@ -7,6 +7,7 @@ export interface ApplyAnswerUpdateParams {
   readonly practiceTime: number;
   readonly timestamp: number;
   readonly wasCorrect: boolean;
+  readonly timeout?: boolean;
   readonly testType: string;
   readonly format?: import('../../runtime/practiceEvidence').PracticeEvidence['format'];
   readonly answerText: string;
@@ -130,16 +131,19 @@ function applyObservation(params: ApplyAnswerUpdateParams, changes: AnswerChange
     changes.set(stim, 'priorCorrect', stim.priorCorrect + 1);
     changes.set(stim, 'curSessionPriorCorrect', stim.curSessionPriorCorrect + 1);
     changes.set(stim, 'allTimeCorrect', stim.allTimeCorrect + 1);
-    changes.set(stim, 'crowdStimSuccessCount', Number(stim.crowdStimSuccessCount || 0) + 1);
   } else {
     changes.set(card, 'priorIncorrect', card.priorIncorrect + 1);
     changes.set(card, 'allTimeIncorrect', card.allTimeIncorrect + 1);
     changes.set(stim, 'priorIncorrect', stim.priorIncorrect + 1);
     changes.set(stim, 'curSessionPriorIncorrect', stim.curSessionPriorIncorrect + 1);
     changes.set(stim, 'allTimeIncorrect', stim.allTimeIncorrect + 1);
-    changes.set(stim, 'crowdStimFailureCount', Number(stim.crowdStimFailureCount || 0) + 1);
   }
-  changes.set(stim, 'crowdStimTotalTests', Number(stim.crowdStimTotalTests || 0) + 1);
+  // Timeouts affect personal learning but are excluded from persisted item totals.
+  if (!params.timeout) {
+    const field = params.wasCorrect ? 'crowdStimSuccessCount' : 'crowdStimFailureCount';
+    changes.set(stim, field, Number(stim[field] || 0) + 1);
+    changes.set(stim, 'crowdStimTotalTests', Number(stim.crowdStimTotalTests || 0) + 1);
+  }
 
   changes.append(card.outcomeStack, params.wasCorrect ? 1 : 0);
   changes.append(stim.outcomeStack, params.wasCorrect ? 1 : 0);

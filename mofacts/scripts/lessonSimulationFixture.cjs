@@ -11,7 +11,7 @@ const app = {
     rangeVal: x => [Number(x)], legacyFloat: Number, legacyInt: Number, displayify: String,
     extractDelimFields: (x, out) => out.push(x), findTdfById: () => current.currentTdfDoc },
   history: { reconstructLearningStateFromHistory }, assessmentState: { hasScheduleArtifactForUnit: require('../client/views/experiment/svelte/services/assessmentResume.ts').hasScheduleArtifactForUnit },
-  serverMethods: { getResponseKCMapForTdf: async () => ({ paris: 1 }), getStimulusCrowdStatsForDeck: async () => [],
+  serverMethods: { getResponseKCMapForTdf: async () => ({ paris: 1 }), getStimulusCrowdStatsForDeck: async () => { throw Error('Simulation attempted a human crowd read'); },
     getSparcHistoryForUnit: async () => [] },
 };
 
@@ -65,7 +65,7 @@ function addMixedUnits() {
 function simulatedLearner() {
   const { buildPopulation, populationDefaults } = require('../../learning-components/runtime/simulationPopulation.ts');
   const population = buildPopulation(populationDefaults, 1, clusters.map(cluster => cluster.clusterKC));
-  return { population, student: population.students[0], lesson: lessonDocument() };
+  return { population, student: population.students[0], lesson: lessonDocument(), crowdPrior: [] };
 }
 function lessonDocument() {
   return { content: current.currentTdfFile, stimuliSetId: 'set', rawStimuliFile: { setspec: {

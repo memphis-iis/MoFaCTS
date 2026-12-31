@@ -114,6 +114,11 @@ for (const mixed of [false, true]) test((mixed ? 'mixed' : 'flashcard') +
       assert.equal(rows.filter(row => row.levelUnitType === 'schedule').length,mixed ? 2 : 0);
       assert.equal(rows.filter(row => row.levelUnitType === 'model').length,3);
     }
+    assert.deepEqual(users[0].lessonMock.crowdPrior, []);
+    const expected = records.filter(row => row.userId === users[0]._id &&
+      (previewObservation(row) || ['model','schedule'].includes(row.levelUnitType)));
+    assert.equal(users[1].lessonMock.crowdPrior.reduce((sum,[,counts]) =>
+      sum + counts.correctCount + counts.incorrectCount, 0), expected.length);
     let tsv = '';
     await writeHistoryExport(records, chunk => { tsv += chunk; }, error => { throw error; });
     const [header, ...rows] = tsv.trimEnd().split('\n').map(line => line.split('\t'));
@@ -148,7 +153,7 @@ test('three matched students traverse two distinct TDFs with independent mock hi
     condition:['A.json','B.json'],conditionTdfIds:['a','b']
   } } } } };
   const lessons = { root, a:child('A.json'), b:child('B.json') };
-  const {methods,users} = server(lessons);
+  const {methods,users,records} = server(lessons);
   const owner = {userId:'owner'};
   let previous, sessionID = crypto.randomUUID();
   const runs = [];
@@ -167,6 +172,13 @@ test('three matched students traverse two distinct TDFs with independent mock hi
     assert.equal(run.TDFId,i<3?'a':'b');
     assert.deepEqual(run.records,[]);
     assert.equal(run.elapsed,0);
+    const successes = i < 3 ? i : 0;
+    const failures = i < 3 ? 0 : i-3;
+    assert.deepEqual(run.crowdPrior, i%3 ? [['set:1',{correctCount:successes,incorrectCount:failures}]] : []);
+    const trial = { userId:users[i]._id, TDFId:run.TDFId, sessionID, levelUnitType:'schedule',
+      isMockUser:true, stimuliSetId:'set', stimulusKC:'1', outcome:i<3?'correct':'incorrect', historySequence:1 };
+    records.push(trial, {...trial,historySequence:2,outcome:'incorrect',source:'timeout'},
+      {...trial,isMockUser:false}, {...trial,sessionID:crypto.randomUUID()}, {...trial,userId:'other'});
     if(i>=3) {
       assert.deepEqual(run.student,runs[i-3].student);
       assert.deepEqual(run.population.items,runs[i-3].population.items);

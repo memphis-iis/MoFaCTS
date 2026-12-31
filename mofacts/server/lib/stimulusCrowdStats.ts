@@ -4,6 +4,7 @@ import {
   isBlankIdentityValue,
   isModelPracticeHistoryRecord,
 } from '../../common/historyEnvelope';
+import { scoredCrowdTrial } from '../../../learning-components/runtime/stimulusCrowd';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -29,27 +30,8 @@ function normalizeOutcome(value: unknown): 'correct' | 'incorrect' | null {
   return value === 'correct' || value === 'incorrect' ? value : null;
 }
 
-function isCountablePracticeEvent(record: UnknownRecord): boolean {
-  return isBlankIdentityValue(record.eventType);
-}
-
-function isTimeoutResponse(record: UnknownRecord): boolean {
-  return record.conditionTypeD === 'timeout' ||
-    record.source === 'timeout' ||
-    record.action === '[timeout]';
-}
-
 export function shouldRecordStimulusCrowdOutcome(record: UnknownRecord): boolean {
-  if (!isModelPracticeHistoryRecord(record)) {
-    return false;
-  }
-  if (!isCountablePracticeEvent(record)) {
-    return false;
-  }
-  if (isTimeoutResponse(record)) {
-    return false;
-  }
-  return normalizeOutcome(record.outcome) !== null;
+  return isModelPracticeHistoryRecord(record) && scoredCrowdTrial(record);
 }
 
 function identityValue(value: unknown, fieldName: string): string | number {

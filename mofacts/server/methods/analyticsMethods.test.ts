@@ -94,7 +94,13 @@ describe('SPARC assessment batch authorization and loading', () => {
         },
         find: () => ({ fetchAsync: async () => [...users.values()] }),
       },
-      histories: { find: () => ({ fetchAsync: async () => saved }) },
+      histories: { find: (selector, options) => ({ fetchAsync: async () => {
+        if (options?.limit !== 100) return saved;
+        assert.equal(selector.isMockUser, true);
+        assert.equal(selector.eventType, 'sparc');
+        assert.equal(selector['sparc.pageKey'], run.pageKey);
+        return saved.slice().reverse();
+      } }) },
       loadSources: async records => {
         sourceReads++;
         assert.equal(records, saved);
@@ -179,10 +185,18 @@ describe('SPARC assessment batch authorization and loading', () => {
     await assert.rejects(mock.createSparcMockUser.call(owner, next, initial, personas, 3, first.sessionID), /saved batch/);
     await assert.rejects(mock.createSparcMockUser.call(owner, next, { 'dotted.id': .8 }, personas, 2, first.sessionID), /saved batch/);
     saved.splice(0, saved.length,
-      { sparc: { stateTransition: { event: { eventId: 'end' }, transitionId: 'end:cycle' } } },
-      { sparc: { stateTransition: { transitionId: 'end:assessment',
-        writes: [{ value: { factType: 'controller.completionState', slots: { completed: true } } }] } } });
+      { historySequence: 2, isMockUser: true, levelUnitType: 'sparc',
+        sparc: { stateTransition: { event: { eventId: 'end' }, transitionId: 'end:cycle' } } },
+      { historySequence: 1, isMockUser: true, levelUnitType: 'sparc',
+        sparc: { stateTransition: { event: { eventId: 'end' }, transitionId: 'end:assessment', writes: [
+          { value: { factType: 'instructional.modelObservation', slots: {
+            kind: 'gain', targetKind: 'expectation', targetId: 'dotted.id', correct: false,
+          } } },
+          { value: { factType: 'controller.completionState', slots: { completed: true } } },
+        ] } } });
     const nextId = await advance();
+    assert.deepEqual((await mock.readSparcMockHistory.call(owner, next)).crowdPrior,
+      [['dotted.id', { correctCount: 0, incorrectCount: 1 }]]);
     assert.equal((await mock.readSparcMockHistory.call(owner, next)).menuStrategy, 'maximum-success');
     assert.deepEqual((await mock.readSparcMockHistory.call(owner, next)).model, model);
     assert.equal(await advance(), nextId);

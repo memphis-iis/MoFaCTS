@@ -3,6 +3,7 @@ import { createProbabilityFunctionHelpers } from './probabilityFunctions';
 import { readExpectationLogitHistory, type ExpectationHistoryScope } from '../../runtime/expectationLogitHistory';
 import type { CanonicalHistoryRecord } from '../../runtime/historyEnvelope';
 
+import { crowdInputs } from '../../runtime/stimulusCrowd';
 import { probabilityLogit } from '../../runtime/probabilityScale';
 export { probabilityLogit } from '../../runtime/probabilityScale';
 
@@ -104,9 +105,7 @@ export function calculateSingleProbability(params: CalculateSingleProbabilityPar
   p.stimSuccessCount = stim.priorCorrect;
   p.stimFailureCount = stim.priorIncorrect;
   p.stimTotalTests = p.stimSuccessCount + p.stimFailureCount;
-  p.crowdStimSuccessCount = stim.crowdStimSuccessCount || 0;
-  p.crowdStimFailureCount = stim.crowdStimFailureCount || 0;
-  p.crowdStimTotalTests = stim.crowdStimTotalTests || 0;
+  Object.assign(p, crowdInputs({ correctCount: stim.crowdStimSuccessCount, incorrectCount: stim.crowdStimFailureCount }));
   p.stimStudyTrialCount = stim.priorStudy;
   p.stimTimeHistory = JSON.parse(JSON.stringify(stim.timeHistory || []));
   p.stimSpacingLagged = pFunc.spacingLagged(p.stimTimeHistory);

@@ -1,0 +1,11 @@
+condition,student,item,cluster,outcome,successes,failures
+A,1,1,a,correct,0,0
+A,1,1,a,incorrect,1,0
+A,1,1,a,study,1,1
+A,1,1,a,correct,1,1
+A,1,1,a,timeout,2,1
+A,1,2,a,incorrect,0,0
+A,2,1,a,incorrect,2,1
+A,2,2,a,correct,0,1
+A,2,3,b,correct,0,0
+B,1,1,a,correct,0,0

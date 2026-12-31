@@ -1,3 +1,5 @@
+import { createStimulusKey } from '../../../../../../learning-components/runtime/historyStimulusIdentity';
+import { crowdForDeck, observeMockTrial, previewStimulusKeys, type CrowdSnapshot } from '../../../../../../learning-components/runtime/stimulusCrowd';
 import { derivedSeed, simulationRandom, type Population, type PopulationInput } from '../../../../../../learning-components/runtime/simulationPopulation';
 import { interpretRuntimeStimulusClusters, type RuntimeStimulusSource } from '../../../../../../learning-components/content/tdf/runtimeStimulusInterpretation';
 import { createStimClusterMapping } from '../../../../../../learning-components/content/tdf/clusterMapping';
@@ -41,6 +43,7 @@ type Run = {
     stimuliSetId: string | number;
     rawStimuliFile?: { setspec?: { clusters?: unknown[] } };
   };
+  crowdPrior: CrowdSnapshot;
   population: Population;
   student: Population['students'][number];
   sessionID: string; TDFId: string; revision: number; state?: string; times: SimulationTimes;
@@ -55,7 +58,8 @@ export async function readLessonMock(TDFId: string, sessionID: string) {
     const page = await meteorCallAsync<Run>('readLessonMock', { TDFId, sessionID }, records.length);
     snapshot ??= page;
     for (const row of page.records) {
-      if (row.isMockUser !== true || row.userId !== 'mock-' + sessionID || row.historySequence !== records.length + 1) {
+      if (row.isMockUser !== true || row.userId !== 'mock-' + sessionID || row.TDFId !== snapshot.TDFId ||
+          row.sessionID !== sessionID || row.historySequence !== records.length + 1) {
         throw new Error('Invalid simulation history');
       }
       records.push(row);
@@ -75,6 +79,7 @@ export async function startLessonMock(TDFId: string, times: SimulationTimes, tot
 /** All writable engine dependencies belong to this mock learner. */
 export async function simulateLesson(run: Run, paused: () => boolean, progress: (snapshot: Run) => void) {
   const { TDFId, sessionID, times } = run;
+  if (!Array.isArray(run.crowdPrior)) throw new Error('Missing simulation crowd checkpoint');
   const key = { TDFId, sessionID };
   const userId = 'mock-' + sessionID;
   const app = createAppUnitEngineRuntimeContext();
@@ -91,6 +96,7 @@ export async function simulateLesson(run: Run, paused: () => boolean, progress: 
   const raw = run.lesson.rawStimuliFile?.setspec?.clusters;
   const original = raw ? interpretRuntimeStimulusClusters({ currentTdfDoc: run.lesson, tdfFile: file,
     currentStimuliSet: [], currentStimuliSetId: run.lesson.stimuliSetId }) : [];
+  const previewKey = previewStimulusKeys(original);
   const mapping = createStimClusterMapping(original.length, spec.shuffleclusters?.trim().split(' ') ?? [],
     spec.swapclusters?.trim().split(' ') ?? [], null, simulationRandom(derivedSeed(seed, 'mapping')).next);
   const clusters = mapping.map((index, shufIndex) => ({ ...original[index]!, shufIndex }));
@@ -122,7 +128,9 @@ export async function simulateLesson(run: Run, paused: () => boolean, progress: 
   async function append(rows: Row[], scope: Row, batch = false) {
     const wire = rows.map(row => compressHistoryRecord(row));
     await meteorCallAsync('appendLessonMock', scope, run.records.length, batch ? wire : wire[0]);
-    run.records.push(...rows);
+    // Only mark the local copy after the server acknowledges the write. The
+    // server rejects any client-supplied marker on the original wire record.
+    run.records.push(...rows.map(row => ({ ...row, isMockUser: true })));
   }
   const fail = (message: string): never => { throw new Error(message); };
   while (!run.complete && !paused()) {
@@ -141,6 +149,11 @@ export async function simulateLesson(run: Run, paused: () => boolean, progress: 
       await save();
     }
     const active = () => run.records.filter(row => row.levelUnit === levelUnit);
+    const crowd = new Map(run.crowdPrior);
+    for (const row of run.records) {
+      // SPARC replays the current unit's gains inside the controller.
+      if (kind !== 'sparc' || Number(row.levelUnit) < levelUnit) observeMockTrial(crowd, row, previewKey);
+    }
     const resetAt = settings.resetStudentPerformance ? levelUnit : state.resetAt ?? 0;
     const practiceRows = () => run.records.filter(row => Number(row.levelUnit) >= resetAt).flatMap(row => {
       if (row.levelUnitType === 'sparc') {
@@ -166,7 +179,8 @@ export async function simulateLesson(run: Run, paused: () => boolean, progress: 
         getTestType: () => String(session.testType ?? "") },
       user: { getCurrentUserId: () => userId },
       deliverySettings: { getDeliverySettings: () => settings },
-      serverMethods: { ...app.serverMethods, getLearningHistoryForUnit: async () => practiceRows() },
+      serverMethods: { ...app.serverMethods, getLearningHistoryForUnit: async () => practiceRows(),
+        getStimulusCrowdStatsForDeck: async (_tdf, items) => crowdForDeck(crowd, items) },
       adaptiveModel: { createAdaptiveCoordinator: () => coordinator, getHiddenItems: () => [],
         setNumVisibleCards: n => { session.numVisibleCards = n; },
         updateCurStudentPerformance: (_correct, ms) => { session.curStudentPerformance.totalTime += ms; } },
@@ -200,6 +214,10 @@ export async function simulateLesson(run: Run, paused: () => boolean, progress: 
       state.simulatedStart = simulatedStart;
       await save();
       const simulator = createSparcStudentSimulator(display, { ...scope, initial, timing: times, simulatedStart, population: run.population, student: run.student,
+        crowdPrior: Object.keys(initial).flatMap(id => {
+          const counts = crowd.get(previewKey(id));
+          return counts ? [[id, counts] as const] : [];
+        }),
         personas: {}, model: SPARC_SIMULATION_DEFAULTS, records: active() }, {
         generateTutorUtterance: provider.generateTutorUtterance, generateOrientation: provider.generateOrientation,
         orientationMode: resolveSparcSessionOrientationMode(unit), hasTable: hasSparcInstructionTable,
@@ -221,7 +239,10 @@ export async function simulateLesson(run: Run, paused: () => boolean, progress: 
       if (state.pending) {
         const pending = state.pending;
         if (state.after === undefined) throw new Error('Pending answer has no saved time');
-        if (!active().some(row => row.trialId === pending.trialId)) await append([pending], scope);
+        if (!active().some(row => row.trialId === pending.trialId)) {
+          await append([pending], scope);
+          observeMockTrial(crowd, run.records.at(-1)!, previewKey);
+        }
         run.elapsed = state.after;
         delete state.pending;
         await save();
@@ -271,7 +292,8 @@ export async function simulateLesson(run: Run, paused: () => boolean, progress: 
         const prepared = kind === 'model'
           ? engine.getCardProbabilitiesNoCalc().cards[selection.clusterIndex].stims[selection.stimIndex].probFunctionParameters
           : undefined;
-        const context = { prepared, history, initialLogit: Math.log(.2 / .8), format, formatAssistance: button ? .5 : 0, nowMs: clock(),
+        const context = { prepared, history, crowd: crowd.get(createStimulusKey({ stimuliSetId: stim.stimuliSetId, stimulusKC: stim.stimulusKC })),
+          initialLogit: Math.log(.2 / .8), format, formatAssistance: button ? .5 : 0, nowMs: clock(),
           overallOutcomeHistory: rebuilt.overallOutcomeHistory, stimulus: {
             successes: same.filter(r => r.outcome === 'correct').length, failures: same.filter(r => r.outcome === 'incorrect').length,
             elapsed: last ? elapsedSeconds(clock(), Number(last.learningTime ?? last.time)) : undefined } };
@@ -309,6 +331,7 @@ export async function simulateLesson(run: Run, paused: () => boolean, progress: 
         state.after = run.elapsed + seconds;
         await save();
         await append([row], scope);
+        if (kind === 'schedule') observeMockTrial(crowd, run.records.at(-1)!, previewKey);
         applyOutcome();
         run.elapsed = state.after;
         delete state.pending;

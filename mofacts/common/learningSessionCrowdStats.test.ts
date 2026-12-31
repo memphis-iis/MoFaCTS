@@ -136,6 +136,7 @@ describe('learning-session crowd stats integration', function() {
       crowdStimSuccessCount: 7,
       crowdStimFailureCount: 5,
       crowdStimTotalTests: 12,
+      crowdStimLogit: Math.log(8/6),
     });
   });
 
@@ -214,6 +215,11 @@ describe('learning-session crowd stats integration', function() {
     expect(cardProbabilities.numQuestionsAnsweredCurrentSession).to.equal(1);
     expect(cardProbabilities.cards[0]!.lastSeen).to.equal(2000);
     expect(cardProbabilities.cards[0]!.stims[0]!.lastSeen).to.equal(2000);
+    applyAnswerUpdate({ ...observation, wasCorrect: false, timeout: true });
+    expect(cardProbabilities.cards[0]!.stims[0]).to.deep.include({
+      curSessionPriorIncorrect: 1, crowdStimSuccessCount: 4, crowdStimFailureCount: 2, crowdStimTotalTests: 6,
+    });
+    expect(cardProbabilities.responses.answer.outcomeStack).to.deep.equal([1, 0]);
   });
 
   it('does not add study trials to transient crowd counts', function() {

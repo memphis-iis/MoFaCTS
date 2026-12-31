@@ -56,6 +56,32 @@ const generateTutorUtterance: SparcUtteranceGenerator = async request => {
 const tutor = { generateTutorUtterance, orientationMode: 'off' as const, hasTable: () => false };
 const save = async () => {};
 describe('SPARC preview simulator', () => {
+  it('uses the same simulated crowd for the tutor and a separate student equation through replay', async () => {
+    const { run, display } = fixture(student);
+    run.crowdPrior = ['a', 'b'].map(id => [id, { correctCount: 2, incorrectCount: 1 }]);
+    display.workingMemoryFacts!.push({ factType: 'practice.crowd', slots: {
+      targetKey: 'expectation:a', counts: { correctCount: 50, incorrectCount: 0 },
+    } });
+    Object.assign(display.instructionalController!, {
+      calculateProbability: 'p.y=p.crowdStimLogit;p.probability=1/(1+Math.exp(-p.y));return p;',
+      simulateProbability: 'p.y=-p.crowdStimLogit;p.probability=1/(1+Math.exp(-p.y));return p;',
+    });
+    const sim = createSparcStudentSimulator(display, run, tutor, save, () => 0);
+    assert.ok(sim.inspect().knowledge.every(k => Math.abs(k.estimated - .6) < 1e-12 && Math.abs(k.actual - .4) < 1e-12));
+    await sim.step();
+    await sim.step();
+    assert.ok(Math.abs(sim.inspect().probability! - .4) < 1e-12);
+    await sim.step();
+    const result = sim.inspect();
+    const trial = result.trials[0]!;
+    assert.ok(trial.correct);
+    assert.ok(Math.abs(trial.estimated - 2/3) < 1e-12);
+    assert.ok(Math.abs(trial.actual - 1/3) < 1e-12);
+    const resumed = createSparcStudentSimulator(display, structuredClone(sim.snapshot()), tutor, save);
+    assert.deepEqual(resumed.inspect().trials, result.trials);
+    assert.deepEqual(resumed.inspect().knowledge, result.knowledge);
+  });
+
   it('chooses only unassisted text or a maximal success option and keeps the rule on resume', async () => {
     for (const [menuStrategy, draw, action, assistance] of [
       ['unassisted-text', .99, 'question.text', 0],

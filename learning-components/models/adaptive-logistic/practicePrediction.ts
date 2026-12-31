@@ -1,4 +1,5 @@
 import { elapsedSeconds, PRACTICE_FORMATS, type PracticeEvidence } from '../../runtime/practiceEvidence';
+import { crowdInputs, type CrowdCounts } from '../../runtime/stimulusCrowd';
 import { probabilityLogit } from '../../runtime/probabilityScale';
 import { createProbabilityFunctionHelpers } from './probabilityFunctions';
 import { createTdfProbabilityFunction } from './tdfProbabilityFunction';
@@ -12,6 +13,7 @@ export type PracticeContext = Readonly<{
   instructionAssistance?: number | undefined;
   formatAssistance?: number | undefined;
   nowMs?: number | undefined;
+  crowd?: CrowdCounts | undefined;
   prepared?: Readonly<Record<string, unknown>>;
   stimulus?: { successes: number; failures: number; elapsed: number | undefined };
   overallOutcomeHistory?: readonly number[] | undefined;
@@ -38,6 +40,7 @@ export function createPracticePredictor(source: string) {
       clusterOutcomeHistory: outcomes, questionSecsSinceLastShown: elapsed,
       questionTimeHistory: times.length === history.length ? times : undefined,
       overallOutcomeHistory: context.overallOutcomeHistory ?? outcomes,
+      ...crowdInputs(context.crowd),
       ...context.prepared,
       studentIntercept: context.studentIntercept, kcIntercept: context.kcIntercept,
       formatAssistance, instructionAssistance, responseFormat: format ? PRACTICE_FORMATS[format] : 0,

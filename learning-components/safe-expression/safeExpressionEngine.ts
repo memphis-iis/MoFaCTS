@@ -56,7 +56,7 @@ export const APPROVED_PROBABILITY_INPUT_FIELDS = new Set([
   'questionSecsSinceLastShown', 'questionSecsSinceFirstShown', 'questionSecsPracticingOthers',
   'questionTimeHistory', 'questionSpacingLagged', 'stimSecsSinceLastShown', 'stimSecsSinceFirstShown',
   'stimSecsPracticingOthers', 'stimSuccessCount', 'stimFailureCount', 'stimTotalTests',
-  'crowdStimSuccessCount', 'crowdStimFailureCount', 'crowdStimTotalTests', 'stimStudyTrialCount',
+  'crowdStimSuccessCount', 'crowdStimFailureCount', 'crowdStimTotalTests', 'crowdStimLogit', 'stimStudyTrialCount',
   'stimTimeHistory', 'stimSpacingLagged', 'responseSuccessCount', 'responseFailureCount',
   'responseOutcomeHistory', 'responseSecsSinceLastShown', 'responseStudyTrialCount',
   'responseTotalTests', 'responseTimeHistory', 'responseSpacingLagged', 'stimParameters',

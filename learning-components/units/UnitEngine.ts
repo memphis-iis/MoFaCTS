@@ -21,6 +21,7 @@ export interface PrepareUnitTrialContext {
 }
 
 export interface UnitAnswerOutcome {
+  readonly timeout?: boolean;
   readonly correct: boolean;
   readonly format?: import('../runtime/practiceEvidence').PracticeEvidence['format'];
   /** Time of the first engine update attempt, stable across retries. */
@@ -34,7 +35,7 @@ export interface UnitEngine {
   loadResumeState(): Promise<void>;
   selectNextCard(indices?: unknown, curExperimentState?: unknown): Promise<UnitSelection | void> | UnitSelection | void;
   findCurrentCardInfo?(): unknown;
-  cardAnswered(...args: [] | [wasCorrect: boolean, practiceTime: number, timestamp: number, format?: UnitAnswerOutcome['format']]): Promise<void>;
+  cardAnswered(...args: [] | [wasCorrect: boolean, practiceTime: number, timestamp: number, format?: UnitAnswerOutcome['format'], timeout?: boolean]): Promise<void>;
   unitFinished(): boolean | Promise<boolean>;
   prefetchNextCard?(indices?: unknown, curExperimentState?: unknown): Promise<void> | void;
   applyPrefetchedNextCard?(curExperimentState?: unknown): Promise<boolean> | boolean;

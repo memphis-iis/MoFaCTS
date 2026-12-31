@@ -561,7 +561,7 @@ export async function createAdaptiveLogisticUnitEngine(
       runClearPrefetchedNextCard(this);
     },
 
-    cardAnswered: async function(wasCorrect: boolean, practiceTime: number, timestamp: number, format?: UnitAnswerOutcome['format']) {
+    cardAnswered: async function(wasCorrect: boolean, practiceTime: number, timestamp: number, format?: UnitAnswerOutcome['format'], timeout = false) {
       const selectedClusterIndex = deps.getSessionValue('clusterIndex');
       const testType = deps.getTestType();
       const {whichStim} = this.findCurrentCardInfo();
@@ -572,6 +572,7 @@ export async function createAdaptiveLogisticUnitEngine(
         whichStim,
         currentStimIndex: currentCardTracker.currentCardInfo.whichStim,
         wasCorrect,
+        timeout,
         format,
         practiceTime,
         timestamp,
@@ -610,7 +611,7 @@ export async function createAdaptiveLogisticUnitEngine(
 
     async advanceAfterAnswer(outcomes: readonly UnitAnswerOutcome[], practiceTime: number) {
       for (const outcome of outcomes) {
-        await this.cardAnswered(outcome.correct, practiceTime, outcome.timestamp, outcome.format);
+        await this.cardAnswered(outcome.correct, practiceTime, outcome.timestamp, outcome.format, outcome.timeout);
       }
     },
 

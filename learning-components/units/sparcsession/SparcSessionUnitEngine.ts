@@ -362,14 +362,22 @@ function resolveSparcPageClusterListSource(
   return collectSparcPageClusterIndices({ ...pageDisplay, pageId, pageKey }).join(' ');
 }
 
-export function attachPriorPractice(display: SparcTrialDisplay, cards: readonly { clusterKC: unknown; practiceHistory?: unknown[] }[] = []) {
+export function attachPriorPractice(display: SparcTrialDisplay, cards: readonly { clusterKC: unknown; practiceHistory?: unknown[];
+  stims?: readonly { crowdStimSuccessCount?: number; crowdStimFailureCount?: number }[] }[] = []) {
   const prior = new Map(cards.filter(card => card.practiceHistory?.length)
     .map(card => [normalizeClusterKC(card.clusterKC), card.practiceHistory]));
   const facts = ((display.autoTutorTargets?.expectations ?? []) as { clusterKC: string }[]).flatMap(target => {
     const history = prior.get(normalizeClusterKC(target.clusterKC));
     return history ? [{ factType: 'practice.history', slots: { targetKey: 'expectation:' + target.clusterKC, history } }] : [];
   });
-  if (facts.length) display.workingMemoryFacts = [...(display.workingMemoryFacts ?? []), ...facts];
+  const crowd = (display.clusterTargets ?? []).flatMap(target => {
+    const { clusterIndex, clusterKC } = target as { clusterIndex: number; clusterKC: string };
+    const first = cards[clusterIndex]?.stims?.[0];
+    if (!first?.crowdStimSuccessCount && !first?.crowdStimFailureCount) return [];
+    return [{ factType: 'practice.crowd', slots: { targetKey: 'expectation:' + clusterKC,
+      counts: { correctCount: first.crowdStimSuccessCount ?? 0, incorrectCount: first.crowdStimFailureCount ?? 0 } } }];
+  });
+  if (facts.length || crowd.length) display.workingMemoryFacts = [...(display.workingMemoryFacts ?? []), ...facts, ...crowd];
   return display;
 }
 
@@ -499,7 +507,11 @@ export type SparcTrialDisplayProductionRuleEvaluationRuntimeParams = {
 export async function createSparcSessionUnitEngine(
   deps: CreateSparcSessionUnitEngineDeps,
 ): Promise<any> {
-  const adaptiveEngine = await createAdaptiveLogisticUnitEngine(deps, {
+  // A preview is a launcher. Its simulation supplies the selected run's own prefix.
+  const preview = resolveSparcSessionRuntimeConfig(deps.getSessionValue('currentTdfUnit'))?.learningPreview === true;
+  const adaptiveEngine = await createAdaptiveLogisticUnitEngine(preview ? {
+    ...deps, serverMethods: { ...deps.serverMethods, getStimulusCrowdStatsForDeck: async () => [] },
+  } : deps, {
     unitType: SPARC_SESSION_UNIT_TYPE,
     unitLabel: 'SPARC session',
     resolveRuntimeConfig: resolveSparcSessionRuntimeConfig,

@@ -5,6 +5,28 @@ Assessment answers and adaptive-practice answers are each saved once. The existi
 delivery remains schedule-driven; its answers can inform subsequent model hydration
 without making the assessment itself adaptive.
 
+## Cumulative crowd estimates
+
+An equation can read `p.crowdStimSuccessCount`, `p.crowdStimFailureCount`,
+`p.crowdStimTotalTests` and `p.crowdStimLogit`. For the current stimulus, the logit
+is `ln((1 + successes) / (1 + failures))` just before this trial. An empty
+history gives a logit of zero. Only the equation determines its weight.
+
+Human practice uses the existing totals keyed by `stimuliSetId` and
+`stimulusKC`. A timeout remains an individual failure and contributes nothing
+to either stored or local crowd totals. Neither a study nor feedback adds a
+crowd observation. The existing human history eligibility rules still apply.
+
+Each simulation condition starts empty. After verifying the preceding student
+and lesson, the server reads that student's accepted mock rows in sequence
+and saves the cumulative counts with the next student as `crowdPrior`.
+The simulator replays the current student's accepted responses through the same
+eligibility rules. Each scored Preview expectation contributes once for its
+authored target. An assessment copy contributes nothing. A personal practice
+reset leaves the condition's crowd intact. Completed older lesson histories
+remain readable. Continuing a lesson without the required crowd checkpoint
+requires a new run. See the [implementation plan](wisdom-of-the-crowd-parity-plan.md).
+
 ## One operational record per answer
 
 The permanent historical exclusion is the **combination**
