@@ -51,6 +51,73 @@ test('a lesson can pause after an accepted answer and resume without a second cr
   assert.deepEqual(run.records.map(row => row.outcome), ['correct','correct','correct']);
 });
 
+test('a live mock and a mock resumed after three answers use the same prior outcomes on every trial', async () => {
+  const { defaultProbFunction, createProbabilityFunctionHelpers } =
+    require('../../learning-components/models/adaptive-logistic/probabilityFunctions.ts');
+  const helpers = createProbabilityFunctionHelpers(() => {});
+  const execute = async interrupted => {
+    const run = { ...simulatedLearner(), TDFId:'lesson',sessionID:crypto.randomUUID(),started:100000,times:DEFAULT_SIMULATION_TIMES,
+      records:[],elapsed:0,levelUnit:0,unitStart:0,revision:0,complete:false };
+    run.lesson = structuredClone(run.lesson);
+    run.lesson.content.tdfs.tutor.unit = [{ learningsession: {
+      clusterlist:'0', maxTrials:5, simulateProbability:'p.probability=p.overallOutcomeHistory.length===1?1:0;return p;'
+    } }];
+    if (interrupted) {
+      await simulateLesson(run, () => run.records.length === 3, () => {});
+      assert.equal(run.records.length, 3);
+    }
+    await simulateLesson(run, () => false, () => {});
+    return run.records.map(({ outcome, probabilityEstimate, simulatedProbability, learningTime, time }) =>
+      ({ outcome, probabilityEstimate, simulatedProbability, learningTime, time }));
+  };
+  const continuous = await execute(false);
+  assert.deepEqual(await execute(true), continuous);
+  assert.deepEqual(continuous.map(row => row.outcome), ['incorrect','correct','incorrect','incorrect','incorrect']);
+  const outcomes = [];
+  let start = 100000;
+  for (const row of continuous) {
+    const last = continuous[outcomes.length - 1];
+    const expected = defaultProbFunction({
+      overallOutcomeHistory: outcomes, stimSuccessCount: outcomes.filter(Boolean).length,
+      stimSecsSinceLastShown: last ? (start - last.learningTime) / 1000 : undefined,
+    }, helpers).probability;
+    assert.equal(row.probabilityEstimate, expected);
+    outcomes.push(Number(row.outcome === 'correct'));
+    start = row.time;
+  }
+});
+
+test('study, test and drill histories agree after restoring each answer', async () => {
+  const execute = async interrupted => {
+    const run = { ...simulatedLearner(), TDFId:'lesson',sessionID:crypto.randomUUID(),started:100000,times:DEFAULT_SIMULATION_TIMES,
+      records:[],elapsed:0,levelUnit:0,unitStart:0,revision:0,complete:false };
+    run.lesson = structuredClone(run.lesson);
+    const practice = {
+      clusterlist:'0', simulateProbability:'p.probability=1;return p;',
+      calculateProbability:'p.probability=(p.overallStudyHistory.length*10+p.overallOutcomeHistory.length)/100;return p;',
+    };
+    run.lesson.content.tdfs.tutor.unit = [
+      { deliverySettings: { studyFirst:1 }, learningsession: { ...practice, maxTrials:2 } },
+      { assessmentsession: {
+        clusterlist:'0-0', assignrandomclusters:'false', randomizegroups:'false', initialpositions:'', randomchoices:'',
+        conditiontemplatesbygroup:{ groupnames:'A', clustersrepeated:'1', templatesrepeated:'1',
+          initialpositions:'A_1', group:'0,t,t,0' }, calculateProbability:'p.probability=1;return p;',
+      } },
+      { learningsession: { ...practice, maxTrials:1 } },
+    ];
+    if (interrupted) {
+      for (const n of [1,2,3,4]) await simulateLesson(run, () => run.records.length === n, () => {});
+    }
+    await simulateLesson(run, () => false, () => {});
+    return run.records.map(row => [row.outcome, row.probabilityEstimate, row.CFFeedbackLatency]);
+  };
+  const continuous = await execute(false);
+  assert.deepEqual(await execute(true), continuous);
+  assert.deepEqual(continuous, [
+    ['study',null,0], ['correct',.1,0], ['correct',.21,0], ['correct',1,-1], ['correct',.33,0],
+  ]);
+});
+
 test('resuming flashcards preserves tutor predictions and modeled time across a reading interval', async () => {
   const { current } = require('./lessonSimulationFixture.cjs');
   const tutor = current.currentTdfFile.tdfs.tutor;

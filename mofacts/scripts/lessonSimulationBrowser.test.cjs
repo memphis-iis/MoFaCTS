@@ -104,6 +104,10 @@ for (const mixed of [false, true]) test((mixed ? 'mixed' : 'flashcard') +
     await page.waitForFunction(() => document.querySelector('[role=alert]') || document.querySelector('[role=status]')?.innerText.includes('.complete'));
     assert.equal(await page.locator('[role=alert]').allTextContents().then(a => a.join()), '');
     assert.equal(users.length, 2);
+    for (const label of await page.locator('select option:not([value=""]), [role=status]').allTextContents()) {
+      assert.doesNotMatch(label, /\uFFFD/);
+      assert.match(label, / · /);
+    }
     for (const user of users) {
       assert.equal(user.lessonMock.complete,true);
       const rows = records.filter(row => row.userId === user._id);

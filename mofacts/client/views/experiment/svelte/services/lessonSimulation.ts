@@ -14,6 +14,7 @@ import { createUnitEngineByType, type CreateUnitEngineDeps } from '../../../../.
 import { AdaptiveUnitCoordinator } from '../../../../../../learning-components/units/shared/AdaptiveUnitCoordinator';
 import { createCanonicalModelPracticeHistoryRecord } from '../../../../../../learning-components/runtime/modelPracticeUpdates';
 import { buildButtonList } from './cardPayloadBuilder';
+import { prepareTrialHistoryUpdate } from './trialOutcomeHistories';
 import { flashcardFormat, previewObservation, learningTime, elapsedSeconds, simulatedTrialTiming } from '../../../../../../learning-components/runtime/practiceEvidence';
 import { normalizeClusterKC } from '../../../../../../learning-components/runtime/sharedModelPracticeIdentity';
 import { createPracticePredictor, sampleCorrectness } from '../../../../../../learning-components/models/adaptive-logistic/practicePrediction';
@@ -284,7 +285,8 @@ export async function simulateLesson(run: Run, paused: () => boolean, progress: 
           .filter(value => value !== answer && value !== stim.correctResponse) : [];
         if (button && !study && !correct && !choices.length) throw new Error('A choice miss requires an incorrect answer');
         const input = correct ? answer : choices.length ? choices[Math.floor(random.next() * choices.length)] : '';
-        const review = !['h', 't'].includes(selection.testType) && Number(settings.reviewstudy) !== 0;
+        const testOnly = ['h', 't'].includes(selection.testType);
+        const review = !testOnly && Number(settings.reviewstudy) !== 0;
         const seconds = practiceDuration(review ? times : { ...times, feedback: 0, review: 0 }, outcome);
         const { submission, action } = simulatedTrialTiming(clock(), times.question, button);
         const learned = learningTime(outcome, clock(), submission, action, review ? submission : undefined);
@@ -298,12 +300,16 @@ export async function simulateLesson(run: Run, paused: () => boolean, progress: 
           typeOfResponse: 'text', displayedStimulus: String(session.originalQuestion ?? stim.display) }, {
           trialId, learningTime: learned, practiceFormat: format, levelUnitType: kind, modelEvidenceSource: kind === 'schedule' ? 'assessment' : 'learning',
           CFCorrectAnswer: answer, CFEndLatency: (study ? times.study : times.question) * 1000,
-          CFFeedbackLatency: (seconds - (study ? times.study : times.question)) * 1000, probabilityEstimate: estimate, simulatedProbability: probability,
+          // Replay uses the same no-feedback marker as human test trials.
+          CFFeedbackLatency: testOnly ? -1 : (seconds - (study ? times.study : times.question)) * 1000,
+          probabilityEstimate: estimate, simulatedProbability: probability,
         });
+        const applyOutcome = prepareTrialHistoryUpdate(deps.session, selection.testType, [correct]);
         state.pending = row;
         state.after = run.elapsed + seconds;
         await save();
         await append([row], scope);
+        applyOutcome();
         run.elapsed = state.after;
         delete state.pending;
         await engine.advanceAfterAnswer([{ correct, timestamp: learned, format }], seconds * 1000, selection.testType);

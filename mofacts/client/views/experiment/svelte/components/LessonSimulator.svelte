@@ -74,7 +74,7 @@
         <select class="form-select" bind:value={selected} on:change={selectRun}>
           <option value="">{text('newUser')}</option>
           {#each saved as entry}
-            <option value={entry.sessionID}>{text('batch', { id: entry.batch.id })} � {text('position', entry.batch)}</option>
+            <option value={entry.sessionID}>{text('batch', { id: entry.batch.id })} · {text('position', entry.batch)}</option>
           {/each}
         </select>
       </label>
@@ -99,8 +99,8 @@
     {#if busy}<button class="btn btn-secondary my-2" type="button" on:click={() => pause = true}>{text('pause')}</button>{/if}
   </form>
   {#if run}
-    <p role="status">Student {run.student.id} · {run.TDFId} · {text('position', run.batch)} � {text('modeled', { seconds: run.elapsed })}
-      � {run.complete && !run.batch.nextSessionID ? text('complete') : text('unit', { number: run.levelUnit + 1 })}</p>
+    <p role="status">Student {run.student.id} · {run.TDFId} · {text('position', run.batch)} · {text('modeled', { seconds: run.elapsed })}
+      · {run.complete && !run.batch.nextSessionID ? text('complete') : text('unit', { number: run.levelUnit + 1 })}</p>
   {/if}
   {#if error}<p role="alert" class="alert alert-danger">{error}</p>{/if}
 </details>
